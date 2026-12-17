@@ -40,19 +40,28 @@ Career mode, new touch controls, haptics, smoother frame pacing and a drop-in pa
   - **Octagon Clash > Build > Android APK (Build 005)** (needs the Android build module) writes `Builds/Build005/OctagonClash-Build005-0.5.0.apk`.
   - Copy it to the phone, open it, allow installs from that app when Android asks, and install.
   - It installs as a separate preview app (`com.christopherhoffmanfilms.octagonclash.unitypreview`), signed with the debug key. It is for testing, not the Play Store.
-- **iPhone:** an iPhone app can only be compiled and signed in Xcode on a Mac, with an Apple ID.
-  - **Octagon Clash > Build > Export iOS Xcode project (Build 005)** writes `Builds/Build005/iOS-Xcode`.
-  - When exporting on Windows, zip it with `python Tools/zip_xcode.py Builds/Build005/iOS-Xcode Builds/Build005/OctagonClash-iOS-Xcode.zip` so Unity's build scripts stay executable on the Mac.
-  - On the Mac, unzip it, open `Unity-iPhone.xcodeproj`, choose the **Unity-iPhone** target > **Signing & Capabilities**, tick **Automatically manage signing** and pick your Apple ID as **Team**. Then plug in the iPhone, turn on **Settings > Privacy & Security > Developer Mode**, and press **Run**.
-  - With a free Apple ID the app runs for 7 days; press Run again to renew it.
+- **iPhone:** Xcode on a Mac compiles the app; a free Apple ID signs it.
+  - First, **Octagon Clash > Build > Export iOS Xcode project (Build 005)** writes `Builds/Build005/iOS-Xcode`.
+  - **Without a Mac** (how Build 005 was built):
+    - A private GitHub repository with a macOS build workflow turns the export into an unsigned IPA. It is private because the builds carry the owner's music and the fighters' likenesses.
+    - Pack the export into that repository with `python Tools/zip_xcode.py --ci Builds/Build005/iOS-Xcode <build-repo>/xcode`, then commit and push.
+    - The IPA comes back in about 5 minutes, as an Actions artifact and on the repository's `result` branch.
+    - On Windows, install it with Sideloadly: plug in the iPhone, drag in the IPA, sign in with your Apple ID and press Start.
+    - On the iPhone, turn on **Settings > Privacy & Security > Developer Mode**, then trust your Apple ID under **Settings > General > VPN & Device Management**.
+  - **With a Mac:**
+    - Zip the export with `python Tools/zip_xcode.py Builds/Build005/iOS-Xcode Builds/Build005/OctagonClash-iOS-Xcode.zip`, so Unity's build scripts stay executable.
+    - On the Mac, unzip it and open `Unity-iPhone.xcodeproj`. Choose the **Unity-iPhone** target > **Signing & Capabilities**, tick **Automatically manage signing** and pick your Apple ID as **Team**.
+    - Plug in the iPhone, turn on Developer Mode, and press **Run**.
+  - With a free Apple ID the app runs for 7 days; install it again to renew it.
   - If there's no sound, check the ring/silent switch.
 
 Verified for this commit:
 - the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy of the project (168 checks, including Android and iOS player-script compiles), and the screenshots were reviewed;
 - the Android APK builds;
-- the iOS Xcode project exports.
+- the iOS Xcode project exports;
+- that export builds into an unsigned iPhone IPA on a GitHub macOS runner (Xcode 26.3): 96 MB, arm64, version 0.5.0 (5).
 
-Not verified: interactive Play on your machine, installing and playing on a real phone (haptics, swipe feel, frame rate), and compiling the Xcode project on a Mac.
+Not verified: interactive Play on your machine, and installing and playing on a real phone (haptics, swipe feel, frame rate).
 
 ## Build 004 — Next Level
 A presentation and feel pass on top of Build 003. The fight rules are unchanged. The full list is in `CHANGELOG.md`.

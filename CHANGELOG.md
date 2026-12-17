@@ -96,7 +96,21 @@ An **original** reality-show career. It is not a recreation of any TV show; ever
   - Close-ups of the four generic bodies in guard were reviewed.
   - **Android APK built** in batch mode: 86 MB, arm64, Android 8.0+ (SDK 26), target SDK 36, VIBRATE permission, debug-signed, package `com.christopherhoffmanfilms.octagonclash.unitypreview`.
   - **iOS Xcode project exported** (1.4 GB).
-  - **Not verified:** installing and playing on a phone, compiling the Xcode project (needs a Mac), and frame rate, haptics and audio on devices.
+  - **Not verified:** installing and playing on a phone, compiling the Xcode project (needs a Mac; since done, see the next section), and frame rate, haptics and audio on devices.
+
+### iPhone build without a Mac
+- The owner has no Mac, so a GitHub-hosted macOS runner now builds an unsigned IPA.
+  - It runs in a separate **private** repository. The builds carry the owner's music and the fighters' likenesses, so they stay out of this public repository.
+  - No Apple or Unity credentials are used. The owner signs and installs the IPA with their own Apple ID, using Sideloadly on Windows.
+- `python Tools/zip_xcode.py --ci <export> <build-repo>/xcode` packs the export for that runner:
+  - it leaves out the Intel IL2CPP tools and dSYMs (305 MB instead of 338 MB);
+  - it splits the zip into 45 MiB parts, because GitHub refuses files over 100 MB;
+  - it writes a SHA-256 that the runner checks before building.
+- **Verified:**
+  - The Build 005 export (commit `f8cdc4e`) built with Xcode 26.3 (iOS SDK 26.2) on macOS 15.8 in under 5 minutes, with no errors.
+  - The IPA is 96 MB and unsigned. It contains arm64 code for iOS 16.0+, version 0.5.0 (5), the preview app ID, the app icons and the Unity data.
+  - The packing tool reproduces the uploaded package byte for byte.
+- **Not verified:** signing, installing and playing it on an iPhone.
 
 ### Other
 - Main menu: **CAREER** first. Settings has nine rows; the panel is taller.
