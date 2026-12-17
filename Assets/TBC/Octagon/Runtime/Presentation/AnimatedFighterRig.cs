@@ -47,6 +47,15 @@ namespace TBC.Octagon
         OctagonAnimLibrary.ClipInfo stanceGuard;
         float stanceT;
         readonly List<AnimationClipPlayable> overP = new List<AnimationClipPlayable>();
+        // Build 004: hit reactions play on the head and arms only (the Mixamo recoils lift a leg); legs keep the stance
+        AnimationMixerPlayable hitMix;
+        readonly Dictionary<(string, bool), int> hitIdx = new Dictionary<(string, bool), int>();
+        readonly Dictionary<(string, bool), AnimationClipPlayable> hitPl = new Dictionary<(string, bool), AnimationClipPlayable>();
+        string hitName; bool hitMirror; float hitTime, hitWant, hitW;
+        /// <summary>Weight of the upper-body hit layer (tests).</summary>
+        public float HitLayerWeight => hitW;
+        /// <summary>Procedural (clinch/ground) blend weight (tests).</summary>
+        public float ProceduralWeight => procW;
         float guardW, guardBody;
 
         // bones
@@ -64,6 +73,21 @@ namespace TBC.Octagon
         Vector3 lastPos;
         bool hasLast;
 
+        // ---- Build 004: physical reactions (additive springs over the clips), breathing, fatigue, daze, sweat
+        Vector3 reactOff, reactVel;   // world tilt: direction the head is thrown, magnitude in radians
+        float twistOff, twistVel;     // head/torso yaw snap from hooks and round kicks (radians, + = turn right)
+        float foldOff, foldVel;       // body-shot crunch (radians)
+        float chinOff, chinVel;       // head thrown back by uppercuts (radians)
+        float breathPhase, wobbleT;
+        readonly List<Material> skinMats = new List<Material>();
+        readonly List<float> skinBase = new List<float>();
+        /// <summary>Current size of the additive reaction (radians), for tests.</summary>
+        public float ReactionAmount => reactOff.magnitude + Mathf.Abs(twistOff) + Mathf.Abs(foldOff) + Mathf.Abs(chinOff);
+        public float Wetness { get; private set; }
+        /// <summary>Presentation override (walkout taunts, celebrations): plays this clip at OverrideTime instead of the sim's choice.</summary>
+        public string OverrideClip;
+        public float OverrideTime;
+
         public AnimatedFighterRig(OctagonAnimLibrary library, OctagonAnimLibrary.CharacterInfo character, Transform parent, float height)
         {
             lib = library;
@@ -79,7 +103,13 @@ namespace TBC.Octagon
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             animator.runtimeAnimatorController = null;
-            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
+            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                r.updateWhenOffscreen = true;
+                r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
+                foreach (var m in r.materials) // per-fighter instances so sweat builds independently
+                    if (m != null && m.HasProperty("_Smoothness")) { skinMats.Add(m); skinBase.Add(m.GetFloat("_Smoothness")); }
+            }
 
             Transform B(HumanBodyBones b) => animator.GetBoneTransform(b);
             hips = B(HumanBodyBones.Hips); spine = B(HumanBodyBones.Spine);
@@ -198,12 +228,30 @@ namespace TBC.Octagon
                 }
             }
 
-            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            hitMix = AnimationMixerPlayable.Create(graph, 0);
+            foreach (var hn in new[] { "Head_Hit", "Hit_To_Body" })
+            {
+                var info = lib.Clip(hn);
+                if (info == null) continue;
+                for (int m = 0; m < 2; m++)
+                {
+                    if (m == 1 && info.mirror == null) continue;
+                    var p = AnimationClipPlayable.Create(graph, m == 1 ? info.mirror : info.clip);
+                    p.SetApplyFootIK(false);
+                    hitIdx[(hn, m == 1)] = hitMix.AddInput(p, 0, 0f);
+                    hitPl[(hn, m == 1)] = p;
+                }
+            }
+
+            layers = AnimationLayerMixerPlayable.Create(graph, 3);
             graph.Connect(top, 0, layers, 0);
             graph.Connect(over, 0, layers, 1);
+            graph.Connect(hitMix, 0, layers, 2);
             layers.SetInputWeight(0, 1);
             layers.SetInputWeight(1, 0);
+            layers.SetInputWeight(2, 0);
             layers.SetLayerMaskFromAvatarMask(1, UpperBodyMask());
+            layers.SetLayerMaskFromAvatarMask(2, UpperBodyMask());
             output.SetSourcePlayable(layers);
             return true;
         }
@@ -275,6 +323,17 @@ namespace TBC.Octagon
         Choice Pick(FighterState s, out float wantProc)
         {
             wantProc = 0;
+            if (!string.IsNullOrEmpty(OverrideClip) && lib.Clip(OverrideClip) != null)
+            {
+                var oc = lib.Clip(OverrideClip);
+                return Hold(s, oc.name, oc.loop ? OverrideTime % Mathf.Max(.1f, oc.length) : Mathf.Min(OverrideTime, oc.length - .01f), .3f);
+            }
+            // rocked and standing still: the dizzy idle (hands low, unsteady) replaces the fight stance
+            if (s.mode == FighterMode.Neutral && s.daze > 62f && s.vel.magnitude < .35f && lib.Clip("Dizzy_Idle") != null)
+            {
+                var dz = lib.Clip("Dizzy_Idle");
+                return Hold(s, dz.name, (s.modeTime + .3f) % Mathf.Max(.1f, dz.length), .3f);
+            }
             switch (s.mode)
             {
                 case FighterMode.Attack:
@@ -298,14 +357,32 @@ namespace TBC.Octagon
                 {
                     bool body = s.lastHitLevel != StrikeLevel.Head;
                     if (s.daze > 70 && s.modeDuration > .5f) return Hold(s, "Stunned", s.modeTime + .2f, .12f);
-                    return Hold(s, body ? "Hit_To_Body" : "Head_Hit", s.modeTime * 1.25f + .05f, .05f);
+                    // head and arms take the recoil clip on the upper-body layer; the legs stay in the stance and step
+                    // back with the knockback, and the spine bend comes from the reaction springs
+                    var hc = lib.Clip(body ? "Hit_To_Body" : "Head_Hit");
+                    if (hc != null)
+                    {
+                        hitName = hc.name;
+                        hitMirror = StanceMirror(s, hc) && hc.mirror != null;
+                        hitTime = Mathf.Min(hc.start + s.modeTime * 1.5f, hc.end);
+                        hitWant = 1;
+                    }
+                    return default;
                 }
                 case FighterMode.Knockdown:
                 {
+                    // start where the motion starts (the Mixamo clips open with ~0.5 s of standing still)
                     string n = s.lastHitLevel == StrikeLevel.Body ? "Livershot_Knockdown" : "Knocked_Down";
-                    return Hold(s, n, s.modeTime * 1.1f, .08f);
+                    var kc = lib.Clip(n);
+                    float t0 = kc != null ? Mathf.Max(0, kc.start - .1f) : 0;
+                    return Hold(s, n, t0 + s.modeTime * 1.1f, .08f);
                 }
-                case FighterMode.KO: return Hold(s, "Knocked_Out", s.modeTime, .08f);
+                case FighterMode.KO:
+                {
+                    var kc = lib.Clip("Knocked_Out");
+                    float t0 = kc != null ? Mathf.Max(0, kc.start - .1f) : 0; // the clip stands for 1.2 s before the fall
+                    return Hold(s, "Knocked_Out", t0 + s.modeTime * 1.15f, .08f);
+                }
                 case FighterMode.GetUp:
                 {
                     if (s.role == GrappleRole.Top) { var c = lib.Clip("Crouch_To_Stand"); return c == null ? default : Hold(s, c.name, Mathf.Lerp(c.length * .2f, c.length, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .2f); }
@@ -384,6 +461,7 @@ namespace TBC.Octagon
             }
 
             // ---- action choice and cross-fade
+            hitWant = 0;
             var ch = Pick(s, out float wantProc);
             if (ch.valid)
             {
@@ -435,6 +513,15 @@ namespace TBC.Octagon
             }
             float layerW = stanceGuard != null && tight ? Mathf.Max(guardW, .8f) : guardW;
             layers.SetInputWeight(1, layerW * (1 - actionW));
+            // upper-body hit layer: snaps in, eases out (keeps the last recoil pose while it fades)
+            hitW = Mathf.MoveTowards(hitW, hitWant, dt / (hitWant > hitW ? .05f : .2f));
+            foreach (var kv in hitIdx) hitMix.SetInputWeight(kv.Value, 0);
+            if (hitName != null && hitIdx.TryGetValue((hitName, hitMirror), out int hi))
+            {
+                hitPl[(hitName, hitMirror)].SetTime(hitTime);
+                hitMix.SetInputWeight(hi, 1);
+            }
+            layers.SetInputWeight(2, hitW * (1 - actionW));
 
             graph.Evaluate(0);
 
@@ -457,7 +544,114 @@ namespace TBC.Octagon
             {
                 AimHead(s, clipW);
                 StrikeIk(s, other, clipW);
+                Condition(s, dt, clipW);
             }
+            ApplyReactions(dt);
+        }
+
+        // ------------------------------------------------------------------ Build 004: reactions and condition
+        /// <summary>Physical reaction to a hit or a block, layered over whatever clip is playing.
+        /// dir: world direction the head is thrown; strength: peak bend (radians); twist: yaw snap (signed radians);
+        /// fold: body-shot crunch; chin: head thrown back.</summary>
+        public void React(Vector3 dir, float strength, float twist = 0, float fold = 0, float chin = 0)
+        {
+            const float Kick = 20f; // impulse → peak ≈ 0.05·v for the springs below
+            dir = Vector3.ProjectOnPlane(dir, Vector3.up);
+            if (dir.sqrMagnitude > 1e-6f) reactVel += dir.normalized * strength * Kick;
+            twistVel += twist * Kick; foldVel += fold * Kick; chinVel += chin * Kick;
+        }
+
+        static void Spring(ref float x, ref float v, float k, float c, float h) { v += (-k * x - c * v) * h; x += v * h; }
+        static void Spring(ref Vector3 x, ref Vector3 v, float k, float c, float h) { v += (-k * x - c * v) * h; x += v * h; }
+        static void Rot(Transform t, Vector3 worldAxis, float deg) { if (t != null) t.rotation = Quaternion.AngleAxis(deg, worldAxis) * t.rotation; }
+
+        void ApplyReactions(float dt)
+        {
+            if (dt <= 0) return;
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt / .017f), 1, 6);
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                Spring(ref reactOff, ref reactVel, 130f, 12f, h);   // snappy, one small overshoot
+                Spring(ref twistOff, ref twistVel, 110f, 11f, h);
+                Spring(ref foldOff, ref foldVel, 85f, 10f, h);
+                Spring(ref chinOff, ref chinVel, 120f, 12f, h);
+            }
+            reactOff = Vector3.ClampMagnitude(reactOff, .75f);
+            twistOff = Mathf.Clamp(twistOff, -.85f, .85f);
+            foldOff = Mathf.Clamp(foldOff, -.25f, .65f);
+            chinOff = Mathf.Clamp(chinOff, -.25f, .75f);
+            float tilt = reactOff.magnitude;
+            if (tilt > 1e-4f)
+            {
+                Vector3 axis = Vector3.Cross(Vector3.up, reactOff / tilt); // tips the body toward the throw direction
+                float deg = tilt * Mathf.Rad2Deg;
+                Rot(spine, axis, deg * .16f); if (chest != spine) Rot(chest, axis, deg * .26f);
+                if (neck != null) Rot(neck, axis, deg * .22f);
+                Rot(head, axis, deg * .36f);
+                hips.position += reactOff * .05f;
+            }
+            if (Mathf.Abs(twistOff) > 1e-4f)
+            {
+                float deg = twistOff * Mathf.Rad2Deg;
+                if (chest != spine) Rot(chest, Vector3.up, deg * .22f);
+                if (neck != null) Rot(neck, Vector3.up, deg * .3f);
+                Rot(head, Vector3.up, deg * .48f);
+            }
+            if (Mathf.Abs(foldOff) > 1e-4f)
+            {
+                float deg = foldOff * Mathf.Rad2Deg;
+                Rot(spine, root.right, deg * .45f); if (chest != spine) Rot(chest, root.right, deg * .35f);
+                Rot(head, root.right, -deg * .25f);
+                hips.position -= root.forward * foldOff * .07f + Vector3.up * foldOff * .03f;
+            }
+            if (Mathf.Abs(chinOff) > 1e-4f)
+            {
+                float deg = -chinOff * Mathf.Rad2Deg;
+                if (chest != spine) Rot(chest, root.right, deg * .15f);
+                if (neck != null) Rot(neck, root.right, deg * .38f);
+                Rot(head, root.right, deg * .55f);
+            }
+        }
+
+        /// <summary>Breathing (faster and deeper when tired), hands dropping as the gas tank empties, and an unsteady
+        /// sway with buckling knees when rocked.</summary>
+        void Condition(FighterState s, float dt, float weight)
+        {
+            float tired = Mathf.Clamp01((60f - s.stamina) / 60f) * weight;
+            breathPhase += dt * Mathf.PI * 2f * Mathf.Lerp(.32f, .8f, tired);
+            float breath = Mathf.Sin(breathPhase);
+            if (chest != spine) Rot(chest, root.right, -breath * (.7f + tired * 2.2f));
+            if (neck != null) Rot(neck, root.right, breath * (.4f + tired * 1.0f));
+            bool guardMode = s.mode == FighterMode.Neutral || s.mode == FighterMode.Slip || s.mode == FighterMode.Blockstun;
+            if (guardMode && tired > .01f && !s.blockHeld)
+            {
+                // exhausted: forearms sag forward and down, shoulders round, head drops
+                Rot(lArmL, root.right, tired * 26f); Rot(lArmR, root.right, tired * 26f);
+                Rot(uArmL, root.right, -tired * 7f); Rot(uArmR, root.right, -tired * 7f);
+                Rot(spine, root.right, tired * 5f);
+                Rot(head, root.right, tired * 6f);
+            }
+            float rocked = Mathf.Clamp01((s.daze - 40f) / 55f) * weight;
+            if (rocked > .01f && s.mode != FighterMode.Attack)
+            {
+                wobbleT += dt;
+                float a = Mathf.Sin(wobbleT * 1.7f), b = Mathf.Sin(wobbleT * 1.1f + 1.3f), c = Mathf.Sin(wobbleT * 2.3f + .4f);
+                Rot(spine, root.forward, a * rocked * 6f);
+                Rot(spine, root.right, b * rocked * 3.5f);
+                Rot(head, root.forward, c * rocked * 9f);
+                hips.position += Vector3.down * rocked * (.035f + .02f * (1 + b) * .5f) + root.right * a * rocked * .03f;
+            }
+        }
+
+        /// <summary>0 = dry (fight start) .. 1 = soaked (late rounds, gassed). Raises skin smoothness for a sweat sheen.</summary>
+        public void SetSweat(float wet)
+        {
+            wet = Mathf.Clamp01(wet);
+            if (Mathf.Abs(wet - Wetness) < .005f && Wetness > 0) return;
+            Wetness = wet;
+            for (int i = 0; i < skinMats.Count; i++)
+                if (skinMats[i] != null) skinMats[i].SetFloat("_Smoothness", Mathf.Clamp01(skinBase[i] * Mathf.Lerp(.82f, 1.2f, wet)));
         }
 
         static bool Standing(FighterState s) =>
@@ -556,6 +750,8 @@ namespace TBC.Octagon
         public void Destroy()
         {
             if (graph.IsValid()) graph.Destroy();
+            foreach (var m in skinMats) OctagonUtil.Kill(m);
+            skinMats.Clear();
             if (instance != null) OctagonUtil.Kill(instance);
         }
     }

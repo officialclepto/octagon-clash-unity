@@ -10,14 +10,14 @@ namespace TBC.Octagon
     /// </summary>
     public sealed class MaterialLibrary
     {
-        public enum Kind { Lit, LitInstanced, Cutout, Unlit, Additive }
+        public enum Kind { Lit, LitInstanced, Cutout, Unlit, Additive, ParticleAlpha, ParticleAdditive, LitTransparent }
 
         readonly Dictionary<(Kind, Color, float), Material> cache = new Dictionary<(Kind, Color, float), Material>();
         readonly Dictionary<Kind, Material> templates = new Dictionary<Kind, Material>();
         readonly List<Object> owned = new List<Object>();
 
         public const string Folder = "Octagon/Materials/";
-        public static readonly string[] TemplateNames = { "OctagonLit", "OctagonLitInstanced", "OctagonCutout", "OctagonUnlit", "OctagonAdditive" };
+        public static readonly string[] TemplateNames = { "OctagonLit", "OctagonLitInstanced", "OctagonCutout", "OctagonUnlit", "OctagonAdditive", "OctagonParticleAlpha", "OctagonParticleAdditive", "OctagonLitTransparent" };
 
         public bool MissingTemplates { get; private set; }
 
@@ -29,12 +29,13 @@ namespace TBC.Octagon
                 if (m == null)
                 {
                     MissingTemplates = true;
-                    m = Resources.Load<Material>("PreviewSurface"); // Build001 template, URP Lit
+                    if (i < 5) m = Resources.Load<Material>("PreviewSurface"); // Build001 template, URP Lit
                 }
                 if (m == null)
                 {
-                    var shader = Shader.Find(i >= 3 ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit");
-                    if (shader != null) m = new Material(shader);
+                    string sh = i == 5 || i == 6 ? "Universal Render Pipeline/Particles/Unlit" : i == 7 || i < 3 ? "Universal Render Pipeline/Lit" : "Universal Render Pipeline/Unlit";
+                    var shader = Shader.Find(sh);
+                    if (shader != null) { m = new Material(shader); if (i >= 5) Transparent(m, i == 6); }
                 }
                 templates[(Kind)i] = m;
             }
@@ -67,6 +68,17 @@ namespace TBC.Octagon
         }
 
         public Material Lit(Color c, float smooth = .25f) => Get(Kind.Lit, c, smooth);
+
+        /// <summary>Runtime fallback only (templates normally carry this): URP transparent alpha or additive blending.</summary>
+        public static void Transparent(Material m, bool additive)
+        {
+            m.SetFloat("_Surface", 1); m.SetFloat("_Blend", additive ? 2 : 0);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            m.SetFloat("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
 
         public void Own(Object o) { if (o != null) owned.Add(o); }
 

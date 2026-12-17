@@ -1,0 +1,244 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// TV-broadcast picture for the fight camera, all built from URP's own features (no extra packages):
+    /// ACES tone mapping, bloom on the lighting rig and sweat highlights, a warm grade with cool shadows, vignette,
+    /// film grain, camera anti-aliasing and depth of field for intros, replays and finishes. It also owns a
+    /// camera-relative rim light (the back light every MMA broadcast uses to cut fighters out of a dark arena) and a
+    /// one-off reflection capture of the lit arena so skin, gloves and the canvas pick up the rig.
+    /// Big hits pulse chromatic aberration and lens distortion; finishes go slow, desaturated and shallow-focus.
+    /// </summary>
+    public sealed class BroadcastLook
+    {
+        public const string ProfileResource = "Octagon/Look/BroadcastProfile";
+
+        readonly Camera cam;
+        readonly GameObject root;
+        public readonly Volume volume;
+        readonly VolumeProfile profile;
+        readonly Tonemapping tone;
+        readonly Bloom bloom;
+        readonly ColorAdjustments color;
+        readonly ShadowsMidtonesHighlights smh;
+        readonly WhiteBalance white;
+        readonly Vignette vignette;
+        readonly ChromaticAberration chroma;
+        readonly FilmGrain grain;
+        readonly DepthOfField dof;
+        readonly LensDistortion lens;
+        public readonly Light rim;
+        /// <summary>Soft key from the camera side for close-ups (walkout, replay, finish); low in the broadcast shot.</summary>
+        public readonly Light fill;
+        public readonly ReflectionProbe probe;
+
+        QualityPreset quality = QualityPreset.Quality;
+        float hit, flash, finish, finishTarget, cine, baseVignette = .3f;
+        int probeRender = -1;
+
+        /// <summary>True once the arena reflection capture has finished.</summary>
+        public bool ReflectionsReady => probe != null && probe.texture != null;
+        public bool ProfileFromAsset { get; private set; }
+        public float Cinematic => cine;
+        public float Finish => finish;
+
+        public BroadcastLook(Transform parent, Camera camera)
+        {
+            cam = camera;
+            root = new GameObject("Broadcast look (post, rim, reflections)");
+            root.transform.SetParent(parent, false);
+
+            // the generated asset keeps every effect's shader variants in device builds; a runtime copy is mutated per frame
+            var asset = Resources.Load<VolumeProfile>(ProfileResource);
+            ProfileFromAsset = asset != null;
+            profile = asset != null ? Object.Instantiate(asset) : ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "Broadcast profile (runtime copy)";
+            volume = root.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 50;
+            volume.weight = 1;
+            volume.sharedProfile = profile;
+
+            tone = Get<Tonemapping>(); bloom = Get<Bloom>(); color = Get<ColorAdjustments>(); smh = Get<ShadowsMidtonesHighlights>();
+            white = Get<WhiteBalance>(); vignette = Get<Vignette>(); chroma = Get<ChromaticAberration>(); grain = Get<FilmGrain>();
+            dof = Get<DepthOfField>(); lens = Get<LensDistortion>();
+
+            var rimGo = new GameObject("Broadcast rim light (follows camera)");
+            rimGo.transform.SetParent(root.transform, false);
+            rim = rimGo.AddComponent<Light>();
+            rim.type = LightType.Spot;
+            rim.range = 9f; rim.spotAngle = 56f; rim.innerSpotAngle = 26f;
+            rim.color = new Color(.74f, .84f, 1f);
+            rim.intensity = 11f;
+            rim.shadows = LightShadows.None;
+            rim.renderMode = LightRenderMode.ForcePixel;
+
+            var fillGo = new GameObject("Broadcast fill light (camera side)");
+            fillGo.transform.SetParent(root.transform, false);
+            fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Spot;
+            fill.range = 8f; fill.spotAngle = 44f; fill.innerSpotAngle = 20f;
+            fill.color = new Color(1f, .93f, .84f);
+            fill.intensity = 0f;
+            fill.shadows = LightShadows.None;
+            fill.renderMode = LightRenderMode.ForcePixel;
+
+            var probeGo = new GameObject("Arena reflection capture");
+            probeGo.transform.SetParent(root.transform, false);
+            probeGo.transform.position = new Vector3(0, 1.7f, 0);
+            probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.size = new Vector3(44, 24, 44);
+            probe.center = Vector3.zero;
+            probe.hdr = true;
+            probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            probe.backgroundColor = camera.backgroundColor;
+            probe.nearClipPlane = .4f; probe.farClipPlane = 60f;
+            probe.importance = 1;
+            ApplyQuality(quality);
+        }
+
+        T Get<T>() where T : VolumeComponent
+        {
+            if (!profile.TryGet(out T c)) c = profile.Add<T>(false);
+            c.active = true;
+            return c;
+        }
+
+        /// <summary>Capture the lit arena once (call after the arena is built, before fighters spawn).</summary>
+        public void CaptureReflections()
+        {
+            if (probe == null) return;
+            probe.resolution = quality == QualityPreset.Quality ? 256 : 128;
+            probeRender = probe.RenderProbe();
+        }
+
+        public bool ReflectionCaptureFinished => probe != null && probeRender >= 0 && probe.IsFinishedRendering(probeRender);
+
+        public void ApplyQuality(QualityPreset q)
+        {
+            quality = q;
+            bool hi = q == QualityPreset.Quality, mid = q == QualityPreset.Balanced, low = q == QualityPreset.Performance;
+
+            tone.mode.Override(TonemappingMode.ACES);
+            color.postExposure.Override(.55f);
+            color.contrast.Override(18f);
+            color.saturation.Override(12f);
+            color.colorFilter.Override(new Color(1f, .985f, .955f));
+            white.temperature.Override(3f);
+            white.tint.Override(0f);
+            smh.shadows.Override(new Vector4(.93f, .98f, 1.09f, -.03f));
+            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
+            smh.highlights.Override(new Vector4(1.05f, 1.0f, .94f, .02f));
+
+            baseVignette = low ? .24f : .30f;
+            vignette.intensity.Override(baseVignette);
+            vignette.smoothness.Override(.42f);
+            vignette.color.Override(Color.black);
+            vignette.rounded.Override(false);
+
+            bloom.active = !low;
+            bloom.threshold.Override(.95f);
+            bloom.intensity.Override(hi ? .62f : .5f);
+            bloom.scatter.Override(.64f);
+            bloom.tint.Override(new Color(1f, .93f, .84f));
+            bloom.highQualityFiltering.Override(hi);
+
+            chroma.active = !low;
+            chroma.intensity.Override(.04f);
+            lens.active = !low;
+            lens.intensity.Override(0f);
+
+            grain.active = hi;
+            grain.type.Override(FilmGrainLookup.Thin2);
+            grain.intensity.Override(.12f);
+            grain.response.Override(.8f);
+
+            dof.active = !low;
+            dof.mode.Override(hi ? DepthOfFieldMode.Bokeh : DepthOfFieldMode.Gaussian);
+            dof.focalLength.Override(70f);
+            dof.aperture.Override(16f);
+            dof.bladeCount.Override(7);
+            dof.bladeCurvature.Override(1f);
+            dof.gaussianStart.Override(40f);
+            dof.gaussianEnd.Override(60f);
+            dof.gaussianMaxRadius.Override(1.2f);
+            dof.highQualitySampling.Override(mid);
+
+            var ucd = cam.GetUniversalAdditionalCameraData();
+            if (ucd != null)
+            {
+                ucd.renderPostProcessing = true;
+                ucd.antialiasing = low ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                ucd.antialiasingQuality = hi ? AntialiasingQuality.High : AntialiasingQuality.Medium;
+                ucd.dithering = true;
+            }
+            cam.allowHDR = true;
+            rim.intensity = low ? 7f : 11f;
+            if (probe != null) probe.resolution = hi ? 256 : 128;
+        }
+
+        /// <summary>Clean hit: chromatic and lens punch scaled by damage (0..1).</summary>
+        public void Hit(float strength) { hit = Mathf.Max(hit, Mathf.Clamp01(strength)); }
+        /// <summary>Knockdown / KO flash (exposure spike).</summary>
+        public void Flash(float amount) { flash = Mathf.Max(flash, amount); }
+        /// <summary>Finish treatment: desaturate, heavier vignette, shallow focus (0 = off, 1 = full).</summary>
+        public void SetFinish(float amount) { finishTarget = Mathf.Clamp01(amount); }
+
+        /// <summary>Per frame. cinematic: intro, replay, menu and finish shots get shallow depth of field.</summary>
+        public void Update(float dt, Vector3 focusPoint, bool cinematic)
+        {
+            hit = Mathf.MoveTowards(hit, 0, dt * 3.2f);
+            flash = Mathf.MoveTowards(flash, 0, dt * 2.2f);
+            finish = Mathf.MoveTowards(finish, finishTarget, dt * (finishTarget > finish ? 2.5f : .8f));
+            cine = Mathf.MoveTowards(cine, cinematic || finish > .2f ? 1f : 0f, dt * 2.2f);
+
+            color.postExposure.Override(.55f + flash * 1.4f - finish * .15f);
+            color.saturation.Override(12f - finish * 48f);
+            color.contrast.Override(18f + finish * 10f);
+            vignette.intensity.Override(baseVignette + hit * .10f + finish * .14f);
+            if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f);
+            if (lens.active) lens.intensity.Override(-hit * .16f);
+
+            float focus = Mathf.Max(.5f, Vector3.Distance(cam.transform.position, focusPoint));
+            if (dof.active)
+            {
+                if (dof.mode.value == DepthOfFieldMode.Bokeh)
+                {
+                    dof.focusDistance.Override(focus);
+                    dof.aperture.Override(Mathf.Lerp(22f, 2.8f, cine));
+                }
+                else
+                {
+                    dof.gaussianStart.Override(Mathf.Lerp(40f, focus + 1.2f, cine));
+                    dof.gaussianEnd.Override(Mathf.Lerp(60f, focus + 7f, cine));
+                }
+            }
+
+            // back light: behind the fighters relative to the lens, at head height, aimed back toward the camera
+            Vector3 away = CombatGeometry.Flat(focusPoint - cam.transform.position);
+            if (away.sqrMagnitude < 1e-4f) away = Vector3.forward;
+            away.Normalize();
+            Vector3 side = CombatGeometry.RightOf(away);
+            rim.transform.position = new Vector3(focusPoint.x, 0, focusPoint.z) + away * 2.7f + side * .9f + Vector3.up * 2.15f;
+            rim.transform.rotation = Quaternion.LookRotation(new Vector3(focusPoint.x, 1.25f, focusPoint.z) - rim.transform.position);
+            // fill: above and to the right of the lens, aimed at the subject
+            var ct = cam.transform;
+            fill.transform.position = ct.position + ct.right * .7f + Vector3.up * .55f;
+            Vector3 aim = focusPoint - fill.transform.position;
+            if (aim.sqrMagnitude > 1e-4f) fill.transform.rotation = Quaternion.LookRotation(aim);
+            fill.intensity = Mathf.Lerp(.5f, 3.2f, cine);
+        }
+
+        public void Dispose()
+        {
+            if (profile != null) OctagonUtil.Kill(profile);
+            if (root != null) OctagonUtil.Kill(root);
+        }
+    }
+}

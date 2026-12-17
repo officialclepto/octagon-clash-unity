@@ -34,7 +34,10 @@ namespace TBC.Octagon
         Text mainHint, featNames, featInfo, buildLabel;
         Image featA, featB;
         GameObject settingsPanel;
-        Btn sDiff, sRounds, sQuality, sSound;
+        Btn sDiff, sRounds, sQuality, sSound, sBlood;
+        int settingsFocus = -1;
+        /// <summary>Settings rows in navigation order (keyboard / gamepad focus index → action id).</summary>
+        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood" };
 
         // select
         readonly List<Btn> tiles = new List<Btn>();
@@ -130,7 +133,7 @@ namespace TBC.Octagon
             Place(ts.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(1400, 40));
             tapT = Big(titleRoot.transform, "TAP TO START", 36, TextAnchor.MiddleCenter, Color.white);
             Place(tapT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 86), new Vector2(800, 60));
-            var tb = Label(titleRoot.transform, "BUILD 003 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
+            var tb = Label(titleRoot.transform, "BUILD 004 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
             Place(tb.rectTransform, new Vector2(1, 0), new Vector2(-150, 20), new Vector2(280, 24));
             var any = MakeButton(titleRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
             any.idle = any.active = new Color(0, 0, 0, 0); any.bg.color = any.idle;
@@ -156,13 +159,14 @@ namespace TBC.Octagon
             mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
             Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
 
-            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -470), new Vector2(420, 380)).gameObject;
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -470), new Vector2(420, 446)).gameObject;
             var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
             var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
             sDiff = MenuButton(settingsPanel.transform, "CPU", new Vector2(.5f, 1), new Vector2(0, -98), new Vector2(360, 56), 24, "difficulty");
             sRounds = MenuButton(settingsPanel.transform, "ROUNDS", new Vector2(.5f, 1), new Vector2(0, -164), new Vector2(360, 56), 24, "rounds");
             sQuality = MenuButton(settingsPanel.transform, "QUALITY", new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(360, 56), 24, "quality");
             sSound = MenuButton(settingsPanel.transform, "SOUND", new Vector2(.5f, 1), new Vector2(0, -296), new Vector2(360, 56), 24, "mute");
+            sBlood = MenuButton(settingsPanel.transform, "BLOOD", new Vector2(.5f, 1), new Vector2(0, -362), new Vector2(360, 56), 24, "blood");
 
             var feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 0), new Vector2(-250, 170), new Vector2(440, 260));
             var fp = Img(feat, "Glass", new Color(.01f, .015f, .03f, .8f), rounded); Stretch(fp.rectTransform, 0, 0, 0, 0);
@@ -277,17 +281,26 @@ namespace TBC.Octagon
             if (screen == "main" && mainFocus >= 0)
                 for (int i = 0; i < MainItemCount; i++)
                     if (mainItems[i].pointer == int.MinValue) mainItems[i].bg.color = i == mainFocus ? new Color(.62f, .08f, .12f, .95f) : mainItems[i].idle;
+            if (screen == "main" && settingsPanel.activeSelf)
+            {
+                var rows = new[] { sDiff, sRounds, sQuality, sSound, sBlood };
+                for (int i = 0; i < rows.Length; i++)
+                    if (rows[i].pointer == int.MinValue) rows[i].bg.color = i == settingsFocus ? new Color(.62f, .08f, .12f, .95f) : rows[i].idle;
+            }
         }
 
         static float Ease(float x) => 1 - (1 - x) * (1 - x) * (1 - x);
 
         int mainFocus;
-        public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build)
+        public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build,
+            bool blood = true, int settingsRow = -1)
         {
             mainFocus = focus;
-            mainHint.text = focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
+            settingsFocus = settingsOpen ? settingsRow : -1;
+            mainHint.text = settingsOpen ? "UP / DOWN choose · CONFIRM change · BACK close" : focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
             settingsPanel.SetActive(settingsOpen);
             sDiff.label.text = diff; sRounds.label.text = rounds; sQuality.label.text = quality; sSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
+            sBlood.label.text = blood ? "BLOOD: ON" : "BLOOD: OFF";
             featA.sprite = Portrait(p); featA.enabled = featA.sprite != null;
             featB.sprite = Portrait(c); featB.enabled = featB.sprite != null;
             featNames.text = p.name + "  vs  " + c.name;

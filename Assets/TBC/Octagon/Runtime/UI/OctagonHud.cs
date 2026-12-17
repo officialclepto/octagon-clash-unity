@@ -25,6 +25,7 @@ namespace TBC.Octagon
         {
             public RectTransform rt; public Image bg; public Text label; public Action click;
             public bool round, hold, held, wasHeld, visible = true; public int pointer = int.MinValue;
+            public Image ring; public Color ringColor = new Color(1, 1, 1, .35f);
             public Color idle = new Color(.10f, .12f, .16f, .78f), active = new Color(.95f, .55f, .18f, .95f);
             public bool Edge => held && !wasHeld;
         }
@@ -51,6 +52,12 @@ namespace TBC.Octagon
         readonly float[] ghost = { 1, 1 };
         readonly Text clockT, roundT, calloutT, announceT, promptT, trainingT, debugT, buildT;
         readonly RectTransform calloutRt;
+        readonly Image calloutBack;
+        const float BarPlateW = 560f, BarX = 104f, HpW = 440f, StW = 330f, LegW = 102f;
+        readonly RectTransform[] barGroup = new RectTransform[2];
+        readonly Color[] hpBase = new Color[2];
+        readonly float[] lastHp = { 1, 1 }, ghostHold = { 0, 0 };
+        readonly Sprite gloss;
         float calloutAge = 9, announceAge = 9;
         readonly RectTransform stickBase, stickKnob;
         int stickPointer = int.MinValue;
@@ -93,48 +100,63 @@ namespace TBC.Octagon
             resultRoot = R(safe, "Results", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             breakRoot = R(safe, "Round break", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
 
-            // ---- fighter bars
+            // ---- fighter bars (Build 004 broadcast plates: corner stripe, portrait, glossy damage bar with chip trail)
+            gloss = MakeGloss(8, 32);
             for (int i = 0; i < 2; i++)
             {
                 bool left = i == 0;
-                var group = Anchored(fightRoot.transform, "Bars " + i, left ? new Vector2(0, 1) : new Vector2(1, 1), new Vector2(left ? 22 : -22, -16), new Vector2(560, 112));
+                Color corner = left ? new Color(.84f, .11f, .16f) : new Color(.12f, .45f, .92f);
+                var group = Anchored(fightRoot.transform, "Bars " + i, left ? new Vector2(0, 1) : new Vector2(1, 1), new Vector2(left ? 16 : -16, -12), new Vector2(BarPlateW, 112));
                 group.pivot = left ? new Vector2(0, 1) : new Vector2(1, 1);
-                var plate = Img(group, "Plate", new Color(.02f, .03f, .05f, .72f), rounded);
+                barGroup[i] = group;
+                var plate = Img(group, "Plate", new Color(.012f, .016f, .03f, .84f), rounded);
                 Stretch(plate.rectTransform, 0, 0, 0, 0);
-                nameT[i] = Label(group, "NAME", 30, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, Color.white, FontStyle.Bold);
-                Stretch(nameT[i].rectTransform, 16, 6, 16, 70);
-                styleT[i] = Label(group, "STYLE", 17, left ? TextAnchor.UpperRight : TextAnchor.UpperLeft, new Color(.75f, .80f, .88f), FontStyle.Normal);
-                Stretch(styleT[i].rectTransform, 16, 12, 16, 70);
-                var hpBg = Bar(group, left, 16, 46, 528, 26, new Color(.13f, .03f, .04f, .95f));
-                hpGhost[i] = Bar(hpBg.transform, left, 0, 0, 528, 26, new Color(1f, .85f, .6f, .9f)).rectTransform;
-                hpFill[i] = Bar(hpBg.transform, left, 0, 0, 528, 26, left ? new Color(.86f, .10f, .16f) : new Color(.18f, .40f, .92f)).rectTransform;
-                var stBg = Bar(group, left, 16, 78, 400, 12, new Color(.04f, .10f, .06f, .95f));
-                stFill[i] = Bar(stBg.transform, left, 0, 0, 400, 12, new Color(.30f, .86f, .48f)).rectTransform;
-                var legBg = Bar(group, left, 428, 78, 116, 12, new Color(.12f, .08f, .03f, .95f));
-                legFill[i] = Bar(legBg.transform, left, 0, 0, 116, 12, new Color(.98f, .55f, .12f)).rectTransform;
-                statusT[i] = Label(group, "", 16, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, new Color(1f, .78f, .35f), FontStyle.Bold);
-                var srt = statusT[i].rectTransform; srt.anchorMin = new Vector2(0, 0); srt.anchorMax = new Vector2(1, 0); srt.pivot = new Vector2(.5f, 1); srt.anchoredPosition = new Vector2(0, -4); srt.sizeDelta = new Vector2(-32, 26);
-            }
-            for (int i = 0; i < 2; i++)
-            {
-                bool left = i == 0;
-                barPortrait[i] = Img(fightRoot.transform, "Portrait " + i, Color.white, null);
+                var sheenTop = Img(group, "Plate sheen", new Color(1, 1, 1, .05f), gloss); Stretch(sheenTop.rectTransform, 0, 0, 0, 56);
+                var stripe = Bar(group, left, 0, 0, 6, 112, corner);
+                var portBg = Bar(group, left, 10, 8, 84, 96, new Color(corner.r * .35f, corner.g * .35f, corner.b * .35f, .9f));
+                barPortrait[i] = Img(portBg.transform, "Portrait " + i, Color.white, null);
                 barPortrait[i].preserveAspect = true; barPortrait[i].enabled = false;
-                var prt = barPortrait[i].rectTransform;
-                prt.anchorMin = prt.anchorMax = prt.pivot = left ? new Vector2(0, 1) : new Vector2(1, 1);
-                prt.anchoredPosition = new Vector2(left ? 22 : -22, -158); prt.sizeDelta = new Vector2(84, 105);
+                Stretch(barPortrait[i].rectTransform, 0, 0, 0, 0);
+                nameT[i] = Label(group, "NAME", 34, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, Color.white, FontStyle.Normal);
+                nameT[i].font = display;
+                Stretch(nameT[i].rectTransform, left ? BarX : 14, 2, left ? 14 : BarX, 66);
+                styleT[i] = Label(group, "STYLE", 16, left ? TextAnchor.UpperRight : TextAnchor.UpperLeft, new Color(.72f, .78f, .88f), FontStyle.Normal);
+                Stretch(styleT[i].rectTransform, left ? BarX : 16, 14, left ? 16 : BarX, 66);
+                var hpBg = Bar(group, left, BarX, 48, HpW, 24, new Color(.10f, .02f, .03f, .95f));
+                hpGhost[i] = Bar(hpBg.transform, left, 0, 0, HpW, 24, new Color(1f, .93f, .78f, .95f)).rectTransform;
+                hpFill[i] = Bar(hpBg.transform, left, 0, 0, HpW, 24, left ? new Color(.86f, .10f, .16f) : new Color(.18f, .42f, .95f)).rectTransform;
+                hpBase[i] = hpFill[i].GetComponent<Image>().color;
+                var hpGloss = Img(hpFill[i], "Gloss", new Color(1, 1, 1, .32f), gloss); Stretch(hpGloss.rectTransform, 0, 0, 0, 11);
+                for (int k = 1; k < 10; k++) Bar(hpBg.transform, left, HpW * k / 10f - 1, 0, 2, 24, new Color(0, 0, 0, .35f)); // 10% ticks
+                var stBg = Bar(group, left, BarX, 80, StW, 10, new Color(.03f, .08f, .05f, .95f));
+                stFill[i] = Bar(stBg.transform, left, 0, 0, StW, 10, new Color(.30f, .86f, .48f)).rectTransform;
+                var legBg = Bar(group, left, BarX + StW + 8, 80, LegW, 10, new Color(.12f, .08f, .03f, .95f));
+                legFill[i] = Bar(legBg.transform, left, 0, 0, LegW, 10, new Color(.98f, .55f, .12f)).rectTransform;
+                var gasT = Label(group, "STAMINA", 11, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, new Color(1, 1, 1, .45f), FontStyle.Normal);
+                Stretch(gasT.rectTransform, left ? BarX : 14, 91, left ? 14 : BarX, 0);
+                var legT = Label(group, "LEGS", 11, left ? TextAnchor.UpperRight : TextAnchor.UpperLeft, new Color(1, 1, 1, .45f), FontStyle.Normal);
+                Stretch(legT.rectTransform, left ? BarX : 16, 91, left ? 16 : BarX, 0);
+                statusT[i] = Label(group, "", 17, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, new Color(1f, .78f, .35f), FontStyle.Bold);
+                var srt = statusT[i].rectTransform; srt.anchorMin = new Vector2(0, 0); srt.anchorMax = new Vector2(1, 0); srt.pivot = new Vector2(.5f, 1); srt.anchoredPosition = new Vector2(0, -4); srt.sizeDelta = new Vector2(-24, 26);
             }
-            var clockPlate = Anchored(fightRoot.transform, "Clock", new Vector2(.5f, 1), new Vector2(0, -12), new Vector2(190, 92));
-            var cp = Img(clockPlate, "Plate", new Color(.02f, .03f, .05f, .8f), rounded); Stretch(cp.rectTransform, 0, 0, 0, 0);
-            roundT = Label(clockPlate, "ROUND 1", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold); Stretch(roundT.rectTransform, 0, 6, 0, 0);
-            clockT = Label(clockPlate, "1:30", 42, TextAnchor.LowerCenter, Color.white, FontStyle.Bold); Stretch(clockT.rectTransform, 0, 0, 0, 6);
-            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 003", 13, TextAnchor.UpperCenter, new Color(1, 1, 1, .45f), FontStyle.Normal);
-            Place(buildT.rectTransform, new Vector2(.5f, 1), new Vector2(0, -150), new Vector2(600, 20));
-            bPause = MakeButton(fightRoot.transform, "II", new Vector2(.5f, 1), new Vector2(0, -126), new Vector2(64, 40), false, false, 20, fightButtons);
+            var clockPlate = Anchored(fightRoot.transform, "Clock", new Vector2(.5f, 1), new Vector2(0, -12), new Vector2(200, 96));
+            clockPlate.pivot = new Vector2(.5f, 1); // hangs from the top edge like the fighter plates
+            var cp = Img(clockPlate, "Plate", new Color(.012f, .016f, .03f, .86f), rounded); Stretch(cp.rectTransform, 0, 0, 0, 0);
+            var cpSheen = Img(clockPlate, "Sheen", new Color(1, 1, 1, .05f), gloss); Stretch(cpSheen.rectTransform, 0, 0, 0, 48);
+            var cpLine = Img(clockPlate, "Accent", new Color(.95f, .55f, .18f, .9f), null); cpLine.rectTransform.anchorMin = new Vector2(.2f, 0); cpLine.rectTransform.anchorMax = new Vector2(.8f, 0); cpLine.rectTransform.offsetMin = new Vector2(0, 0); cpLine.rectTransform.offsetMax = new Vector2(0, 3);
+            roundT = Label(clockPlate, "ROUND 1", 17, TextAnchor.UpperCenter, new Color(1f, .72f, .3f), FontStyle.Bold); Stretch(roundT.rectTransform, 0, 7, 0, 0);
+            clockT = Label(clockPlate, "1:30", 48, TextAnchor.LowerCenter, Color.white, FontStyle.Normal); Stretch(clockT.rectTransform, 0, 0, 0, 8);
+            clockT.font = display;
+            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 004", 12, TextAnchor.LowerLeft, new Color(1, 1, 1, .28f), FontStyle.Normal);
+            Place(buildT.rectTransform, new Vector2(0, 0), new Vector2(316, 12), new Vector2(600, 18));
+            bPause = MakeButton(fightRoot.transform, "II", new Vector2(.5f, 1), new Vector2(0, -132), new Vector2(64, 40), false, false, 20, fightButtons);
 
-            calloutT = Label(fightRoot.transform, "", 58, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            calloutBack = Img(fightRoot.transform, "Callout banner", new Color(.01f, .01f, .02f, .7f), rounded);
+            Place(calloutBack.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 128), new Vector2(560, 92));
+            calloutT = Label(fightRoot.transform, "", 64, TextAnchor.MiddleCenter, Color.white, FontStyle.Normal);
+            calloutT.font = display;
             calloutRt = calloutT.rectTransform;
-            Place(calloutRt, new Vector2(.5f, .5f), new Vector2(0, 150), new Vector2(1200, 90));
+            Place(calloutRt, new Vector2(.5f, .5f), new Vector2(0, 128), new Vector2(1200, 96));
             announceT = Label(fightRoot.transform, "", 26, TextAnchor.MiddleCenter, new Color(.95f, .92f, .85f), FontStyle.Italic);
             Place(announceT.rectTransform, new Vector2(.5f, 1), new Vector2(0, -190), new Vector2(1100, 40));
             promptT = Label(fightRoot.transform, "", 21, TextAnchor.MiddleCenter, new Color(1f, .85f, .45f), FontStyle.Bold);
@@ -170,7 +192,7 @@ namespace TBC.Octagon
             var shade = Img(menuRoot.transform, "Shade", new Color(.01f, .015f, .03f, .55f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
             var title = Label(menuRoot.transform, "OCTAGON CLASH", 64, TextAnchor.UpperCenter, Color.white, FontStyle.Bold);
             Place(title.rectTransform, new Vector2(.5f, 1), new Vector2(0, -24), new Vector2(1000, 80));
-            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 003", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
+            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 004", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
             Place(sub.rectTransform, new Vector2(.5f, 1), new Vector2(0, -104), new Vector2(1000, 28));
             for (int i = 0; i < 2; i++)
             {
@@ -236,6 +258,8 @@ namespace TBC.Octagon
             breakBody = Label(bPlate, "", 19, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f), FontStyle.Normal); Stretch(breakBody.rectTransform, 24, 76, 24, 10);
 
             BuildFrontEnd(canvasGo.transform as RectTransform);
+            BuildBroadcast();
+            StyleTouch();
             foreach (var t in canvasGo.GetComponentsInChildren<Text>(true)) if (t.fontStyle == FontStyle.Bold && t.font == font) t.fontStyle = FontStyle.Normal; // Barlow Bold is already bold
             ShowScreen("title");
             UpdateSafeArea(true);
@@ -366,7 +390,7 @@ namespace TBC.Octagon
             screen = s;
             menuRoot.SetActive(s == "menu");
             ShowFrontEnd(s);
-            fightRoot.SetActive(s == "fight" || s == "pause" || s == "break" || s == "replay");
+            fightRoot.SetActive(s == "fight" || s == "break" || s == "replay"); // the pause menu gets a clean screen
             touchRoot.SetActive(s == "fight" && ShowTouchControls);
             pauseRoot.SetActive(s == "pause");
             resultRoot.SetActive(s == "results");
@@ -374,6 +398,7 @@ namespace TBC.Octagon
             foreach (var b in fightButtons) { b.held = b.wasHeld = false; b.pointer = int.MinValue; }
             stickPointer = int.MinValue;
             Touch = new TouchState();
+            ShowBroadcast(s);
         }
 
         /// <summary>Editor capture only: render the HUD through a camera so batch-mode screenshots include it.</summary>
@@ -396,6 +421,7 @@ namespace TBC.Octagon
             safe.anchorMin = new Vector2(sa.xMin / scr.x, sa.yMin / scr.y);
             safe.anchorMax = new Vector2(sa.xMax / scr.x, sa.yMax / scr.y);
             safe.offsetMin = safe.offsetMax = Vector2.zero;
+            FitBars();
         }
 
         // ------------------------------------------------------------ pointers
@@ -464,6 +490,8 @@ namespace TBC.Octagon
                     if (!found) b.pointer = int.MinValue;
                     b.held = b.pointer != int.MinValue;
                     b.bg.color = b.held ? b.active : b.idle;
+                    b.rt.localScale = Vector3.one * (b.held ? .9f : 1f);
+                    if (b.ring != null) b.ring.color = b.held ? Color.white : b.ringColor;
                 }
                 bool stickFound = false;
                 foreach (var p in pointers)
@@ -535,10 +563,17 @@ namespace TBC.Octagon
                 if (barPortrait[i].sprite != ps) { barPortrait[i].sprite = ps; barPortrait[i].enabled = ps != null; }
                 styleT[i].text = s.style.name.ToUpperInvariant() + " · " + (s.stance == Stance.Orthodox ? "ORTHODOX" : "SOUTHPAW");
                 float hp = Mathf.Clamp01(s.hp / 100f);
-                ghost[i] = Mathf.MoveTowards(ghost[i], hp, dt * (ghost[i] > hp ? .25f : 5f));
-                SetFill(hpFill[i], hp, 528); SetFill(hpGhost[i], Mathf.Max(hp, ghost[i]), 528);
-                stFill[i].sizeDelta = new Vector2(400 * Mathf.Clamp01(s.stamina / 100f), 12);
-                legFill[i].sizeDelta = new Vector2(116 * Mathf.Clamp01(s.legDamage / 100f), 12);
+                // chip damage: the light trail holds for a moment, then drains (classic fighting-game read of a big shot)
+                if (hp < lastHp[i] - .001f) ghostHold[i] = .45f;
+                lastHp[i] = hp;
+                ghostHold[i] -= dt;
+                if (ghostHold[i] <= 0) ghost[i] = Mathf.MoveTowards(ghost[i], hp, dt * (ghost[i] > hp ? .35f : 5f));
+                if (ghost[i] < hp) ghost[i] = hp;
+                SetFill(hpFill[i], hp, HpW); SetFill(hpGhost[i], Mathf.Max(hp, ghost[i]), HpW);
+                var hpImg = hpFill[i].GetComponent<Image>();
+                hpImg.color = hp < .25f ? Color.Lerp(hpBase[i], Color.white, .35f + .35f * Mathf.Sin(Time.unscaledTime * 9f)) : hpBase[i];
+                stFill[i].sizeDelta = new Vector2(StW * Mathf.Clamp01(s.stamina / 100f), 10);
+                legFill[i].sizeDelta = new Vector2(LegW * Mathf.Clamp01(s.legDamage / 100f), 10);
                 string status = "";
                 if (s.stamina < 15) status = "GASSED";
                 else if (s.legDamage > 55) status = "LEG COMPROMISED";
@@ -552,23 +587,30 @@ namespace TBC.Octagon
             int secs = Mathf.CeilToInt(sim.clock);
             clockT.text = (secs / 60) + ":" + (secs % 60).ToString("00");
             calloutAge += dt; announceAge += dt;
-            float pop = calloutAge < .12f ? Mathf.Lerp(1.35f, 1f, calloutAge / .12f) : 1f;
+            FitBars();
+            float pop = calloutAge < .12f ? Mathf.Lerp(1.45f, 1f, calloutAge / .12f) : 1f;
             calloutRt.localScale = Vector3.one * pop;
             var cc = calloutT.color; cc.a = Mathf.Clamp01(1.6f - calloutAge * 1.1f); calloutT.color = cc;
-            var ac = announceT.color; ac.a = Mathf.Clamp01(3.2f - announceAge); announceT.color = ac;
+            float bw = string.IsNullOrEmpty(calloutT.text) ? 0 : Mathf.Min(1100f, calloutT.preferredWidth + 90f);
+            calloutBack.rectTransform.sizeDelta = new Vector2(bw * Mathf.Clamp01(calloutAge / .1f), 96);
+            calloutBack.rectTransform.localScale = Vector3.one * pop;
+            var cbc = calloutBack.color; cbc.a = .72f * cc.a; calloutBack.color = cbc;
+            UpdateBroadcast(sim, dt);
+            var ac = announceT.color; ac.a = Mathf.Clamp01(3.2f - announceAge) * (string.IsNullOrEmpty(calloutT.text) ? 1f : 1f - calloutT.color.a); announceT.color = ac;
             trainingT.gameObject.SetActive(showTraining);
             if (showTraining) trainingT.text = trainingText;
             SetContextLabels(sim.f[0]);
             var me = sim.f[0];
             string prompt = "";
+            // prompts name the controls of the device in use (keyboard keys, gamepad buttons or the touch buttons)
             if (me.mode == FighterMode.Clinch)
-                prompt = me.role == GrappleRole.Dominant ? "CLINCH CONTROL — KNEE [O] · ELBOW [U] · SHORT [J/K] · TRIP [G] · LET GO [Q/E]"
-                                                        : "CONTROLLED — TAP BLOCK or SLIP TO BREAK · PUMMEL FOR POSITION [G] · SHORT [J/K]";
+                prompt = me.role == GrappleRole.Dominant ? $"CLINCH CONTROL — KNEE [{Key("kick")}] · ELBOW [{Key("hook")}] · SHORT [{Key("punches")}] · TRIP [{Key("grab")}] · LET GO [{Key("slip")}]"
+                                                        : $"CONTROLLED — TAP [{Key("block")}] or [{Key("slip")}] TO BREAK · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}]";
             else if (me.mode == FighterMode.Ground)
-                prompt = me.role == GrappleRole.Top ? "TOP — PUNCH [J/K] · ELBOW [U/I] · PASS TO MOUNT [G] · STAND UP [Q/E]"
-                                                     : "BOTTOM — HOLD BLOCK TO COVER · TAP SLIP TO ESCAPE · SWEEP [G]";
-            else if (sim.f[1].mode == FighterMode.Shoot) prompt = "TAKEDOWN! — SPRAWL [G] or LOW GUARD [SHIFT+SPACE]";
-            else if (sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting) prompt = "HE'S DOWN — POUNCE [G]";
+                prompt = me.role == GrappleRole.Top ? $"TOP — PUNCH [{Key("punches")}] · ELBOW [{Key("elbows")}] · PASS TO MOUNT [{Key("grab")}] · STAND UP [{Key("slip")}]"
+                                                     : $"BOTTOM — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO ESCAPE · SWEEP [{Key("grab")}]";
+            else if (sim.f[1].mode == FighterMode.Shoot) prompt = $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]";
+            else if (sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting) prompt = $"HE'S DOWN — POUNCE [{Key("grab")}]";
             promptT.text = prompt;
         }
 
@@ -615,6 +657,7 @@ namespace TBC.Octagon
             if (canvasGo != null) OctagonUtil.Kill(canvasGo);
             if (circle != null) { OctagonUtil.Kill(circle.texture); OctagonUtil.Kill(circle); }
             if (rounded != null) { OctagonUtil.Kill(rounded.texture); OctagonUtil.Kill(rounded); }
+            DisposeBroadcast();
         }
     }
 }

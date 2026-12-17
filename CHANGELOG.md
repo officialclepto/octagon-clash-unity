@@ -1,4 +1,82 @@
 # Changes
+## Build 004 — Next Level 0.4.0 (preview branch `build-004/next-level`, from Build 003 `44c4e2d`)
+A presentation and feel pass over the whole game: lighting and post-processing, hit reactions, a broadcast-style walkout, finish and replay, a new HUD, device-aware button prompts and layered crowd audio. The fight rules and the simulation are unchanged.
+
+### Graphics
+- **Broadcast look** (`BroadcastLook`): a URP volume profile saved as `Resources/Octagon/Look/BroadcastProfile.asset`.
+  - ACES tonemapping, colour grade, bloom on the arena light panels, vignette, light chromatic aberration, film grain (Quality only) and depth of field on cinematic shots.
+  - SMAA anti-aliasing (FXAA on Performance).
+  - A back (rim) light that follows the camera to separate the fighters from the dark arena, and a camera-side fill light for close-ups.
+  - A realtime reflection probe, so the canvas and sweat pick up the arena lights.
+- Hits drive the camera image: big shots add a short lens and colour punch, knockdowns flash, and finishes desaturate and narrow the focus.
+- Arena: darker ambient, brighter HDR light panels, slightly reflective canvas.
+- Quality presets also scale the post-processing. Performance turns off bloom, depth of field, chromatic aberration, lens distortion and the light beams.
+
+### Hit effects
+- `FightFx`: sweat spray off the head and body on clean shots.
+- Blood droplets on heavy shots and counters, more often as a fighter wears down. Drops leave stains on the canvas that stay for the fight.
+- Canvas dust on takedowns, sweeps and knockdowns. Camera flashes in the crowd on big moments.
+- **Settings > BLOOD: ON/OFF** turns blood off. The choice is saved.
+- Skin gets wetter with every round and with fatigue (sweat sheen on the owner models).
+
+### Animation
+- **Physical hit reactions:** spring-driven reactions layered over the clips. Hooks and round kicks turn the head, uppercuts snap the chin up, body shots fold the torso. Size scales with damage and counters; blocked shots move the fighter much less.
+- **Upper-body hit layer:** `Head_Hit` and `Hit_To_Body` now play on the head and arms only. The full-body versions lifted a leg on every hit. Legs keep the stance and step back with the knockback.
+- **Knockdowns and KOs** start where the fall starts. The Mixamo clips open with about 0.5–1.2 s of standing still, which kept a knocked-out fighter on his feet. The whole fall now plays in slow motion.
+- Breathing, fatigue posture from stamina, a daze wobble, and `Dizzy_Idle` when hurt.
+- Walkout taunts: the owner's `Taunt` and `Taunt_2` clips during the tale of the tape.
+- Ground poses reworked: the bottom fighter's guard wraps the legs around the top fighter, mount bottom keeps both feet flat on the canvas.
+
+### Fight-night presentation
+- **Walkout / tale of the tape** before every fight that isn't training:
+  - A push-in close-up on each fighter, then a crane shot of both.
+  - Lower-third cards with portrait, corner, name, nickname, class, height, weight, hometown, style and stance.
+  - Event line and billing, e.g. "LIGHTWEIGHT TITLE FIGHT · 5 ROUNDS". Fighters from different classes are billed as "OPEN WEIGHT MAIN EVENT".
+  - Letterbox bars. Any button skips.
+- Round banner ("ROUND 2") and a combo counter ("4 HITS").
+- **Finish:** slow-motion orbit around the knockout with letterbox and the finish grade, then an instant replay with a REPLAY tag and a skip hint.
+- **Round-break stats:** strikes landed, accuracy, head/body/leg, takedowns, health and stamina for both fighters.
+- **Results:** winner portrait (gold glow for a new champion), method, round and time, seven stat rows, judges' cards. Centred so it fits 4:3 to 21:9.
+- Broadcast camera: slight handheld drift, hard cuts between shots.
+
+### HUD and controls
+- New fighter bars: display font, portrait inside the plate, 10 % ticks, a damage chip trail that drains after the hit, and a pulse at low health. The round clock hangs from the top edge.
+- **Button prompts follow the device you last used:** keyboard keys (J, K, SPACE…), gamepad buttons (X, Y, LT…) or touch labels (JAB, CROSS…).
+- Touch controls: coloured rings by family (punches orange, kicks red, grapple yellow, block green, movement blue), a press animation and darker plates.
+- **Settings** now work with a keyboard or gamepad: up/down picks a row, confirm changes it, back closes the panel. Before, only mouse or touch could change them.
+- The pause screen hides the fight HUD. Callouts no longer overlap the announcer line.
+
+### Audio
+- Rewritten synthesised audio (still placeholders for recorded sound):
+  - Filtered, layered impacts for punches, heavy shots, body shots, kicks, blocks and checks, plus whoosh, thud, boom and bell.
+  - A crowd murmur and a cheer band that swell with the action, and an "ooh" on big shots.
+  - Sounds pan with their position on screen.
+
+### Tools
+- Version 0.4.0, build 4. Builds go to `Builds/Build004`. Menus say "(Build 004)". The app ID is unchanged.
+- **Generate Native Scene & Assets** also creates the look profile and three new material templates (`OctagonParticleAlpha`, `OctagonParticleAdditive`, `OctagonLitTransparent`) so device builds keep their shader variants.
+- `OctagonCI` adds checks for:
+  - post-processing and the look profile, device prompts, settings navigation and the blood toggle
+  - the walkout (tale, taunt, letterbox) and that the fight starts after it
+  - hit reactions and sweat, blood stains, sweat build-up
+  - the KO fall and finish, the replay, and the synthesised audio
+- New captures: settings, walkout, finish orbit, round-break stats, replay, touch controls, and frame-by-frame contact sheets of the jab, hook, body kick and uppercut. HUD captures are composited the way the screen shows them.
+
+### Verified for this commit
+- Unity 6000.7.0f1 batch mode on a scratch copy of this branch: both assemblies compile with no errors and no warnings. `OctagonCI.RunAll`: **PASS 104 / FAIL 0**.
+- 36 screenshots were rendered and looked at, including the contact sheets.
+- Bugs found that way and fixed before this commit:
+  - hit reactions lifting a leg; the KO'd fighter standing for over a second
+  - the clock plate half off-screen; callouts overlapping
+  - the finish camera cutting off heads; wrong weight-class billing
+  - the camera swooping across the cage between walkout shots at 30 fps instead of cutting
+- **Not verified:** interactive Play on your machine, frame rate with post-processing on a phone, any device, APK or Xcode build.
+
+### Known limits
+- In batch mode the reflection probe never reports a finished capture (logged as info only). It is set to capture when the fight scene starts; that has not been checked in interactive Play.
+- Blood and sweat are particles and decals, not skin damage. There are no cuts or swelling on the models.
+- Audio is still synthesised. Recorded impacts, crowd and announcer voice are on the backlog.
+
 ## Build 003 — Owner Art & Front End 0.3.0 (preview branch `build-003/owner-art`, from Build 002 `b1d1fbd`)
 ### Removed
 - `com.unity.ai.assistant` 2.9.0-pre.2 from `Packages/manifest.json`. It failed Unity's analyzer (UAC0020) and stopped every project script from compiling. Its dependency `com.unity.cloud.gltfast` is removed with it from `packages-lock.json`.

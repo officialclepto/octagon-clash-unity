@@ -4,9 +4,27 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **003 — Owner Art & Front End** (current) | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 003)** |
+| **004 — Next Level** (current) | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 004)** |
+| 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 004 — Next Level
+A presentation and feel pass on top of Build 003. The fight rules are unchanged. The full list is in `CHANGELOG.md`.
+- **Graphics:** broadcast-style post-processing (tonemapping, grade, bloom, depth of field on cinematic shots, SMAA), a rim light that follows the camera, a fill light for close-ups, arena reflections. Big hits punch the image, knockdowns flash, finishes desaturate.
+- **Hit effects:** sweat spray, blood with canvas stains (**Settings > BLOOD** turns it off), canvas dust on takedowns, crowd camera flashes, skin that gets wetter each round.
+- **Animation:** physical hit reactions (hooks turn the head, uppercuts snap the chin, body shots fold the torso), hit clips on the upper body only so the legs stay planted, knockouts that fall straight away in slow motion, breathing and fatigue, walkout taunts, reworked guard and mount poses.
+- **Fight night:** walkout with tale-of-the-tape lower thirds, round banners, combo counter, slow-motion finish orbit and instant replay, round-break stats, a new results screen.
+- **HUD and controls:** new fighter bars with a damage trail, button prompts that switch between keyboard, gamepad and touch as you play, colour-coded touch buttons, a Settings panel that works with a gamepad.
+- **Audio:** layered synthesised impacts, a crowd that swells with the action, an "ooh" on big shots, stereo panning.
+
+### First run (Build 004)
+1. In GitHub Desktop: **Fetch origin**, switch to `build-004/next-level`, **Pull origin**.
+2. Open the project in Unity 6000.7.0f1 and wait for the import.
+3. **Octagon Clash > Setup > Generate Native Scene & Assets**. It adds only what is missing; on this branch the look profile and three particle materials are already committed.
+4. **Octagon Clash > Open Octagon Clash (Build 004)**, then press Play. Pick **Fight Night** or **Title Fight** to see the walkout.
+
+Verified for this commit: the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy and the screenshots were reviewed (numbers in `CHANGELOG.md`). Not verified: interactive Play on your machine, frame rate on a phone, devices, APK or Xcode builds.
 
 ## Build 003 — Owner Art & Front End
 Build 002's fight engine now runs with the owner's own art from the Babylon game. See `Docs/Art-Provenance.md` for every source file.
@@ -49,7 +67,7 @@ Build 003 removes `com.unity.ai.assistant` 2.9.0-pre.2 from `Packages/manifest.j
 | Switch stance | X | D-pad up | — |
 | Pause · restart · debug · mute | P/Esc · R · F1 · M | Start · Select | ❚❚ |
 
-In the clinch and on the ground the touch labels change (KNEE, ELBOW, TRIP, PASS, ESCAPE…).
+In the clinch and on the ground the touch labels change (KNEE, ELBOW, TRIP, PASS, ESCAPE…). From Build 004 the on-screen prompts show the keys, gamepad buttons or touch labels of the device you used last.
 
 ### Modes
 Fight (1/3/5 × 90 s rounds, KO/TKO/decision with three judges) · Training: Sparring (no KOs), Defense drill, Pads · Watch CPU vs CPU. Styles: Balanced (Clepto), Boxer (TP), Muay Thai, Wrestler. CPU: Easy / Normal / Hard (difference in reaction delay, not in damage).
@@ -67,10 +85,10 @@ Use **Octagon Clash > Assets > Save selected model as Clepto / TP / …**. These
 - What was verified for this commit: Unity 6000.7.0f1 batch mode compiled both assemblies with no errors or warnings in Octagon code, generated the scene and assets, and ran `OctagonCI.RunAll` (results in `CHANGELOG.md`). The run used a scratch copy of this project with the AI Assistant package removed (see above). Not verified: interactive Play in the Editor, any device, APK or Xcode build.
 
 ### Device builds
-App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.3.0 (build 3) on Build 003, landscape only.
-- Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 003)** → `Builds/Build003/OctagonClash-Build003-0.3.0.apk` + `build-info-android.txt` (SHA256).
-- iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 003)** → `Builds/Build003/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
-- Quality presets (pause menu): Performance 30 fps / 80 % resolution / no shadows (mobile default) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows.
+App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.4.0 (build 4) on Build 004, landscape only.
+- Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 004)** → `Builds/Build004/OctagonClash-Build004-0.4.0.apk` + `build-info-android.txt` (SHA256).
+- iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 004)** → `Builds/Build004/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
+- Quality presets (pause menu or Settings): Performance 30 fps / 80 % resolution / no shadows / reduced post-processing (mobile default) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows / film grain.
 
 ---
 

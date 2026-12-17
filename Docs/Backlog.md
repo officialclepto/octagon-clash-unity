@@ -39,3 +39,10 @@ Ordered by what unblocks the most. Nothing here is implemented unless it says so
 - Written likeness permission from every real fighter before a store release.
 - Device pass: Android APK and iOS Xcode build on real hardware (not done in Build 003).
 
+## After Build 004
+- **Device pass first:** the post-processing, rim/fill lights and particles are new GPU cost. Profile Performance and Balanced on a mid Android phone and an iPhone before adding more effects; lower the render scale or turn off depth of field there if needed.
+- Recorded audio: real impacts, crowd beds, a ring announcer and commentary, with a mixer and ducking. The current sounds are synthesised placeholders.
+- Damage on the fighters themselves (cuts, swelling, redness) instead of only particles and canvas stains.
+- Replay from more angles, and highlights at the end of the fight.
+- Paired clinch, ground and submission animation (still procedural; Mixamo has none).
+- Interactive Play test by the owner: feel of the hit reactions, slow-motion length, walkout length (any button skips it).

@@ -99,6 +99,18 @@ namespace TBC.Octagon
         }
 
         public void SetVisible(bool v) => root.gameObject.SetActive(v);
+
+        /// <summary>Physical hit/block reaction. Owner models get the spring layer; the fallback poser gets an impulse.</summary>
+        public void React(Vector3 dir, float strength, float twist, float fold, float chin)
+        {
+            if (rig != null) rig.React(dir, strength, twist, fold, chin);
+            poser?.AddImpulse(dir.normalized * strength * 1.4f + Vector3.up * chin * .3f);
+        }
+
+        public void SetSweat(float wet) => rig?.SetSweat(wet);
+
+        /// <summary>Walkout / celebration clip override (null clears). Only owner models with the clip respond.</summary>
+        public void Override(string clip, float time) { if (rig != null) { rig.OverrideClip = clip; rig.OverrideTime = time; } }
         public void Destroy() { rig?.Destroy(); binding?.Destroy(); OctagonUtil.Kill(root.gameObject); }
         public Transform Bone(HumanBodyBones b) => rig?.Bone(b);
     }

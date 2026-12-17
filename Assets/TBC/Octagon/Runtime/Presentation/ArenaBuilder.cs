@@ -78,9 +78,10 @@ namespace TBC.Octagon
             a.root.SetParent(parent, false);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.20f, .22f, .28f);
-            RenderSettings.ambientEquatorColor = new Color(.10f, .10f, .12f);
-            RenderSettings.ambientGroundColor = new Color(.04f, .04f, .05f);
+            // Build 004: a dark house and a bright cage, like a live event; the broadcast grade lifts the fighters
+            RenderSettings.ambientSkyColor = new Color(.15f, .165f, .21f);
+            RenderSettings.ambientEquatorColor = new Color(.075f, .075f, .09f);
+            RenderSettings.ambientGroundColor = new Color(.03f, .03f, .04f);
 
             float fenceV = Arena.VertexRadius(Arena.FenceApothem);
 
@@ -93,10 +94,11 @@ namespace TBC.Octagon
             // owner's canvas art (Motor City MMA mat, flat-top octagon) or the generated fallback
             var ownerMat = Resources.Load<Texture2D>("Octagon/UI/mat");
             a.matTexture = ownerMat != null ? ownerMat : MatTexture(1024);
-            a.matMaterial = mats.Get(MaterialLibrary.Kind.Lit, Color.white, .18f, a.matTexture);
+            a.matMaterial = mats.Get(MaterialLibrary.Kind.Lit, Color.white, .30f, a.matTexture);
             var matMesh = Prism(fenceV + .05f, 0f, -.04f, true);
             if (ownerMat != null) MapOwnerMat(matMesh);
-            Mesh(a.root, "Canvas mat", matMesh, a.matMaterial, false);
+            var canvasGo = Mesh(a.root, "Canvas mat", matMesh, a.matMaterial, false);
+            canvasGo.GetComponent<MeshRenderer>().reflectionProbeUsage = ReflectionProbeUsage.BlendProbes; // vinyl sheen picks up the rig
             if (ownerMat == null)
                 for (int i = 0; i < 2; i++)
                 {
@@ -179,13 +181,13 @@ namespace TBC.Octagon
             var crowdTex = Resources.Load<Texture2D>("Octagon/UI/crowd");
             if (crowdTex != null)
             {
-                var backMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(.55f, .55f, .6f), 0, crowdTex, new Vector2(1, 1));
+                var backMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(.36f, .36f, .42f), 0, crowdTex, new Vector2(1, 1));
                 Mesh(a.root, "Crowd back wall", Wall(Arena.VertexRadius(13.4f), -.92f + .48f * 6, 7.4f), backMat, false);
             }
 
             // lighting rig: one shadowed key, coloured unshadowed spots, emissive panels
             var trussMat = mats.Lit(new Color(.12f, .12f, .13f), .5f);
-            var panelMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(1f, .97f, .9f));
+            var panelMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(1f, .97f, .9f) * 5f); // HDR: the rig glows through bloom
             for (int i = 0; i < 8; i++)
             {
                 float ang = (i + .5f) * Mathf.PI / 4f;
@@ -223,8 +225,8 @@ namespace TBC.Octagon
             a.key = keyGo.AddComponent<Light>();
             a.key.type = LightType.Directional;
             a.key.color = new Color(1f, .96f, .90f);
-            a.key.intensity = 1.25f;
-            a.key.shadowStrength = .75f;
+            a.key.intensity = 1.4f;
+            a.key.shadowStrength = .85f;
             for (int i = 0; i < 4; i++)
             {
                 float ang = (i * 90 + 45) * Mathf.Deg2Rad;

@@ -257,7 +257,9 @@ namespace TBC.Octagon
             sHandR = exactR ? handR : Lerp(sHandR, handR, rate);
             sFootL = footL; sFootR = footR;
 
-            Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f);
+            // the top fighter on the ground kneels over the opponent (faces along the axis); only fighters on their back face up
+            bool groundTop = groundMode && ground != null && s.index == ground.top;
+            Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f, (groundMode && !groundTop) || lying > .3f);
         }
 
         void UpdatePlanter(FighterState s, float dt, out Vector3 footL, out Vector3 footR)
@@ -342,27 +344,44 @@ namespace TBC.Octagon
             var g = ground;
             Vector3 up = Vector3.up, axis = g.axis, side = CombatGeometry.RightOf(axis);
             bool top = s.index == g.top;
+            float breathe = Mathf.Sin(phase * .55f);
             if (!top)
             {
-                // bottom: lies along the axis, head away from the top fighter
-                pelvis = s.pos + up * .15f;
-                bool cover = s.blockHeld;
-                chest = pelvis + axis * .44f + up * (cover ? .13f : .06f);
-                head = chest + axis * .21f + up * .10f;
-                Vector3 topPelvis = o.pos + up * (g.position == GroundPosition.Mount ? .42f : .55f);
-                if (cover) { handL = head - side * .09f + up * .10f - axis * .12f; handR = head + side * .09f + up * .10f - axis * .12f; }
-                else { handL = topPelvis - side * .20f + axis * .1f; handR = topPelvis + side * .20f + axis * .1f; }
-                if (g.position == GroundPosition.Guard)
+                // bottom: on the back along the axis, head away from the top fighter
+                bool cover = s.blockHeld, guard = g.position == GroundPosition.Guard;
+                pelvis = s.pos + up * (guard ? .19f : .15f);
+                chest = pelvis + axis * .44f + up * (cover ? .15f : .08f + breathe * .01f);
+                head = chest + axis * .20f + up * (cover ? .14f : .11f);
+                Vector3 topChest = o.pos + up * (guard ? .78f : .86f) + axis * (guard ? .28f : .08f);
+                if (cover)
                 {
-                    footL = topPelvis - axis * .20f - side * .16f - up * .12f;
-                    footR = topPelvis - axis * .20f + side * .16f - up * .12f;
-                    poleLegL = up - side * .5f; poleLegR = up + side * .5f;
+                    // shell: forearms in front of the face, elbows tight
+                    handL = head - side * .08f + up * .13f - axis * .10f; handR = head + side * .08f + up * .13f - axis * .10f;
+                }
+                else if (guard)
+                {
+                    // closed guard: tying up the head and an arm
+                    handL = topChest - side * .16f + up * .06f; handR = topChest + side * .12f + up * .10f + axis * .08f;
                 }
                 else
                 {
-                    footL = pelvis - axis * .80f - side * .22f + up * -.08f;
-                    footR = pelvis - axis * .80f + side * .22f + up * -.08f;
-                    poleLegL = poleLegR = up;
+                    // under mount: framing on the hips to make space
+                    Vector3 topHips = o.pos + up * .38f;
+                    handL = topHips - side * .19f + axis * .05f; handR = topHips + side * .19f + axis * .05f;
+                }
+                if (guard)
+                {
+                    // legs wrapped round the waist, ankles crossed behind the back
+                    Vector3 back = o.pos + up * .42f - axis * .22f;
+                    footL = back + side * .05f; footR = back - side * .05f;
+                    poleLegL = up * .6f - side; poleLegR = up * .6f + side;
+                }
+                else
+                {
+                    // knees up, feet flat on the canvas either side of the top fighter's shins
+                    footL = pelvis - axis * .52f - side * .24f; footR = pelvis - axis * .52f + side * .24f;
+                    footL.y = .03f; footR.y = .03f;
+                    poleLegL = up - side * .25f; poleLegR = up + side * .25f;
                 }
                 poleArmL = -side - up * .3f; poleArmR = side - up * .3f;
                 if (s.move != null)
@@ -374,15 +393,28 @@ namespace TBC.Octagon
             else
             {
                 bool mount = g.position == GroundPosition.Mount;
-                pelvis = s.pos + up * (mount ? .42f : .55f);
-                chest = pelvis + axis * (mount ? .10f : .22f) + up * (mount ? .46f : .40f);
-                head = chest + axis * .10f + up * .15f;
-                Vector3 botChest = o.pos + up * .20f + axis * .44f;
-                handL = botChest - side * .14f + up * .04f; handR = botChest + side * .14f + up * .04f;
-                if (mount) { footL = s.pos - axis * .22f - side * .34f + up * .04f; footR = s.pos - axis * .22f + side * .34f + up * .04f; }
-                else { footL = s.pos - axis * .42f - side * .17f + up * .04f; footR = s.pos - axis * .42f + side * .17f + up * .04f; }
-                poleLegL = axis - up * .7f - side * (mount ? .6f : .1f);
-                poleLegR = axis - up * .7f + side * (mount ? .6f : .1f);
+                Vector3 botChest = o.pos + up * .22f + axis * .44f;
+                if (mount)
+                {
+                    // sitting on the hips, chest up, knees on the canvas beside the ribs, shins back along the mat
+                    pelvis = s.pos + up * (.40f + breathe * .01f);
+                    chest = pelvis + axis * .12f + up * .45f;
+                    head = chest + axis * .09f + up * .15f;
+                    handL = chest + axis * .26f - side * .13f + up * .02f; handR = chest + axis * .26f + side * .13f + up * .02f;
+                    footL = s.pos - axis * .36f - side * .30f; footR = s.pos - axis * .36f + side * .30f;
+                    poleLegL = axis * .8f - up * .5f - side * .7f; poleLegR = axis * .8f - up * .5f + side * .7f;
+                }
+                else
+                {
+                    // in the guard: kneeling, hips over the knees, chest leaning in over the opponent's body
+                    pelvis = s.pos + up * (.50f + breathe * .01f) - axis * .04f;
+                    chest = pelvis + axis * .30f + up * .32f;
+                    head = chest + axis * .16f + up * .08f;
+                    handL = botChest - side * .17f + up * .05f; handR = botChest + side * .17f + up * .05f;
+                    footL = s.pos - axis * .44f - side * .14f; footR = s.pos - axis * .44f + side * .14f;
+                    poleLegL = axis - up * .6f - side * .25f; poleLegR = axis - up * .6f + side * .25f;
+                }
+                footL.y = .03f; footR.y = .03f;
                 poleArmL = -up - side * .5f; poleArmR = -up + side * .5f;
                 if (s.move != null)
                 {
@@ -393,7 +425,7 @@ namespace TBC.Octagon
             }
         }
 
-        void Build(FighterState s, FighterState o, Vector3 F, float twist, Vector3 poleArmL, Vector3 poleArmR, Vector3 poleLegL, Vector3 poleLegR, bool horizontal)
+        void Build(FighterState s, FighterState o, Vector3 F, float twist, Vector3 poleArmL, Vector3 poleArmR, Vector3 poleLegL, Vector3 poleLegR, bool horizontal, bool faceUp)
         {
             var p = pose;
             Vector3 up = Vector3.up;
@@ -401,7 +433,7 @@ namespace TBC.Octagon
             Vector3 spineUp = sChest - sPelvis;
             if (spineUp.sqrMagnitude < 1e-4f) spineUp = up;
             spineUp.Normalize();
-            Vector3 facing = horizontal ? (Vector3.Cross(spineUp, up).sqrMagnitude > .01f ? Vector3.ProjectOnPlane(up, spineUp) : F) : F;
+            Vector3 facing = faceUp ? (Vector3.Cross(spineUp, up).sqrMagnitude > .01f ? Vector3.ProjectOnPlane(up, spineUp) : F) : F;
             if (Vector3.ProjectOnPlane(facing, spineUp).sqrMagnitude < 1e-4f) facing = Vector3.ProjectOnPlane(F, spineUp);
             if (facing.sqrMagnitude < 1e-4f) facing = F;
             p.pelvisRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, spineUp).normalized, spineUp);
@@ -416,8 +448,8 @@ namespace TBC.Octagon
             if (headDir.sqrMagnitude < 1e-4f) headDir = spineUp;
             p.neck = p.chest + headDir.normalized * P.neck;
             p.head = p.neck + headDir.normalized * (Mathf.Max(.10f, headDir.magnitude - P.neck));
-            Vector3 look = CombatGeometry.HeadCenter(o) - p.head;
-            if (horizontal || look.sqrMagnitude < 1e-4f) look = chestFwd;
+            Vector3 look = (faceUp || !horizontal ? CombatGeometry.HeadCenter(o) : o.pos + up * .25f + (o.pos - s.pos).normalized * .55f) - p.head;
+            if (faceUp || look.sqrMagnitude < 1e-4f) look = chestFwd;
             p.headRot = Quaternion.LookRotation(look.normalized, headDir.normalized);
 
             Vector3 pelvisRight = p.pelvisRot * Vector3.right;
