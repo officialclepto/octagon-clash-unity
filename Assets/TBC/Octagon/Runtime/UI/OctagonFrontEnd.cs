@@ -19,25 +19,28 @@ namespace TBC.Octagon
         RectTransform titleBadge, titleBgRt;
 
         // main
-        public const int MainItemCount = 5;
+        public const int MainItemCount = 6;
         readonly Btn[] mainItems = new Btn[MainItemCount];
-        static readonly string[] MainIds = { "fightnight", "titlefight", "training", "watch", "settings" };
-        static readonly string[] MainLabels = { "FIGHT NIGHT", "TITLE FIGHT", "TRAINING CAMP", "WATCH CPU vs CPU", "SETTINGS" };
+        /// <summary>Main menu action ids in display order (keyboard / gamepad focus index → action).</summary>
+        public static readonly string[] MainIds = { "career", "fightnight", "titlefight", "training", "watch", "settings" };
+        static readonly string[] MainLabels = { "CAREER", "FIGHT NIGHT", "TITLE FIGHT", "TRAINING CAMP", "WATCH CPU vs CPU", "SETTINGS" };
         static readonly string[] MainHints =
         {
+            "Create a fighter · Fight House · rankings · become a superstar",
             "Quick fight · pick any two fighters · 3 rounds",
             "Five rounds for the belt",
             "Sparring, defence drill or pads with stats",
             "Two CPUs fight while you watch",
-            "Difficulty, rounds, quality, sound"
+            "Difficulty, rounds, quality, sound, controls, haptics, frame rate"
         };
         Text mainHint, featNames, featInfo, buildLabel;
         Image featA, featB;
         GameObject settingsPanel;
-        Btn sDiff, sRounds, sQuality, sSound, sBlood;
+        Btn sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps;
+        Btn[] settingsRows;
         int settingsFocus = -1;
         /// <summary>Settings rows in navigation order (keyboard / gamepad focus index → action id).</summary>
-        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood" };
+        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps" };
 
         // select
         readonly List<Btn> tiles = new List<Btn>();
@@ -133,7 +136,7 @@ namespace TBC.Octagon
             Place(ts.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(1400, 40));
             tapT = Big(titleRoot.transform, "TAP TO START", 36, TextAnchor.MiddleCenter, Color.white);
             Place(tapT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 86), new Vector2(800, 60));
-            var tb = Label(titleRoot.transform, "BUILD 004 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
+            var tb = Label(titleRoot.transform, "BUILD 005 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
             Place(tb.rectTransform, new Vector2(1, 0), new Vector2(-150, 20), new Vector2(280, 24));
             var any = MakeButton(titleRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
             any.idle = any.active = new Color(0, 0, 0, 0); any.bg.color = any.idle;
@@ -152,21 +155,28 @@ namespace TBC.Octagon
             Place(ms.rectTransform, new Vector2(0, 1), new Vector2(250, -248), new Vector2(440, 30));
             for (int i = 0; i < MainItemCount; i++)
             {
-                mainItems[i] = MenuButton(mainRoot.transform, MainLabels[i], new Vector2(0, 1), new Vector2(250, -318 - i * 74), new Vector2(380, 62), 30, MainIds[i]);
-                mainItems[i].idle = new Color(.08f, .10f, .15f, .9f);
+                mainItems[i] = MenuButton(mainRoot.transform, MainLabels[i], new Vector2(0, 1), new Vector2(250, -300 - i * 64), new Vector2(380, 56), 28, MainIds[i]);
+                mainItems[i].idle = i == 0 ? new Color(.32f, .05f, .08f, .92f) : new Color(.08f, .10f, .15f, .9f);
+                mainItems[i].bg.color = mainItems[i].idle;
                 mainItems[i].active = Red;
             }
             mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
             Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
 
-            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -470), new Vector2(420, 446)).gameObject;
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -400), new Vector2(420, 540)).gameObject;
             var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
             var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
-            sDiff = MenuButton(settingsPanel.transform, "CPU", new Vector2(.5f, 1), new Vector2(0, -98), new Vector2(360, 56), 24, "difficulty");
-            sRounds = MenuButton(settingsPanel.transform, "ROUNDS", new Vector2(.5f, 1), new Vector2(0, -164), new Vector2(360, 56), 24, "rounds");
-            sQuality = MenuButton(settingsPanel.transform, "QUALITY", new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(360, 56), 24, "quality");
-            sSound = MenuButton(settingsPanel.transform, "SOUND", new Vector2(.5f, 1), new Vector2(0, -296), new Vector2(360, 56), 24, "mute");
-            sBlood = MenuButton(settingsPanel.transform, "BLOOD", new Vector2(.5f, 1), new Vector2(0, -362), new Vector2(360, 56), 24, "blood");
+            Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -86 - i * 50), new Vector2(360, 44), 21, action);
+            sDiff = Row("CPU", 0, "difficulty");
+            sRounds = Row("ROUNDS", 1, "rounds");
+            sQuality = Row("QUALITY", 2, "quality");
+            sSound = Row("SOUND", 3, "mute");
+            sBlood = Row("BLOOD", 4, "blood");
+            sControls = Row("CONTROLS", 5, "controls");
+            sLayout = Row("EDIT TOUCH LAYOUT", 6, "layout");
+            sHaptics = Row("HAPTICS", 7, "haptics");
+            sFps = Row("FRAME RATE", 8, "fps");
+            settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps };
 
             var feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 0), new Vector2(-250, 170), new Vector2(440, 260));
             var fp = Img(feat, "Glass", new Color(.01f, .015f, .03f, .8f), rounded); Stretch(fp.rectTransform, 0, 0, 0, 0);
@@ -251,14 +261,14 @@ namespace TBC.Octagon
             selectRoot.SetActive(s == "select");
             vsRoot.SetActive(s == "vs");
             bgTitle.SetActive(s == "title");
-            bgSelect.SetActive(s == "select" || s == "vs");
+            bgSelect.SetActive(s == "select" || s == "vs" || s == "career");
             bgShade.SetActive(false);
             if (s == "vs") vsTime = 0;
             if (s == "title") feTime = 0;
         }
 
         /// <summary>True while a full-screen picture covers the 3D view (the camera can skip rendering).</summary>
-        public bool CoversWorld => screen == "title" || screen == "select" || screen == "vs";
+        public bool CoversWorld => screen == "title" || screen == "select" || screen == "vs" || screen == "career";
 
         public void UpdateFrontEnd(float dt)
         {
@@ -283,18 +293,20 @@ namespace TBC.Octagon
                     if (mainItems[i].pointer == int.MinValue) mainItems[i].bg.color = i == mainFocus ? new Color(.62f, .08f, .12f, .95f) : mainItems[i].idle;
             if (screen == "main" && settingsPanel.activeSelf)
             {
-                var rows = new[] { sDiff, sRounds, sQuality, sSound, sBlood };
+                var rows = settingsRows; // built once (no per-frame array)
                 for (int i = 0; i < rows.Length; i++)
                     if (rows[i].pointer == int.MinValue) rows[i].bg.color = i == settingsFocus ? new Color(.62f, .08f, .12f, .95f) : rows[i].idle;
             }
+            if (screen == "career") UpdateCareer(dt);
         }
 
         static float Ease(float x) => 1 - (1 - x) * (1 - x) * (1 - x);
 
         int mainFocus;
         public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build,
-            bool blood = true, int settingsRow = -1)
+            bool blood = true, int settingsRow = -1, string controls = "CONTROLS: BUTTONS", string haptics = "HAPTICS: STRONG", string fps = "FRAME RATE: AUTO")
         {
+            sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;
             mainHint.text = settingsOpen ? "UP / DOWN choose · CONFIRM change · BACK close" : focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";

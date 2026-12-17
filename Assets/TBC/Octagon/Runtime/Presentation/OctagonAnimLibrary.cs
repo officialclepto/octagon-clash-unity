@@ -42,6 +42,43 @@ namespace TBC.Octagon
 
         [NonSerialized] Dictionary<string, ClipInfo> clipMap;
         [NonSerialized] Dictionary<string, CharacterInfo> charMap;
+        [NonSerialized] Dictionary<string, List<ClipInfo>> variantMap;
+
+        /// <summary>Variant naming: "Lead_Jab__2", "Head_Hit__rokoko" are extra takes of "Lead_Jab" / "Head_Hit".</summary>
+        public const string VariantMark = "__";
+        public static string BaseName(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return clipName;
+            int k = clipName.IndexOf(VariantMark, StringComparison.Ordinal);
+            return k > 0 ? clipName.Substring(0, k) : clipName;
+        }
+
+        /// <summary>One take of a move. pick varies per strike / hit, so drop-in mocap variants rotate instead of repeating.</summary>
+        public ClipInfo Variant(string baseName, int pick)
+        {
+            if (baseName == null) return null;
+            if (variantMap == null)
+            {
+                variantMap = new Dictionary<string, List<ClipInfo>>();
+                foreach (var c in clips)
+                {
+                    if (c == null || c.clip == null) continue;
+                    string b = BaseName(c.name);
+                    if (!variantMap.TryGetValue(b, out var list)) variantMap[b] = list = new List<ClipInfo>();
+                    list.Add(c);
+                }
+            }
+            if (!variantMap.TryGetValue(baseName, out var l) || l.Count == 0) return Clip(baseName);
+            if (l.Count == 1) return l[0];
+            int n = l.Count;
+            return l[((pick % n) + n) % n];
+        }
+
+        public int VariantCount(string baseName)
+        {
+            Variant(baseName, 0);
+            return baseName != null && variantMap.TryGetValue(baseName, out var l) ? l.Count : 0;
+        }
 
         public const string ResourcePath = "Octagon/AnimLibrary";
         [NonSerialized] static OctagonAnimLibrary cached;

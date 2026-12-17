@@ -18,6 +18,8 @@ namespace TBC.Octagon
         Shot lastShot = Shot.Broadcast;
         /// <summary>Hard cuts so far (tests).</summary>
         public int Cuts { get; private set; }
+        /// <summary>The last Update jumped the camera (a cut or a snap).</summary>
+        public bool JustCut { get; private set; }
         float lastShotTime;
         /// <summary>Where the shot is looking (depth-of-field focus).</summary>
         public Vector3 Focus => look;
@@ -127,6 +129,7 @@ namespace TBC.Octagon
             bool restarted = shot == lastShot && shotTime + 1e-4f < lastShotTime;
             bool cut = shot != Shot.Broadcast && shot != Shot.Menu && (shot != lastShot || restarted);
             lastShot = shot; lastShotTime = shotTime;
+            JustCut = !init || cut;
             if (!init || cut) { pos = target; look = targetLook; init = true; if (cut) Cuts++; }
             float kp = 1f - Mathf.Exp(-(shot == Shot.Broadcast ? 4.5f : 2.5f) * dt), kl = 1f - Mathf.Exp(-8f * dt);
             pos = Vector3.Lerp(pos, target, kp);

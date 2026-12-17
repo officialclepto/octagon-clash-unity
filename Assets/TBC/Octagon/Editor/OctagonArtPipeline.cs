@@ -308,7 +308,7 @@ namespace TBC.Octagon.Editor
             graph.Destroy();
             info.leftLead = lf0.z > rf0.z;
             // limb hint from the clip name: punches/elbows/blocks/hits are hands, kicks/sweeps are legs, knees are knees/feet
-            string nm = info.name;
+            string nm = OctagonAnimLibrary.BaseName(info.name); // "Lead_Jab__2" is analysed like "Lead_Jab"
             bool legs = nm.Contains("Kick") || nm.Contains("Sweep") || nm.Contains("Knee");
             bool hands = !legs && (nm.Contains("Punch") || nm.Contains("Jab") || nm.Contains("Cross") || nm.Contains("Hook") || nm.Contains("Uppercut") ||
                                    nm.Contains("Elbow") || nm.Contains("Block") || nm.Contains("Boxing") || nm.Contains("Taunt") || nm.Contains("Wav") || nm.Contains("Cheer"));

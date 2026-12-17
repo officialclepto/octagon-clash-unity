@@ -1,4 +1,88 @@
 # Changes
+## Build 005 — Elite 0.5.0 (preview branch `build-005/elite`, from Build 004 `4c69241`)
+A career mode, new touch controls, haptics, smoother frame pacing, two new post effects and a drop-in path for licensed mocap. The fight rules are unchanged.
+
+### Career mode: the Motor City Fight House
+An **original** reality-show career. It is not a recreation of any TV show; every person, coach, sponsor and company in it is invented.
+- **Create a fighter:**
+  - first name, last name and nickname, typed with the keyboard or the phone keyboard;
+  - hometown, body (athletic, lean, compact, heavy or women's division) and weight class: 8 men's and 3 women's;
+  - style template (balanced, boxer, muay thai, wrestler), stance, and 15 points across 11 attributes.
+- **Fight House:**
+  - a casting fight gets you into the house, then pick a team: grappling coach or striking coach (+15% XP in their area);
+  - quarterfinal, semifinal, final; the winner signs with Motor City MMA;
+  - a loss sends you to the Great Lakes Fight League, where two wins earn a contract.
+- **Pro division:**
+  - 20-fighter rankings that move every week, using the owner's roster fighters where they fit the class;
+  - fight offers (step up, similar, safer), title shots, grudge matches and rivals;
+  - title defences, money, hype, followers and stardom tiers from Prospect to Global Icon.
+- **Training:**
+  - three sessions a week: boxing pads, kickboxing, defence, wrestling, jiu-jitsu, conditioning, sparring, recovery, media, weight cut;
+  - pads, defence and sparring can be **played as 45-second drills** and graded; a great drill beats a quick session;
+  - fatigue, injuries, an elite camp option, and skill points from fights.
+- **Fight week:** weigh-in. Missing weight costs 20% of the purse and some hype. Play the fight (walkout, real fight engine) or quick-sim it.
+- **Story:** 27 events with trade-offs (podcasts, sponsors, call-outs, a documentary crew, bad sparring, diet slips, film study, a retirement call at 40).
+- **A living division:**
+  - every year young fighters improve, veterans fade and retire, and prospects sign;
+  - your fighter declines from 33, and knockout losses cost chin;
+  - XP costs rise steeply near the top;
+  - pro fights have 4–8 week camps and 3–9 weeks off afterwards (a medical suspension after a KO loss).
+- **SIM CAMP / SIM TIME OFF** quick-trains whole weeks and stops for story events, injuries and fight week.
+- Saves after every action to `octagon_career.json` in the app's data folder. A corrupt save is ignored.
+
+### Controls
+- **CONTROLS: BUTTONS / SWIPE** (Settings and Pause).
+  - SWIPE: tap = jab, swipe up = cross, swipe sideways = hook, swipe down = uppercut, touch and hold = block.
+  - Swipes fire as soon as they cross the threshold and re-arm, so one drag up then across throws a cross-hook.
+  - Kicks, grab, slip and the level modifier stay as buttons around a faint gesture pad.
+- **Touch layout editor** (Settings > EDIT TOUCH LAYOUT, Pause > EDIT TOUCH LAYOUT): drag any button, size per button or for all, opacity, **left-handed** mirror, reset. Saved on the device.
+- Every touch press gives a haptic tick.
+
+### Haptics
+- `Haptics`: Android `VibrationEffect` one-shots, waveforms and click effects (API 26+/29+, plain vibration on older phones).
+- iOS Taptic Engine through `Plugins/iOS/OctagonHaptics.mm`: impact, notification and selection generators. Set to iOS only.
+- Gamepad rumble.
+- Landing, taking, blocking and checking shots, knockdowns, KOs, takedowns, the bell and wins each have their own feel. A weaker buzz right after a stronger one is dropped.
+- **Settings > HAPTICS: STRONG / LIGHT / OFF.**
+
+### Smoother play and graphics
+- The fight HUD rebuilds its strings only when they change. Measured in CI: **0 bytes of garbage per frame** (no garbage-collection hitches).
+- The training panel text updates five times a second.
+- **Settings > FRAME RATE: AUTO / 30 / 60 / 120.** 120 only where the display supports it.
+- Quality preset:
+  - **lens-flare streaks** from the arena lights;
+  - **object motion blur** on strikes, switched off for two frames on every camera cut.
+  - Both are added to the committed look profile so phone builds keep their shaders.
+
+### Mocap
+- **Clip variants:** `Lead_Jab__2`, `Head_Hit__rokoko` and so on are extra takes of a move. Strikes, hit reactions, knockdowns and KOs rotate between takes.
+- **`Art/Animations/Local/` is git-ignored** for licensed packs (Asset Store, Mixamo, Rokoko and others can't go into a public repo). Generate Native Scene & Assets imports and analyses whatever is there.
+- `Docs/Mocap-Pipeline.md`: naming table, where to get fight mocap, licences and prices. Nothing was downloaded or bought.
+
+### Other
+- Main menu: **CAREER** first. Settings has nine rows; the panel is taller.
+- Version 0.5.0, build number 5, output folder `Builds/Build005`, menus say Build 005.
+- `Docs/Research-Build005.md`: what players ask for, with sources.
+
+### Verified
+- Unity 6000.7.0f1 batch-mode CI on a scratch copy of the project: **161 passed, 0 failed**. It covers:
+  - career rules, all 27 story events (54 choices), save/load and a corrupt save;
+  - three whole careers on autopilot;
+  - swipe gestures, the haptics mapping and throttle;
+  - touch layouts: schemes, left-handed, drag, resize, save, reset;
+  - the new settings rows;
+  - career screens through create, hub, a played drill, a simulated fight, a walkout and a forfeit;
+  - 0 bytes per frame from the fight HUD;
+  - player-script compiles for **Android** (34 assemblies) and **iOS** (35) with their platform defines;
+  - the iOS plugin set to iOS only, and the look profile carrying the new effects.
+- Every Build 004 test still passes. Screenshots were reviewed.
+- Autopilot careers (a good player who trains every week, takes every title shot and fights until 40):
+  - 68–78 fights;
+  - 3–5 title reigns, 3–13 defences;
+  - peak overall 91–93 at 32–34;
+  - $9–17M, 4.6–6.8M followers.
+- **Not verified:** interactive Play on your machine, haptics and swipe feel on a real phone, frame rate on devices, APK or Xcode builds.
+
 ## Build 004 — Next Level 0.4.0 (preview branch `build-004/next-level`, from Build 003 `44c4e2d`)
 A presentation and feel pass over the whole game: lighting and post-processing, hit reactions, a broadcast-style walkout, finish and replay, a new HUD, device-aware button prompts and layered crowd audio. The fight rules and the simulation are unchanged.
 

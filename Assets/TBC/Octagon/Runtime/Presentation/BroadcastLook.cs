@@ -30,6 +30,14 @@ namespace TBC.Octagon
         readonly FilmGrain grain;
         readonly DepthOfField dof;
         readonly LensDistortion lens;
+        readonly ScreenSpaceLensFlare flare;
+        readonly MotionBlur blur;
+        int cutFrames;
+        /// <summary>CI stills: a one-off render has no valid motion history, so motion blur stays off.</summary>
+        public static bool CaptureStills;
+        public bool FlareOn => flare.active && flare.intensity.value > 0;
+        public bool MotionBlurOn => blur.active;
+        public float MotionBlurAmount => blur.active ? blur.intensity.value : 0f;
         public readonly Light rim;
         /// <summary>Soft key from the camera side for close-ups (walkout, replay, finish); low in the broadcast shot.</summary>
         public readonly Light fill;
@@ -65,6 +73,7 @@ namespace TBC.Octagon
             tone = Get<Tonemapping>(); bloom = Get<Bloom>(); color = Get<ColorAdjustments>(); smh = Get<ShadowsMidtonesHighlights>();
             white = Get<WhiteBalance>(); vignette = Get<Vignette>(); chroma = Get<ChromaticAberration>(); grain = Get<FilmGrain>();
             dof = Get<DepthOfField>(); lens = Get<LensDistortion>();
+            flare = Get<ScreenSpaceLensFlare>(); blur = Get<MotionBlur>();
 
             var rimGo = new GameObject("Broadcast rim light (follows camera)");
             rimGo.transform.SetParent(root.transform, false);
@@ -170,6 +179,27 @@ namespace TBC.Octagon
             dof.gaussianMaxRadius.Override(1.2f);
             dof.highQualitySampling.Override(mid);
 
+            // arena lights streak like a broadcast lens; strikes smear with object motion blur (Quality only: both cost on phones)
+            flare.active = hi;
+            flare.intensity.Override(hi ? .42f : 0f);
+            flare.tintColor.Override(new Color(1f, .86f, .7f));
+            flare.bloomMip.Override(1);
+            flare.firstFlareIntensity.Override(.5f);
+            flare.secondaryFlareIntensity.Override(.28f);
+            flare.warpedFlareIntensity.Override(.22f);
+            flare.vignetteEffect.Override(1f);
+            flare.streaksIntensity.Override(.7f);
+            flare.streaksLength.Override(.4f);
+            flare.streaksOrientation.Override(0f);
+            flare.streaksThreshold.Override(.3f);
+            flare.resolution.Override(ScreenSpaceLensFlareResolution.Quarter);
+            flare.chromaticAberrationIntensity.Override(.4f);
+            blur.active = hi;
+            blur.mode.Override(MotionBlurMode.CameraAndObjects);
+            blur.quality.Override(MotionBlurQuality.Medium);
+            blur.intensity.Override(0f);
+            blur.clamp.Override(.03f);
+
             var ucd = cam.GetUniversalAdditionalCameraData();
             if (ucd != null)
             {
@@ -189,6 +219,8 @@ namespace TBC.Octagon
         public void Flash(float amount) { flash = Mathf.Max(flash, amount); }
         /// <summary>Finish treatment: desaturate, heavier vignette, shallow focus (0 = off, 1 = full).</summary>
         public void SetFinish(float amount) { finishTarget = Mathf.Clamp01(amount); }
+        /// <summary>Hard camera cut: no motion blur for two frames (the motion history spans the cut).</summary>
+        public void CameraCut() { cutFrames = 2; }
 
         /// <summary>Per frame. cinematic: intro, replay, menu and finish shots get shallow depth of field.</summary>
         public void Update(float dt, Vector3 focusPoint, bool cinematic)
@@ -204,6 +236,9 @@ namespace TBC.Octagon
             vignette.intensity.Override(baseVignette + hit * .10f + finish * .14f);
             if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f);
             if (lens.active) lens.intensity.Override(-hit * .16f);
+            if (cutFrames > 0) cutFrames--;
+            if (blur.active) blur.intensity.Override(cutFrames > 0 || CaptureStills ? 0f : .3f + finish * .25f);
+            if (flare.active) flare.intensity.Override(.42f + flash * .9f);
 
             float focus = Mathf.Max(.5f, Vector3.Distance(cam.transform.position, focusPoint));
             if (dof.active)

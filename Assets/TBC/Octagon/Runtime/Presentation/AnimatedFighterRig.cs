@@ -320,9 +320,14 @@ namespace TBC.Octagon
             }
         }
 
+        // which take of a reaction plays: picked when the mode starts and kept until it ends (drop-in mocap variants rotate)
+        FighterMode variantMode = FighterMode.Neutral;
+        int variantSeq;
+
         Choice Pick(FighterState s, out float wantProc)
         {
             wantProc = 0;
+            if (s.mode != variantMode) { variantMode = s.mode; variantSeq++; }
             if (!string.IsNullOrEmpty(OverrideClip) && lib.Clip(OverrideClip) != null)
             {
                 var oc = lib.Clip(OverrideClip);
@@ -341,9 +346,9 @@ namespace TBC.Octagon
                     if (s.move == null) return default;
                     if (s.move.Context == MoveContext.Ground) { wantProc = 1; return default; }
                     string n = StrikeClip(s.move);
-                    var c = n != null ? lib.Clip(n) : null;
+                    var c = n != null ? lib.Variant(n, s.moveInstance) : null;
                     if (c == null) { wantProc = 1; return default; }
-                    var ch = Hold(s, n, StrikeTime(s, c), .07f, s.move.Limb);
+                    var ch = Hold(s, c.name, StrikeTime(s, c), .07f, s.move.Limb);
                     return ch;
                 }
                 case FighterMode.Check:
@@ -359,7 +364,7 @@ namespace TBC.Octagon
                     if (s.daze > 70 && s.modeDuration > .5f) return Hold(s, "Stunned", s.modeTime + .2f, .12f);
                     // head and arms take the recoil clip on the upper-body layer; the legs stay in the stance and step
                     // back with the knockback, and the spine bend comes from the reaction springs
-                    var hc = lib.Clip(body ? "Hit_To_Body" : "Head_Hit");
+                    var hc = lib.Variant(body ? "Hit_To_Body" : "Head_Hit", variantSeq);
                     if (hc != null)
                     {
                         hitName = hc.name;
@@ -372,16 +377,17 @@ namespace TBC.Octagon
                 case FighterMode.Knockdown:
                 {
                     // start where the motion starts (the Mixamo clips open with ~0.5 s of standing still)
-                    string n = s.lastHitLevel == StrikeLevel.Body ? "Livershot_Knockdown" : "Knocked_Down";
-                    var kc = lib.Clip(n);
-                    float t0 = kc != null ? Mathf.Max(0, kc.start - .1f) : 0;
-                    return Hold(s, n, t0 + s.modeTime * 1.1f, .08f);
+                    var kc = lib.Variant(s.lastHitLevel == StrikeLevel.Body ? "Livershot_Knockdown" : "Knocked_Down", variantSeq);
+                    if (kc == null) return default;
+                    float t0 = Mathf.Max(0, kc.start - .1f);
+                    return Hold(s, kc.name, t0 + s.modeTime * 1.1f, .08f);
                 }
                 case FighterMode.KO:
                 {
-                    var kc = lib.Clip("Knocked_Out");
-                    float t0 = kc != null ? Mathf.Max(0, kc.start - .1f) : 0; // the clip stands for 1.2 s before the fall
-                    return Hold(s, "Knocked_Out", t0 + s.modeTime * 1.15f, .08f);
+                    var kc = lib.Variant("Knocked_Out", variantSeq);
+                    if (kc == null) return default;
+                    float t0 = Mathf.Max(0, kc.start - .1f); // the clip stands for 1.2 s before the fall
+                    return Hold(s, kc.name, t0 + s.modeTime * 1.15f, .08f);
                 }
                 case FighterMode.GetUp:
                 {

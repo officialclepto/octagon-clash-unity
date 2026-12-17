@@ -23,11 +23,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.4.0";
-        public const int BuildNumber = 4;
-        public const string OutDir = "Builds/Build004";
+        public const string Version = "0.5.0";
+        public const int BuildNumber = 5;
+        public const string OutDir = "Builds/Build005";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 004)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 005)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -76,8 +76,27 @@ namespace TBC.Octagon.Editor
             Debug.Log("Octagon: " + OctagonArtPipeline.ApplyBranding());
             CreateScene(false);
             UpdateBuildSettings();
+            ConfigureNativePlugins();
             AssetDatabase.SaveAssets();
             Debug.Log("Octagon: native scene and assets are ready. Open " + ScenePath + " and press Play.");
+        }
+
+        public const string IosHapticsPlugin = "Assets/TBC/Octagon/Plugins/iOS/OctagonHaptics.mm";
+
+        /// <summary>The Taptic Engine bridge is Objective-C++ for the Xcode project only: iOS on, every other platform and the
+        /// Editor off (Haptics.cs only declares its functions in iOS player builds).</summary>
+        public static void ConfigureNativePlugins()
+        {
+            var pi = AssetImporter.GetAtPath(IosHapticsPlugin) as PluginImporter;
+            if (pi == null) { Debug.LogWarning("Octagon: iOS haptics plugin not found at " + IosHapticsPlugin); return; }
+            if (!pi.GetCompatibleWithAnyPlatform() && !pi.GetCompatibleWithEditor() && pi.GetCompatibleWithPlatform(BuildTarget.iOS)
+                && !pi.GetCompatibleWithPlatform(BuildTarget.Android) && !pi.GetCompatibleWithPlatform(BuildTarget.StandaloneWindows64)) return;
+            pi.SetCompatibleWithAnyPlatform(false);
+            pi.SetCompatibleWithEditor(false);
+            foreach (BuildTarget t in new[] { BuildTarget.Android, BuildTarget.StandaloneWindows, BuildTarget.StandaloneWindows64, BuildTarget.StandaloneOSX, BuildTarget.StandaloneLinux64, BuildTarget.WebGL })
+                pi.SetCompatibleWithPlatform(t, false);
+            pi.SetCompatibleWithPlatform(BuildTarget.iOS, true);
+            pi.SaveAndReimport();
         }
 
         [MenuItem("Octagon Clash/Setup/Export Combat Data JSON (overwrite)", priority = 41)]
@@ -136,14 +155,23 @@ namespace TBC.Octagon.Editor
         static void MakeLookProfile()
         {
             string folder = ResRoot + "/Look", path = folder + "/BroadcastProfile.asset";
-            if (File.Exists(path)) return; // owner may have tuned it
-            Directory.CreateDirectory(folder);
-            AssetDatabase.Refresh();
-            var profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
-            profile.name = "BroadcastProfile";
-            AssetDatabase.CreateAsset(profile, path);
+            // an existing profile keeps its components and values (the owner may have tuned it); effects a newer build
+            // uses are added to it so their shader variants survive stripping
+            var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(path);
+            bool changed = false;
+            if (profile == null)
+            {
+                Directory.CreateDirectory(folder);
+                AssetDatabase.Refresh();
+                profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+                profile.name = "BroadcastProfile";
+                AssetDatabase.CreateAsset(profile, path);
+                changed = true;
+            }
             void Add<T>() where T : UnityEngine.Rendering.VolumeComponent
             {
+                if (profile.Has<T>()) return;
+                changed = true;
                 var c = profile.Add<T>(false);
                 c.name = typeof(T).Name;
                 c.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
@@ -159,6 +187,9 @@ namespace TBC.Octagon.Editor
             Add<UnityEngine.Rendering.Universal.FilmGrain>();
             Add<UnityEngine.Rendering.Universal.DepthOfField>();
             Add<UnityEngine.Rendering.Universal.LensDistortion>();
+            Add<UnityEngine.Rendering.Universal.ScreenSpaceLensFlare>();
+            Add<UnityEngine.Rendering.Universal.MotionBlur>();
+            if (!changed) return;
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
         }
@@ -245,10 +276,10 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 004)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
-        [MenuItem("Octagon Clash/Build/Android APK (Build 004, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 004)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 004, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 005)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 005, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 005)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 005, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)
         {
@@ -274,7 +305,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build004-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build005-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;

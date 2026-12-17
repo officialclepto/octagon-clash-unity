@@ -105,6 +105,7 @@ namespace TBC.Octagon
 
         [NonSerialized] readonly Dictionary<string, MoveDef> moveMap = new Dictionary<string, MoveDef>();
         [NonSerialized] readonly Dictionary<string, StyleDef> styleMap = new Dictionary<string, StyleDef>();
+        [NonSerialized] readonly Dictionary<string, FighterDef> runtimeFighters = new Dictionary<string, FighterDef>();
 
         public const string ResourcePath = "Octagon/CombatData";
 
@@ -112,9 +113,23 @@ namespace TBC.Octagon
         public StyleDef Style(string id) => id != null && styleMap.TryGetValue(id, out var s) ? s : styles[0];
         public FighterDef Fighter(string id)
         {
+            if (id != null && runtimeFighters.TryGetValue(id, out var r)) return r;
             foreach (var f in fighters) if (f.id == id) return f;
             return fighters[0];
         }
+
+        /// <summary>Career fighters (created or generated) are fought under fixed ids such as "career_me". They are found by
+        /// <see cref="Fighter"/> but never appear in the roster, so fighter select is unchanged.</summary>
+        public void SetRuntimeFighter(FighterDef def, StyleDef style)
+        {
+            if (def == null) return;
+            if (style != null) { styleMap[style.id] = style; def.style = style.id; }
+            def.Stance = def.stance != null && def.stance.ToLowerInvariant().StartsWith("south") ? Stance.Southpaw : Stance.Orthodox;
+            def.Style = style ?? Style(def.style);
+            runtimeFighters[def.id] = def;
+        }
+
+        public bool HasRuntimeFighter(string id) => id != null && runtimeFighters.ContainsKey(id);
 
         public static CombatData Load()
         {

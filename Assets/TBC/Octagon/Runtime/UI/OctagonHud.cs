@@ -70,7 +70,9 @@ namespace TBC.Octagon
         readonly Text menuFooter;
         // pause / results / break
         readonly Text pauseHelp, resultTitle, resultDetail, resultCards, resultStats, breakTitle, breakBody;
-        readonly Btn pQuality, pSound;
+        readonly Btn pQuality, pSound, pControls, pLayout;
+        readonly Btn[] pauseBtns = new Btn[3];
+        Btn resultA, resultB;
 
         public const float RefHeight = 760f;
 
@@ -147,7 +149,7 @@ namespace TBC.Octagon
             roundT = Label(clockPlate, "ROUND 1", 17, TextAnchor.UpperCenter, new Color(1f, .72f, .3f), FontStyle.Bold); Stretch(roundT.rectTransform, 0, 7, 0, 0);
             clockT = Label(clockPlate, "1:30", 48, TextAnchor.LowerCenter, Color.white, FontStyle.Normal); Stretch(clockT.rectTransform, 0, 0, 0, 8);
             clockT.font = display;
-            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 004", 12, TextAnchor.LowerLeft, new Color(1, 1, 1, .28f), FontStyle.Normal);
+            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 005", 12, TextAnchor.LowerLeft, new Color(1, 1, 1, .28f), FontStyle.Normal);
             Place(buildT.rectTransform, new Vector2(0, 0), new Vector2(316, 12), new Vector2(600, 18));
             bPause = MakeButton(fightRoot.transform, "II", new Vector2(.5f, 1), new Vector2(0, -132), new Vector2(64, 40), false, false, 20, fightButtons);
 
@@ -162,7 +164,7 @@ namespace TBC.Octagon
             promptT = Label(fightRoot.transform, "", 21, TextAnchor.MiddleCenter, new Color(1f, .85f, .45f), FontStyle.Bold);
             Place(promptT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 30), new Vector2(1000, 34));
             trainingT = Label(fightRoot.transform, "", 17, TextAnchor.UpperLeft, new Color(.85f, .93f, 1f), FontStyle.Normal);
-            Place(trainingT.rectTransform, new Vector2(0, 1), new Vector2(170, -200), new Vector2(320, 300));
+            Place(trainingT.rectTransform, new Vector2(0, 1), new Vector2(170, -275), new Vector2(320, 300)); // below the fighter plate
             debugT = Label(safe, "", 14, TextAnchor.LowerLeft, new Color(.7f, 1f, .7f, .9f), FontStyle.Normal);
             Place(debugT.rectTransform, new Vector2(0, 0), new Vector2(330, 120), new Vector2(640, 220));
 
@@ -192,7 +194,7 @@ namespace TBC.Octagon
             var shade = Img(menuRoot.transform, "Shade", new Color(.01f, .015f, .03f, .55f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
             var title = Label(menuRoot.transform, "OCTAGON CLASH", 64, TextAnchor.UpperCenter, Color.white, FontStyle.Bold);
             Place(title.rectTransform, new Vector2(.5f, 1), new Vector2(0, -24), new Vector2(1000, 80));
-            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 004", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
+            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 005", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
             Place(sub.rectTransform, new Vector2(.5f, 1), new Vector2(0, -104), new Vector2(1000, 28));
             for (int i = 0; i < 2; i++)
             {
@@ -229,12 +231,17 @@ namespace TBC.Octagon
             for (int i = 0; i < pIds.Length; i++)
             {
                 string id = pIds[i];
-                MakeButton(pauseRoot.transform, pLabels[i], new Vector2(.5f, 1), new Vector2(-330, -160 - i * 86), new Vector2(420, 70), false, false, 24, menuButtons).click = () => OnAction?.Invoke(id);
+                pauseBtns[i] = MakeButton(pauseRoot.transform, pLabels[i], new Vector2(.5f, 1), new Vector2(-330, -160 - i * 86), new Vector2(420, 70), false, false, 24, menuButtons);
+                pauseBtns[i].click = () => OnAction?.Invoke(id);
             }
             pQuality = MakeButton(pauseRoot.transform, "QUALITY", new Vector2(.5f, 1), new Vector2(-330, -418), new Vector2(420, 62), false, false, 20, menuButtons);
             pQuality.click = () => OnAction?.Invoke("quality");
             pSound = MakeButton(pauseRoot.transform, "SOUND", new Vector2(.5f, 1), new Vector2(-330, -490), new Vector2(420, 62), false, false, 20, menuButtons);
             pSound.click = () => OnAction?.Invoke("mute");
+            pControls = MakeButton(pauseRoot.transform, "CONTROLS", new Vector2(.5f, 1), new Vector2(-330, -562), new Vector2(420, 62), false, false, 20, menuButtons);
+            pControls.click = () => OnAction?.Invoke("controls");
+            pLayout = MakeButton(pauseRoot.transform, "EDIT TOUCH LAYOUT", new Vector2(.5f, 1), new Vector2(-330, -634), new Vector2(420, 62), false, false, 20, menuButtons);
+            pLayout.click = () => OnAction?.Invoke("layout");
             pauseHelp = Label(pauseRoot.transform, "", 16, TextAnchor.UpperLeft, new Color(.88f, .92f, 1f), FontStyle.Normal);
             Place(pauseHelp.rectTransform, new Vector2(.5f, 1), new Vector2(330, -362), new Vector2(620, 640)); // rect centre: spans 42–682 px from the top
 
@@ -248,8 +255,10 @@ namespace TBC.Octagon
             Place(resultCards.rectTransform, new Vector2(.5f, 1), new Vector2(0, -208), new Vector2(1200, 110));
             resultStats = Label(resultRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f), FontStyle.Normal);
             Place(resultStats.rectTransform, new Vector2(.5f, 1), new Vector2(0, -440), new Vector2(1000, 330));
-            MakeButton(resultRoot.transform, "REMATCH", new Vector2(.5f, 0), new Vector2(-220, 60), new Vector2(380, 78), false, false, 28, menuButtons).click = () => OnAction?.Invoke("rematch");
-            MakeButton(resultRoot.transform, "FIGHTER SELECT", new Vector2(.5f, 0), new Vector2(220, 60), new Vector2(380, 78), false, false, 24, menuButtons).click = () => OnAction?.Invoke("select");
+            resultA = MakeButton(resultRoot.transform, "REMATCH", new Vector2(.5f, 0), new Vector2(-220, 60), new Vector2(380, 78), false, false, 28, menuButtons);
+            resultA.click = () => OnAction?.Invoke("rematch");
+            resultB = MakeButton(resultRoot.transform, "FIGHTER SELECT", new Vector2(.5f, 0), new Vector2(220, 60), new Vector2(380, 78), false, false, 24, menuButtons);
+            resultB.click = () => OnAction?.Invoke("select");
 
             // ---- round break
             var bPlate = Anchored(breakRoot.transform, "Break plate", new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(760, 300));
@@ -259,7 +268,9 @@ namespace TBC.Octagon
 
             BuildFrontEnd(canvasGo.transform as RectTransform);
             BuildBroadcast();
+            BuildCareer();
             StyleTouch();
+            BuildTouchLayout();
             foreach (var t in canvasGo.GetComponentsInChildren<Text>(true)) if (t.fontStyle == FontStyle.Bold && t.font == font) t.fontStyle = FontStyle.Normal; // Barlow Bold is already bold
             ShowScreen("title");
             UpdateSafeArea(true);
@@ -390,15 +401,18 @@ namespace TBC.Octagon
             screen = s;
             menuRoot.SetActive(s == "menu");
             ShowFrontEnd(s);
+            ShowCareer(s);
             fightRoot.SetActive(s == "fight" || s == "break" || s == "replay"); // the pause menu gets a clean screen
-            touchRoot.SetActive(s == "fight" && ShowTouchControls);
+            touchRoot.SetActive(s == "fight" && ShowTouchControls || s == "layout");
             pauseRoot.SetActive(s == "pause");
             resultRoot.SetActive(s == "results");
             breakRoot.SetActive(s == "break");
             foreach (var b in fightButtons) { b.held = b.wasHeld = false; b.pointer = int.MinValue; }
             stickPointer = int.MinValue;
+            swipe.Cancel(); swipePointer = int.MinValue;
             Touch = new TouchState();
             ShowBroadcast(s);
+            ShowTouchLayoutEditor(s);
         }
 
         /// <summary>Editor capture only: render the HUD through a camera so batch-mode screenshots include it.</summary>
@@ -479,8 +493,11 @@ namespace TBC.Octagon
                         bool used = false;
                         foreach (var b in fightButtons)
                             if (b.pointer == int.MinValue && Hit(b, p.pos)) { b.pointer = p.id; used = true; break; }
-                        if (!used && stickPointer == int.MinValue && ShowTouchControls && p.pos.x < UnityEngine.Screen.width * .42f && p.pos.y < UnityEngine.Screen.height * .78f)
-                        { stickPointer = p.id; stickOrigin = p.pos; }
+                        if (!used && ShowTouchControls)
+                        {
+                            if (InStickZone(p.pos)) { if (stickPointer == int.MinValue) { stickPointer = p.id; stickOrigin = p.pos; } }
+                            else SwipeBegin(p);
+                        }
                     }
                 }
                 foreach (var b in fightButtons)
@@ -489,6 +506,7 @@ namespace TBC.Octagon
                     foreach (var p in pointers) if (p.id == b.pointer && p.held) found = true;
                     if (!found) b.pointer = int.MinValue;
                     b.held = b.pointer != int.MinValue;
+                    if (b.held && !b.wasHeld && b != bPause) Haptics.Play(HapticKind.Tick);
                     b.bg.color = b.held ? b.active : b.idle;
                     b.rt.localScale = Vector3.one * (b.held ? .9f : 1f);
                     if (b.ring != null) b.ring.color = b.held ? Color.white : b.ringColor;
@@ -505,19 +523,21 @@ namespace TBC.Octagon
                     }
                 if (!stickFound) stickPointer = int.MinValue;
                 // floating stick visual
+                var parentRt = touchRoot.transform as RectTransform;
                 if (stickPointer != int.MinValue)
                 {
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(touchRoot.transform as RectTransform, stickOrigin, null, out var local);
-                    var parentRt = touchRoot.transform as RectTransform;
-                    stickBase.anchoredPosition = local - new Vector2(parentRt.rect.xMin, parentRt.rect.yMin);
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRt, stickOrigin, null, out var local);
+                    stickBase.anchoredPosition = local - new Vector2(LeftHanded ? parentRt.rect.xMax : parentRt.rect.xMin, parentRt.rect.yMin);
                 }
-                else stickBase.anchoredPosition = new Vector2(150, 150);
+                else stickBase.anchoredPosition = new Vector2(LeftHanded ? -150 : 150, 150);
                 stickKnob.anchoredPosition = t.stick * 62f;
 
                 t.block = bBlock.held; t.level = bLevel.held;
                 t.jab = bJab.Edge; t.cross = bCross.Edge; t.hook = bHook.Edge; t.uppercut = bUpper.Edge;
                 t.kick = bKick.Edge; t.lowKick = bLow.Edge; t.grapple = bGrab.Edge; t.slip = bSlip.Edge; t.pause = bPause.Edge;
+                UpdateSwipe(ref t); // gestures add to the buttons (tap / swipe strikes, hold = block)
             }
+            else if (screen == "layout") ProcessLayoutEditor();
             else
             {
                 foreach (var p in pointers)
@@ -528,7 +548,7 @@ namespace TBC.Octagon
                             if (b.pointer == p.id)
                             {
                                 b.pointer = int.MinValue; b.bg.color = b.idle;
-                                if (Hit(b, p.pos)) b.click?.Invoke();
+                                if (Hit(b, p.pos)) { Haptics.Play(HapticKind.Tick); b.click?.Invoke(); }
                             }
                 }
             }
@@ -536,6 +556,12 @@ namespace TBC.Octagon
         }
 
         float CanvasScale => UnityEngine.Screen.height / RefHeight;
+
+        bool InStickZone(Vector2 pos)
+        {
+            float x = pos.x / Mathf.Max(1f, UnityEngine.Screen.width);
+            return (LeftHanded ? x > .58f : x < .42f) && pos.y < UnityEngine.Screen.height * .78f;
+        }
 
         // ------------------------------------------------------------ fight hud
         public void SetContextLabels(FighterState me)
@@ -553,15 +579,27 @@ namespace TBC.Octagon
             bBlock.label.text = ground && !top ? "COVER" : "BLOCK";
         }
 
+        // HUD strings are rebuilt only when what they show changes (per-frame string building made garbage and GC hitches on phones)
+        readonly string[] styleText = new string[2];
+        readonly StyleDef[] styleKey = new StyleDef[2];
+        readonly Stance[] stanceKey = new Stance[2];
+        int roundKey = -1, secsKey = -1, promptKey = -1;
+
         public void UpdateFight(FightSim sim, float dt, bool showTraining, string trainingText)
         {
+            UpdateSwipeVisuals(dt);
             for (int i = 0; i < 2; i++)
             {
                 var s = sim.f[i];
                 nameT[i].text = s.def.name;
                 var ps = Portrait(s.def);
                 if (barPortrait[i].sprite != ps) { barPortrait[i].sprite = ps; barPortrait[i].enabled = ps != null; }
-                styleT[i].text = s.style.name.ToUpperInvariant() + " · " + (s.stance == Stance.Orthodox ? "ORTHODOX" : "SOUTHPAW");
+                if (styleKey[i] != s.style || stanceKey[i] != s.stance || styleText[i] == null)
+                {
+                    styleKey[i] = s.style; stanceKey[i] = s.stance;
+                    styleText[i] = s.style.name.ToUpperInvariant() + " · " + (s.stance == Stance.Orthodox ? "ORTHODOX" : "SOUTHPAW");
+                }
+                styleT[i].text = styleText[i];
                 float hp = Mathf.Clamp01(s.hp / 100f);
                 // chip damage: the light trail holds for a moment, then drains (classic fighting-game read of a big shot)
                 if (hp < lastHp[i] - .001f) ghostHold[i] = .45f;
@@ -583,9 +621,10 @@ namespace TBC.Octagon
                 else if (s.role == GrappleRole.Bottom) status = "ON BACK";
                 statusT[i].text = status;
             }
-            roundT.text = sim.config.training ? "TRAINING" : "ROUND " + sim.round + " / " + sim.config.rounds;
+            int rk = sim.config.training ? 0 : sim.round * 100 + sim.config.rounds;
+            if (rk != roundKey) { roundKey = rk; roundT.text = sim.config.training ? "TRAINING" : "ROUND " + sim.round + " / " + sim.config.rounds; }
             int secs = Mathf.CeilToInt(sim.clock);
-            clockT.text = (secs / 60) + ":" + (secs % 60).ToString("00");
+            if (secs != secsKey) { secsKey = secs; clockT.text = (secs / 60) + ":" + (secs % 60).ToString("00"); }
             calloutAge += dt; announceAge += dt;
             FitBars();
             float pop = calloutAge < .12f ? Mathf.Lerp(1.45f, 1f, calloutAge / .12f) : 1f;
@@ -601,6 +640,10 @@ namespace TBC.Octagon
             if (showTraining) trainingT.text = trainingText;
             SetContextLabels(sim.f[0]);
             var me = sim.f[0];
+            int opState = sim.f[1].mode == FighterMode.Shoot ? 1 : sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting ? 2 : 0;
+            int pk = (int)me.mode * 1000 + (int)me.role * 100 + (int)Device * 10 + opState;
+            if (pk == promptKey) return;
+            promptKey = pk;
             string prompt = "";
             // prompts name the controls of the device in use (keyboard keys, gamepad buttons or the touch buttons)
             if (me.mode == FighterMode.Clinch)
@@ -640,9 +683,10 @@ namespace TBC.Octagon
             menuFooter.text = footer;
         }
 
-        public void SetPause(string quality, bool muted, string help)
+        public void SetPause(string quality, bool muted, string help, string controls = "CONTROLS: BUTTONS")
         {
             pQuality.label.text = quality; pSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON"; pauseHelp.text = help;
+            pControls.label.text = controls;
         }
 
         public void SetResults(string title, string detail, string cards, string stats)

@@ -112,3 +112,8 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Build 005: licensed mocap you bought or downloaded under a no-redistribution licence (Asset Store, Mixamo, Rokoko, ...)
+# stays on your machine; the game picks it up as extra takes. See Docs/Mocap-Pipeline.md.
+/Assets/TBC/Octagon/Art/Animations/Local/
+/Assets/TBC/Octagon/Art/Animations/Local.meta

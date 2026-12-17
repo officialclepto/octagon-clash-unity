@@ -14,7 +14,7 @@ namespace TBC.Octagon.Editor
     /// Results go to Logs/OctagonCI (ignored by Git).
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // report buffers are reset at the start of every run
-    public static class OctagonCI
+    public static partial class OctagonCI
     {
         const string OutDir = "Logs/OctagonCI";
         static readonly StringBuilder report = new StringBuilder();
@@ -434,6 +434,8 @@ namespace TBC.Octagon.Editor
                 }
                 Check(!nan && sim.phase != FightPhase.Over, $"training drill {drill} runs 60 s cleanly");
             }
+
+            RunBuild005Tests();
         }
 
         static Rig Soak(string a, string b, int seed, int maxTicks, out CpuBrain[] brains)
@@ -489,6 +491,7 @@ namespace TBC.Octagon.Editor
             var go = new GameObject("Octagon CI capture") { hideFlags = HideFlags.DontSave };
             try
             {
+                BroadcastLook.CaptureStills = true;
                 var dir = go.AddComponent<OctagonFightDirector>();
                 dir.Boot();
                 dir.DebugAttachHud();
@@ -682,13 +685,14 @@ namespace TBC.Octagon.Editor
                     StepBrains(dir, 600, null);
                     dir.DebugRender(1f / 30); Shot(cam, rt, "13_cpu_vs_cpu_" + q.ToString().ToLowerInvariant());
                 }
+                CaptureBuild005(dir, cam, rt);
                 dir.DebugSetQuality(QualityPreset.Quality);
                 Lineup(dir, cam, rt, lib);
                 cam.targetTexture = null;
                 rt.Release();
                 Pass("captures written to " + Path.GetFullPath(OutDir));
             }
-            finally { UnityEngine.Object.DestroyImmediate(go); }
+            finally { BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
         }
 
         /// <summary>Every imported fighter model side by side in its fight idle, two shots of up to eight.</summary>

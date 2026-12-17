@@ -1,3 +1,21 @@
+# Backlog
+
+## After Build 005 (current candidates)
+Build 005 delivered career mode, swipe controls, the touch layout editor, haptics and frame pacing. What's next, in the order that unblocks the most:
+1. **Device pass:**
+   - haptics feel on an iPhone (Taptic Engine) and a mid-range Android, tuned by hand;
+   - frame-rate and thermal profile per quality preset with lens flare and motion blur on;
+   - swipe thresholds tuned on a real phone.
+2. **More mocap takes** through `Art/Animations/Local/`; see `Docs/Mocap-Pipeline.md`. Paired clinch, takedown and ground mocap is still missing, and those moves are still procedural.
+3. **Career depth:**
+   - sponsors and gear as a screen rather than events only;
+   - camp partners you recruit;
+   - a gym upgrade path;
+   - more story events per phase;
+   - a press-conference minigame before title fights.
+4. **Submissions** (needs paired animation): rear-naked choke, guillotine, arm-bar, kimura with a pressure/escape meter.
+5. **Online** (rollback on the deterministic 60 Hz sim). Not started.
+
 # Backlog after Build 002
 
 Ordered by what unblocks the most. Nothing here is implemented unless it says so.
@@ -16,7 +34,7 @@ Ordered by what unblocks the most. Nothing here is implemented unless it says so
 
 ## Game modes
 - **Character selection** beyond the four Build 002 fighters: unlockable roster, alternate outfits, creation.
-- **Career**: training camps (stat gains from the drills already in Build 002), fight offers, rankings, injuries, weight cuts.
+- **Career**: done in Build 005 (Motor City Fight House: camps, drills, offers, rankings, injuries, weight cuts, story events).
 - **Roster**: every real person's likeness needs **written permission** before it ships (Clepto, TP, anyone else). Clepto's beanie, beard, blonde-ended locs and tattoos are his identity — use only with his OK.
 - **Online**: deterministic fixed-step sim (already 60 Hz, seeded) makes rollback netcode feasible. Needs input-delay/rollback layer, matchmaking, anti-cheat, server costs. Not started.
 

@@ -9,13 +9,13 @@ namespace TBC.Octagon
     /// presentation, menus and quality presets. Build001 (Assets/Scenes/Build001.unity) is untouched and still playable.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class OctagonFightDirector : MonoBehaviour
+    public sealed partial class OctagonFightDirector : MonoBehaviour
     {
         enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results }
 
         static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU" };
         static readonly int[] RoundOptions = { 1, 3, 5 };
-        const string BuildLabel = "Build 004 · 0.4.0";
+        const string BuildLabel = "Build 005 · 0.5.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
 
         public CombatData Data { get; private set; }
@@ -55,6 +55,9 @@ namespace TBC.Octagon
         float cardGirlT;
         Difficulty difficulty = Difficulty.Normal;
         float fpsSmooth = 60, simMs;
+        int fpsMode;            // 0 auto (by quality), 1 = 30, 2 = 60, 3 = 120 fps
+        string layoutReturn = "main";
+        static readonly string[] FpsLabels = { "FRAME RATE: AUTO", "FRAME RATE: 30", "FRAME RATE: 60", "FRAME RATE: 120" };
         string announceCache = "";
 
         // replay ring
@@ -85,6 +88,8 @@ namespace TBC.Octagon
             mats = new MaterialLibrary();
             quality = (QualityPreset)PlayerPrefs.GetInt("octagon.quality", Application.isMobilePlatform ? (int)QualityPreset.Performance : (int)QualityPreset.Quality);
             muted = PlayerPrefs.GetInt("octagon.muted", 0) == 1;
+            Haptics.Level = Mathf.Clamp(PlayerPrefs.GetInt("octagon.haptics", 2), 0, 2);
+            fpsMode = Mathf.Clamp(PlayerPrefs.GetInt("octagon.fps", 0), 0, 3);
             pIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.player", 0), 0, Data.fighters.Length - 1);
             cIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.cpu", 1), 0, Data.fighters.Length - 1);
             if (cIdx == pIdx) cIdx = (pIdx + 1) % Data.fighters.Length;
@@ -161,6 +166,7 @@ namespace TBC.Octagon
 
         public void StartFightFromMenu()
         {
+            careerFight = careerDrill = false;
             PlayerPrefs.SetInt("octagon.player", pIdx); PlayerPrefs.SetInt("octagon.cpu", cIdx);
             BuildFight(MakeConfig(false), modeIdx == 4);
             sfx.StartCrowd();
@@ -176,9 +182,9 @@ namespace TBC.Octagon
             var a = Sim.f[0].def; var b = Sim.f[1].def;
             // same class: "<CLASS> MAIN EVENT"; mixed classes (the roster spans flyweight to heavyweight): open weight
             bool sameClass = !string.IsNullOrEmpty(a.weightClass) && string.Equals(a.weightClass, b.weightClass, System.StringComparison.OrdinalIgnoreCase);
-            string bout = titleFight ? "LIGHTWEIGHT TITLE FIGHT" : sameClass ? a.weightClass.ToUpperInvariant() + " MAIN EVENT" : modeIdx == 4 ? "EXHIBITION" : "OPEN WEIGHT MAIN EVENT";
+            string bout = careerFight ? career.S.fight.billing : titleFight ? "LIGHTWEIGHT TITLE FIGHT" : sameClass ? a.weightClass.ToUpperInvariant() + " MAIN EVENT" : modeIdx == 4 ? "EXHIBITION" : "OPEN WEIGHT MAIN EVENT";
             string billing = bout + "  ·  " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : "");
-            hud.SetTale(a, b, "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", billing, altLook && modeIdx != 4);
+            hud.SetTale(a, b, careerFight ? CareerEventLine() : "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", billing, altLook && modeIdx != 4 && !careerFight);
             hud.ShowScreen("tale");
             sfx.Boom(.8f);
             sfx.Roar(.25f);
@@ -207,6 +213,8 @@ namespace TBC.Octagon
             hud.ClearCallouts();
             fcam.Snap();
             string a = Sim.f[0].def.name, b = Sim.f[1].def.name;
+            if (careerDrill) { hud.Announce("CAREER CAMP · " + CareerData.Session(drillSession).name + " · " + (int)DrillSeconds + " SECONDS"); return; }
+            if (careerFight) { hud.Announce(career.S.fight.billing + (string.IsNullOrEmpty(careerWeigh) ? "" : " · " + careerWeigh)); return; }
             hud.Announce(Sim.config.training ? ModeNames[modeIdx].Replace("MODE: ", "") :
                 (titleFight ? "TITLE FIGHT · " : "") + a + " vs " + b + " · " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : ""));
         }
@@ -216,6 +224,9 @@ namespace TBC.Octagon
         /// <summary>Front-end screens. The CPU attract fight (the selected pair) keeps running behind the main menu.</summary>
         void EnterFrontEnd(string screen)
         {
+            if (CareerTyping) EndEdit(false);
+            if (InCareerBout) titleFight = false;
+            careerFight = careerDrill = false;
             state = AppState.Menu;
             fe = screen;
             feTimer = 0;
@@ -248,7 +259,8 @@ namespace TBC.Octagon
             string diff = "CPU: " + difficulty.ToString().ToUpperInvariant();
             string rounds = modeIdx >= 1 && modeIdx <= 3 ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
             hud.SetMain(p, c, mainFocus, settingsOpen, diff, "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
-                "Octagon Clash · " + BuildLabel + " · Motor City MMA", fightFx == null || fightFx.Blood, settingsRow);
+                "Octagon Clash · " + BuildLabel + " · Motor City MMA", fightFx == null || fightFx.Blood, settingsRow,
+                "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode]);
             hud.SetSelect(Data.fighters, pIdx, cIdx, pickingOpp, ModeLine(), rounds, diff, !string.IsNullOrEmpty(p.altModel), altLook);
             hud.SetVersus(p, c, altLook, titleFight ? "LIGHTWEIGHT TITLE FIGHT" : modeIdx == 4 ? "EXHIBITION" : modeIdx >= 1 && modeIdx <= 3 ? "TRAINING CAMP" : "MAIN EVENT",
                 "McMORRAN ARENA\nPORT HURON, MICHIGAN\n" + ModeLine());
@@ -259,7 +271,7 @@ namespace TBC.Octagon
 
         void ApplyQuality()
         {
-            if (Application.isPlaying) Application.targetFrameRate = quality == QualityPreset.Performance ? 30 : 60;
+            if (Application.isPlaying) Application.targetFrameRate = TargetFps();
             arena.ApplyQuality(quality);
             look?.ApplyQuality(quality);
             fightFx?.ApplyQuality(quality);
@@ -270,11 +282,47 @@ namespace TBC.Octagon
             PlayerPrefs.SetInt("octagon.quality", (int)quality);
         }
 
+        /// <summary>Frame-rate cap: AUTO follows the quality preset; 120 only where the display can show it.</summary>
+        public int TargetFps()
+        {
+            int display = Mathf.Max(30, Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value));
+            switch (fpsMode)
+            {
+                case 1: return 30;
+                case 2: return 60;
+                case 3: return Mathf.Min(120, Mathf.Max(60, display));
+                default: return quality == QualityPreset.Performance ? 30 : 60;
+            }
+        }
+
+        static string HapticsLabel => Haptics.Level >= 2 ? "HAPTICS: STRONG" : Haptics.Level == 1 ? "HAPTICS: LIGHT" : "HAPTICS: OFF";
+
         void OnHudAction(string id)
         {
             switch (id)
             {
+                case "controls":
+                    hud.SetScheme(hud.SwipeScheme ? "buttons" : "swipe");
+                    RefreshMenu(); RefreshPause(); break;
+                case "layout":
+                    layoutReturn = state == AppState.Paused ? "pause" : "main";
+                    hud.ShowScreen("layout"); break;
+                case "layout-done":
+                    hud.SaveTouchLayout();
+                    if (layoutReturn == "pause" && state == AppState.Paused) { hud.ShowScreen("pause"); RefreshPause(); }
+                    else { hud.ShowScreen(fe == "main" ? "main" : fe); RefreshMenu(); }
+                    break;
+                case "haptics":
+                    Haptics.Level = (Haptics.Level + 2) % 3;
+                    PlayerPrefs.SetInt("octagon.haptics", Haptics.Level);
+                    Haptics.Play(HapticKind.Medium);
+                    RefreshMenu(); RefreshPause(); break;
+                case "fps":
+                    fpsMode = (fpsMode + 1) % FpsLabels.Length;
+                    PlayerPrefs.SetInt("octagon.fps", fpsMode);
+                    ApplyQuality(); RefreshMenu(); break;
                 case "title-start": EnterFrontEnd("main"); break;
+                case "career": OpenCareer(); break;
                 case "fightnight": titleFight = false; modeIdx = 0; EnterFrontEnd("select"); break;
                 case "titlefight": titleFight = true; modeIdx = 0; EnterFrontEnd("select"); break;
                 case "training": titleFight = false; modeIdx = 1; EnterFrontEnd("select"); break;
@@ -311,9 +359,12 @@ namespace TBC.Octagon
                     else StartFightFromMenu();
                     break;
                 case "resume": state = AppState.Fight; hud.ShowScreen("fight"); break;
-                case "restart": case "rematch": StartFightFromMenu(); break;
+                case "restart": case "rematch":
+                    if (InCareerBout) { if (id == "rematch") OnCareerAction("career-continue"); break; }
+                    StartFightFromMenu(); break;
                 case "select": EnterFrontEnd("select"); break;
                 default:
+                    if (id.StartsWith("career-")) { OnCareerAction(id); break; }
                     if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && k >= 0 && k < Data.fighters.Length) Pick(k);
                     break;
             }
@@ -356,7 +407,7 @@ namespace TBC.Octagon
                 case "main":
                     if (settingsOpen) { SettingsNav((int)nav.y, input.ConfirmPressed, input.BackPressed); break; }
                     if (nav.y != 0) { mainFocus = (mainFocus - (int)Mathf.Sign(nav.y) + OctagonHud.MainItemCount) % OctagonHud.MainItemCount; RefreshMenu(); }
-                    if (input.ConfirmPressed) OnHudAction(new[] { "fightnight", "titlefight", "training", "watch", "settings" }[mainFocus]);
+                    if (input.ConfirmPressed) OnHudAction(OctagonHud.MainIds[mainFocus]);
                     if (input.BackPressed) EnterFrontEnd("title");
                     break;
                 case "select":
@@ -376,6 +427,9 @@ namespace TBC.Octagon
                 }
                 case "vs":
                     if (feTimer > 3.2f || feTimer > .5f && input.ConfirmPressed) StartFightFromMenu();
+                    break;
+                case "career":
+                    CareerInput();
                     break;
             }
         }
@@ -454,6 +508,7 @@ namespace TBC.Octagon
         void RefreshPause()
         {
             if (hud == null) return;
+            hud.SetPauseButtons(InCareerBout, careerDrill);
             hud.SetPause("QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
                 "<b>CONTROLS</b>\n" +
                 "Move: WASD / left stick (W = advance)\n" +
@@ -469,7 +524,9 @@ namespace TBC.Octagon
                 "Jab → cross / hook / low kick / body kick\n" +
                 "Cross → hook / liver hook / head kick (SHIFT+O)\n" +
                 "Hook → cross / uppercut / kicks\n\n" +
-                "Counters: hit them during their windup or recovery, or right after a slip, check or perfect block.");
+                "Counters: hit them during their windup or recovery, or right after a slip, check or perfect block.\n\n" +
+                "<b>TOUCH</b>  BUTTONS: one button per strike.  SWIPE: tap = jab, swipe up = cross, sideways = hook, down = uppercut, hold = block.",
+                "CONTROLS: " + hud.SchemeLabel);
         }
 
         // ------------------------------------------------------------ loop
@@ -482,15 +539,20 @@ namespace TBC.Octagon
             hud.ProcessPointers();
             input.Poll(hud, cam, Sim?.f[0], Sim?.f[1]);
             hud.Device = input.Device;
+            Haptics.UseGamepad = input.Device == PromptDevice.Gamepad;
+            Haptics.Update(dt);
             fxScale = 1f;
+            bool editingLayout = hud.CurrentScreen == "layout", layoutClosed = false;
+            // closing the editor with Enter / Esc / B must not also press the menu item or resume the fight this frame
+            if (editingLayout && (input.BackPressed || input.PausePressed || input.ConfirmPressed)) { OnHudAction("layout-done"); editingLayout = false; layoutClosed = true; input.Clear(); }
             if (input.DebugPressed) debug = !debug;
-            if (input.MutePressed) OnHudAction("mute");
+            if (input.MutePressed && !CareerTyping) OnHudAction("mute");
 
             switch (state)
             {
                 case AppState.Menu:
                     feTimer += dt;
-                    FrontEndInput();
+                    if (!editingLayout && !layoutClosed && hud.CurrentScreen != "layout") FrontEndInput();
                     if (state != AppState.Menu) break;
                     hud.UpdateFrontEnd(dt);
                     if (fe == "title" || fe == "main") { StepSim(dt, true); RenderWorld(dt, FightCamera.Shot.Menu, 0); }
@@ -500,17 +562,19 @@ namespace TBC.Octagon
                     break;
                 case AppState.Fight:
                     if (input.PausePressed) { state = AppState.Paused; RefreshPause(); hud.ShowScreen("pause"); input.Clear(); break; }
-                    if (input.ResetPressed) { StartFightFromMenu(); break; }
+                    if (input.ResetPressed && !InCareerBout) { StartFightFromMenu(); break; }
                     StepSim(dt, false);
+                    UpdateCareerBout();
+                    if (state != AppState.Fight) break;
                     hud.ShowScreenIfChanged(Sim.phase == FightPhase.RoundBreak ? "break" : "fight");
                     if (Sim.phase == FightPhase.RoundBreak) UpdateBreak();
                     RenderWorld(dt, Sim.phase == FightPhase.Intro ? FightCamera.Shot.Intro : FightCamera.Shot.Broadcast, Sim.phase == FightPhase.Intro ? 1.8f - Sim.phaseTimer : 0);
-                    hud.UpdateFight(Sim, dt, Sim.config.training, TrainingText());
+                    hud.UpdateFight(Sim, dt, Sim.config.training, Sim.config.training ? TrainingTextThrottled(dt) : "");
                     UpdateCardGirl(dt);
                     if (Sim.phase == FightPhase.Over) { state = AppState.PostFight; postTimer = 0; UpdateCardGirl(0); }
                     break;
                 case AppState.Paused:
-                    if (input.PausePressed) { OnHudAction("resume"); break; }
+                    if (input.PausePressed && !layoutClosed && hud.CurrentScreen == "pause") { OnHudAction("resume"); break; }
                     RenderWorld(0, FightCamera.Shot.Broadcast, 0);
                     break;
                 case AppState.PostFight:
@@ -536,8 +600,8 @@ namespace TBC.Octagon
                     UpdateReplay(dt);
                     break;
                 case AppState.Results:
-                    if (input.ConfirmPressed) OnHudAction("rematch");
-                    if (input.ResetPressed) OnHudAction("rematch");
+                    if (input.ConfirmPressed) OnHudAction(careerFight ? "career-continue" : "rematch");
+                    else if (input.ResetPressed && !careerFight) OnHudAction("rematch");
                     StepSim(dt, false);
                     RenderWorld(dt, FightCamera.Shot.Broadcast, 0);
                     break;
@@ -602,6 +666,7 @@ namespace TBC.Octagon
             }
             for (int i = 0; i < 2; i++) views[i].Render(view[i], view[1 - i], Sim.ground, dt);
             fcam.Update(view[0], view[1], Sim.ground, dt, shot, shotTime);
+            if (fcam.JustCut) look.CameraCut();
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
             look.Update(dt, fcam.Focus, shot != FightCamera.Shot.Broadcast);
             UpdateSweat();
@@ -635,6 +700,7 @@ namespace TBC.Octagon
             var shot = replayCursor < half ? FightCamera.Shot.ReplayLow : FightCamera.Shot.ReplayShoulder;
             float shotTime = replayCursor < half ? replayCursor * FightSim.Dt : (replayCursor - half) * FightSim.Dt;
             fcam.Update(view[0], view[1], g, dt, shot, shotTime);
+            if (fcam.JustCut) look.CameraCut();
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
             look.SetFinish(.45f);
             look.Update(dt, fcam.Focus, true);
@@ -643,9 +709,11 @@ namespace TBC.Octagon
 
         void ProcessEvents(bool attract)
         {
+            bool feel = !attract && brainA == null && state != AppState.Replay;
             foreach (var e in Sim.events)
             {
                 if (!attract) sfx.OnEvent(e, FightAudio.Pan(cam, e.point));
+                if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter));
                 bool player = e.attacker == 0;
                 switch (e.type)
                 {
@@ -809,6 +877,16 @@ namespace TBC.Octagon
             }, card, $"ROUND {Sim.round + 1} IN {Mathf.CeilToInt(Sim.phaseTimer)}");
         }
 
+        string trainingCache = "";
+        float trainingAge = 9f;
+        /// <summary>The training panel text is rebuilt five times a second, not every frame (less garbage on phones).</summary>
+        string TrainingTextThrottled(float dt)
+        {
+            trainingAge += dt;
+            if (trainingAge >= .2f) { trainingAge = 0; trainingCache = careerDrill ? CareerTrainingText() : TrainingText(); }
+            return trainingCache;
+        }
+
         string TrainingText()
         {
             if (!Sim.config.training) return "";
@@ -856,6 +934,8 @@ namespace TBC.Octagon
             st.Append(Row("BEST COMBO", a.stats.bestCombo.ToString(), b.stats.bestCombo.ToString()));
             hud.SetResults(title, detail, cards.ToString(), st.ToString());
             var winner = r != null && r.winner >= 0 ? Sim.f[r.winner].def : null;
+            if (careerFight) { ApplyCareerFight(); hud.SetResultButtons("CONTINUE", "career-continue", null, null); }
+            else hud.SetResultButtons("REMATCH", "rematch", "FIGHTER SELECT", "select");
             hud.SetResultsRich(winner, titleFight && winner != null && !Sim.config.training, title, detail, a.def.name, b.def.name, new[]
             {
                 new OctagonHud.Stat("STRIKES LANDED", $"{a.stats.landed}/{a.stats.thrown}", $"{b.stats.landed}/{b.stats.thrown}", a.stats.landed, b.stats.landed),
@@ -874,7 +954,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
-            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, TrainingText());
+            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, careerDrill ? CareerTrainingText() : TrainingText());
             if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             if (state != AppState.Fight) hud.UpdateBroadcastOnly(dt);
             fx.Update(dt);
@@ -963,8 +1043,12 @@ namespace TBC.Octagon
         public OctagonHud DebugHud => hud;
         public bool DebugReplayActive => state == AppState.Replay;
 
+        void OnApplicationPause(bool paused) { if (paused) Haptics.Stop(); }
+
         void OnDestroy()
         {
+            Haptics.Stop();
+            if (textHooked && UnityEngine.InputSystem.Keyboard.current != null) UnityEngine.InputSystem.Keyboard.current.onTextInput -= OnCareerText;
             for (int i = 0; i < 2; i++) views[i]?.Destroy();
             ClearCeremony();
             hud?.Dispose();

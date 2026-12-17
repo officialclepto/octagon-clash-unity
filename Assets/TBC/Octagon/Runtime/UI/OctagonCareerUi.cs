@@ -1,0 +1,384 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// Career screens. One broadcast-style layout serves create-a-fighter, the weekly hub, training, fight offers, rankings,
+    /// story events and fight reports: a header with the fighter's money, fans, hype and sessions; a menu column on the
+    /// left (touch, keyboard and gamepad); a detail panel on the right with portrait, text and the eleven skill bars.
+    /// </summary>
+    public sealed partial class OctagonHud
+    {
+        public sealed class CareerItem
+        {
+            public string label = "", value = "", hint = "";
+            public bool enabled = true, adjust;
+        }
+
+        public sealed class CareerView
+        {
+            public string title = "", subtitle = "";
+            public readonly List<CareerItem> items = new List<CareerItem>();
+            public int focus;
+            public string heading = "", headingSub = "", body = "";
+            public string portrait = "";                 // Portraits/<id>; empty hides it
+            public int[] attrs, attrsGhost;               // ghost: earlier values (the gain shows in gold)
+            public float[] attrsProgress;                 // XP towards the next point, 0..1
+            public string attrsTitle = "";
+            public bool header = true;
+            public string hName = "", hLine = "", hMoney = "", hFans = "", hDate = "", hPortrait = "";
+            public float hHype;
+            public int hEnergy = -1, hEnergyMax = 3;
+            public Color accent = new Color(.84f, .11f, .16f);
+            public string footer = "";
+            public bool editing;                          // the focused item is being typed (caret shown)
+
+            public CareerItem Add(string label, string value = "", string hint = "", bool enabled = true, bool adjust = false)
+            {
+                var it = new CareerItem { label = label, value = value, hint = hint, enabled = enabled, adjust = adjust };
+                items.Add(it);
+                return it;
+            }
+        }
+
+        const int CareerRows = 10;
+        const float CareerRowH = 46f, CareerRowStep = 50f, CareerListTop = 84f;
+        GameObject careerRoot;
+        RectTransform cHeader, cList, cPanel, cAttrBlock, cToastRt;
+        Image cHeaderPortrait, cPanelPortrait, cPanelPortraitBg, cHypeFill, cListAccent, cPanelAccent, cToastBg;
+        Text cName, cLine, cMoney, cFans, cDate, cTitle, cSubtitle, cHeading, cHeadingSub, cBody, cFooter, cAttrTitle, cToast, cHypeLabel, cSessLabel;
+        readonly Image[] cPips = new Image[4];
+        readonly Btn[] cRows = new Btn[CareerRows], cDec = new Btn[CareerRows], cInc = new Btn[CareerRows];
+        readonly Text[] cRowValue = new Text[CareerRows];
+        Btn cUp, cDown;
+        int cFirst, cVisible = CareerRows;
+        CareerView cView;
+        readonly RectTransform[] cAttrFill = new RectTransform[CareerData.AttrCount], cAttrGain = new RectTransform[CareerData.AttrCount], cAttrXp = new RectTransform[CareerData.AttrCount];
+        readonly Text[] cAttrName = new Text[CareerData.AttrCount], cAttrVal = new Text[CareerData.AttrCount];
+        float cToastAge = 9, cCaret;
+        const float AttrBarW = 1f; // bars stretch with their column
+
+        void BuildCareer()
+        {
+            careerRoot = R(safe, "Career", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            var root = careerRoot.transform as RectTransform;
+            var shade = Img(root, "Shade", new Color(0, 0, 0, .5f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
+
+            // ---- header: who you are and what you have
+            cHeader = R(root, "Header", new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -94), new Vector2(-16, -10));
+            Glass(cHeader, .92f);
+            var hs = Img(cHeader, "Accent", CornerRed, null); hs.rectTransform.anchorMin = Vector2.zero; hs.rectTransform.anchorMax = new Vector2(0, 1);
+            hs.rectTransform.offsetMin = Vector2.zero; hs.rectTransform.offsetMax = new Vector2(6, 0);
+            var pb = Img(cHeader, "Portrait bg", new Color(.25f, .03f, .05f, .9f), null);
+            pb.rectTransform.anchorMin = pb.rectTransform.anchorMax = new Vector2(0, .5f); pb.rectTransform.pivot = new Vector2(0, .5f);
+            pb.rectTransform.anchoredPosition = new Vector2(14, 0); pb.rectTransform.sizeDelta = new Vector2(68, 74);
+            cHeaderPortrait = Img(pb.transform, "Portrait", Color.white, null); cHeaderPortrait.preserveAspect = true; Stretch(cHeaderPortrait.rectTransform, 0, 0, 0, 0);
+            cName = Big(cHeader, "", 34, TextAnchor.UpperLeft, Color.white); Stretch(cName.rectTransform, 96, 4, 540, 0);
+            cName.horizontalOverflow = HorizontalWrapMode.Overflow;
+            cLine = Label(cHeader, "", 17, TextAnchor.UpperLeft, new Color(.85f, .89f, .96f), FontStyle.Normal); Stretch(cLine.rectTransform, 98, 50, 540, 0);
+            cMoney = Big(cHeader, "", 30, TextAnchor.UpperRight, BroadcastGold);
+            cMoney.rectTransform.anchorMin = cMoney.rectTransform.anchorMax = new Vector2(1, 1); cMoney.rectTransform.pivot = new Vector2(1, 1);
+            cMoney.rectTransform.anchoredPosition = new Vector2(-18, -4); cMoney.rectTransform.sizeDelta = new Vector2(300, 40);
+            cFans = Label(cHeader, "", 16, TextAnchor.UpperRight, Color.white, FontStyle.Normal);
+            cFans.rectTransform.anchorMin = cFans.rectTransform.anchorMax = new Vector2(1, 1); cFans.rectTransform.pivot = new Vector2(1, 1);
+            cFans.rectTransform.anchoredPosition = new Vector2(-18, -44); cFans.rectTransform.sizeDelta = new Vector2(330, 22);
+            cDate = Label(cHeader, "", 14, TextAnchor.UpperRight, new Color(.7f, .76f, .86f), FontStyle.Normal);
+            cDate.rectTransform.anchorMin = cDate.rectTransform.anchorMax = new Vector2(1, 1); cDate.rectTransform.pivot = new Vector2(1, 1);
+            cDate.rectTransform.anchoredPosition = new Vector2(-18, -64); cDate.rectTransform.sizeDelta = new Vector2(330, 20);
+            // hype meter and weekly sessions
+            cHypeLabel = Label(cHeader, "HYPE", 13, TextAnchor.UpperLeft, new Color(1, 1, 1, .6f), FontStyle.Normal);
+            cHypeLabel.rectTransform.anchorMin = cHypeLabel.rectTransform.anchorMax = new Vector2(1, 1); cHypeLabel.rectTransform.pivot = new Vector2(0, 1);
+            cHypeLabel.rectTransform.anchoredPosition = new Vector2(-530, -10); cHypeLabel.rectTransform.sizeDelta = new Vector2(180, 18);
+            var hypeBg = Img(cHeader, "Hype bg", new Color(1, 1, 1, .1f), null);
+            hypeBg.rectTransform.anchorMin = hypeBg.rectTransform.anchorMax = new Vector2(1, 1); hypeBg.rectTransform.pivot = new Vector2(0, 1);
+            hypeBg.rectTransform.anchoredPosition = new Vector2(-530, -30); hypeBg.rectTransform.sizeDelta = new Vector2(180, 10);
+            cHypeFill = Img(hypeBg.transform, "Hype", new Color(1f, .45f, .15f), null);
+            cHypeFill.rectTransform.anchorMin = Vector2.zero; cHypeFill.rectTransform.anchorMax = new Vector2(0, 1); cHypeFill.rectTransform.pivot = new Vector2(0, .5f);
+            cHypeFill.rectTransform.offsetMin = cHypeFill.rectTransform.offsetMax = Vector2.zero;
+            cSessLabel = Label(cHeader, "SESSIONS", 13, TextAnchor.UpperLeft, new Color(1, 1, 1, .6f), FontStyle.Normal);
+            cSessLabel.rectTransform.anchorMin = cSessLabel.rectTransform.anchorMax = new Vector2(1, 1); cSessLabel.rectTransform.pivot = new Vector2(0, 1);
+            cSessLabel.rectTransform.anchoredPosition = new Vector2(-530, -46); cSessLabel.rectTransform.sizeDelta = new Vector2(180, 18);
+            for (int i = 0; i < cPips.Length; i++)
+            {
+                cPips[i] = Img(cHeader, "Session " + i, Color.white, circle);
+                cPips[i].rectTransform.anchorMin = cPips[i].rectTransform.anchorMax = new Vector2(1, 1); cPips[i].rectTransform.pivot = new Vector2(0, 1);
+                cPips[i].rectTransform.anchoredPosition = new Vector2(-530 + i * 24, -64); cPips[i].rectTransform.sizeDelta = new Vector2(16, 16);
+            }
+
+            // ---- menu column
+            cList = R(root, "Menu", new Vector2(0, 0), new Vector2(0, 1), new Vector2(16, 12), new Vector2(456, -104));
+            Glass(cList, .9f);
+            cListAccent = Img(cList, "Accent", CornerRed, null); cListAccent.rectTransform.anchorMin = new Vector2(1, 0); cListAccent.rectTransform.anchorMax = Vector2.one;
+            cListAccent.rectTransform.offsetMin = new Vector2(-4, 0); cListAccent.rectTransform.offsetMax = Vector2.zero;
+            cTitle = Big(cList, "", 34, TextAnchor.UpperLeft, Color.white); Stretch(cTitle.rectTransform, 22, 8, 90, 0);
+            cTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            cSubtitle = Label(cList, "", 15, TextAnchor.UpperLeft, BroadcastGold, FontStyle.Normal); Stretch(cSubtitle.rectTransform, 24, 52, 16, 0);
+            for (int k = 0; k < CareerRows; k++)
+            {
+                int row = k;
+                var b = MakeButton(cList, "", new Vector2(.5f, 1), new Vector2(-2, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(404, CareerRowH), false, false, 21, menuButtons);
+                b.label.alignment = TextAnchor.MiddleLeft; b.label.font = display; b.label.fontSize = 22;
+                Stretch(b.label.rectTransform, 16, 0, 16, 0);
+                b.label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                b.idle = new Color(.07f, .09f, .13f, .92f); b.bg.color = b.idle; b.active = new Color(.85f, .2f, .22f, .95f);
+                b.click = () => OnAction?.Invoke("career-item-" + (cFirst + row));
+                cRows[k] = b;
+                cRowValue[k] = Label(b.rt, "", 18, TextAnchor.MiddleRight, BroadcastGold, FontStyle.Normal); Stretch(cRowValue[k].rectTransform, 16, 0, 16, 0);
+                cRowValue[k].horizontalOverflow = HorizontalWrapMode.Overflow;
+                cDec[k] = MakeButton(cList, "-", new Vector2(.5f, 1), new Vector2(124, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
+                cDec[k].click = () => OnAction?.Invoke("career-dec-" + (cFirst + row));
+                cInc[k] = MakeButton(cList, "+", new Vector2(.5f, 1), new Vector2(176, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
+                cInc[k].click = () => OnAction?.Invoke("career-inc-" + (cFirst + row));
+                cDec[k].idle = cInc[k].idle = new Color(.12f, .14f, .2f, .95f); cDec[k].bg.color = cInc[k].bg.color = cDec[k].idle;
+            }
+            cUp = MakeButton(cList, "UP", new Vector2(1, 1), new Vector2(-48, -30), new Vector2(64, 34), false, false, 15, menuButtons);
+            cUp.click = () => OnAction?.Invoke("career-scroll-up");
+            cDown = MakeButton(cList, "MORE", new Vector2(1, 0), new Vector2(-48, 30), new Vector2(64, 34), false, false, 15, menuButtons);
+            cDown.click = () => OnAction?.Invoke("career-scroll-down");
+            cFooter = Label(cList, "", 14, TextAnchor.LowerLeft, new Color(.8f, .85f, .95f, .85f), FontStyle.Normal); Stretch(cFooter.rectTransform, 22, 0, 90, 10);
+
+            // ---- detail panel
+            cPanel = R(root, "Detail", Vector2.zero, Vector2.one, new Vector2(472, 12), new Vector2(-16, -104));
+            Glass(cPanel, .9f);
+            cPanelAccent = Img(cPanel, "Accent", CornerRed, null); cPanelAccent.rectTransform.anchorMin = new Vector2(0, 1); cPanelAccent.rectTransform.anchorMax = Vector2.one;
+            cPanelAccent.rectTransform.offsetMin = new Vector2(0, -4); cPanelAccent.rectTransform.offsetMax = Vector2.zero;
+            cPanelPortraitBg = Img(cPanel, "Portrait bg", new Color(1, 1, 1, .05f), rounded);
+            cPanelPortraitBg.rectTransform.anchorMin = cPanelPortraitBg.rectTransform.anchorMax = new Vector2(0, 1); cPanelPortraitBg.rectTransform.pivot = new Vector2(0, 1);
+            cPanelPortraitBg.rectTransform.anchoredPosition = new Vector2(14, -16); cPanelPortraitBg.rectTransform.sizeDelta = new Vector2(176, 220);
+            cPanelPortrait = Img(cPanelPortraitBg.transform, "Portrait", Color.white, null); cPanelPortrait.preserveAspect = true; Stretch(cPanelPortrait.rectTransform, 4, 4, 4, 4);
+            cHeading = Big(cPanel, "", 40, TextAnchor.UpperLeft, Color.white);
+            cHeading.horizontalOverflow = HorizontalWrapMode.Overflow;
+            cHeadingSub = Label(cPanel, "", 18, TextAnchor.UpperLeft, BroadcastGold, FontStyle.Normal);
+            cBody = Label(cPanel, "", 18, TextAnchor.UpperLeft, new Color(.88f, .91f, .97f), FontStyle.Normal);
+            cBody.supportRichText = true; cBody.lineSpacing = 1.05f;
+            cAttrBlock = R(cPanel, "Skills", new Vector2(0, 0), new Vector2(1, 0), new Vector2(16, 12), new Vector2(-16, 12 + 214));
+            cAttrTitle = Label(cAttrBlock, "", 15, TextAnchor.UpperLeft, BroadcastGold, FontStyle.Normal); Stretch(cAttrTitle.rectTransform, 2, 0, 2, 0);
+            for (int i = 0; i < CareerData.AttrCount; i++)
+            {
+                int col = i < 6 ? 0 : 1, row = i < 6 ? i : i - 6;
+                var cell = R(cAttrBlock, CareerData.AttrNames[i], new Vector2(col * .5f, 1), new Vector2(col * .5f + .5f, 1), new Vector2(col == 0 ? 0 : 12, -54 - row * 30), new Vector2(col == 0 ? -12 : 0, -26 - row * 30));
+                cAttrName[i] = Label(cell, CareerData.AttrNames[i], 14, TextAnchor.MiddleLeft, new Color(.8f, .85f, .93f), FontStyle.Normal);
+                cAttrName[i].rectTransform.anchorMin = new Vector2(0, 0); cAttrName[i].rectTransform.anchorMax = new Vector2(.44f, 1);
+                cAttrName[i].rectTransform.offsetMin = cAttrName[i].rectTransform.offsetMax = Vector2.zero;
+                var bg = Img(cell, "Bar bg", new Color(1, 1, 1, .08f), null);
+                bg.rectTransform.anchorMin = new Vector2(.45f, .3f); bg.rectTransform.anchorMax = new Vector2(.86f, .7f);
+                bg.rectTransform.offsetMin = bg.rectTransform.offsetMax = Vector2.zero;
+                cAttrGain[i] = Img(bg.transform, "Gain", BroadcastGold, null).rectTransform;
+                cAttrFill[i] = Img(bg.transform, "Value", Color.white, null).rectTransform;
+                foreach (var f in new[] { cAttrGain[i], cAttrFill[i] }) { f.anchorMin = Vector2.zero; f.anchorMax = new Vector2(.5f, 1); f.offsetMin = f.offsetMax = Vector2.zero; }
+                var xpBg = Img(cell, "XP bg", new Color(1, 1, 1, .05f), null);
+                xpBg.rectTransform.anchorMin = new Vector2(.45f, .12f); xpBg.rectTransform.anchorMax = new Vector2(.86f, .2f);
+                xpBg.rectTransform.offsetMin = xpBg.rectTransform.offsetMax = Vector2.zero;
+                cAttrXp[i] = Img(xpBg.transform, "XP", new Color(.45f, .8f, 1f, .9f), null).rectTransform;
+                cAttrXp[i].anchorMin = Vector2.zero; cAttrXp[i].anchorMax = new Vector2(0, 1); cAttrXp[i].offsetMin = cAttrXp[i].offsetMax = Vector2.zero;
+                cAttrVal[i] = Big(cell, "", 22, TextAnchor.MiddleRight, Color.white);
+                cAttrVal[i].rectTransform.anchorMin = new Vector2(.86f, 0); cAttrVal[i].rectTransform.anchorMax = Vector2.one;
+                cAttrVal[i].rectTransform.offsetMin = cAttrVal[i].rectTransform.offsetMax = Vector2.zero;
+            }
+
+            // ---- toast (training gains, bookings, story results)
+            cToastRt = Anchored(root, "Toast", new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(700, 60));
+            cToastBg = Img(cToastRt, "Plate", new Color(.02f, .03f, .05f, .95f), rounded); Stretch(cToastBg.rectTransform, 0, 0, 0, 0);
+            var tEdge = Img(cToastRt, "Edge", BroadcastGold, null); tEdge.rectTransform.anchorMin = Vector2.zero; tEdge.rectTransform.anchorMax = new Vector2(0, 1);
+            tEdge.rectTransform.offsetMin = Vector2.zero; tEdge.rectTransform.offsetMax = new Vector2(5, 0);
+            cToast = Label(cToastRt, "", 19, TextAnchor.MiddleCenter, Color.white, FontStyle.Normal); Stretch(cToast.rectTransform, 18, 8, 18, 8);
+            cToastRt.gameObject.SetActive(false);
+            careerRoot.SetActive(false);
+        }
+
+        void Glass(RectTransform rt, float alpha)
+        {
+            var g = Img(rt, "Glass", new Color(.012f, .016f, .03f, alpha), rounded); Stretch(g.rectTransform, 0, 0, 0, 0);
+            var sh = Img(rt, "Sheen", new Color(1, 1, 1, .035f), gloss); Stretch(sh.rectTransform, 0, 0, 0, 0);
+            sh.rectTransform.anchorMin = new Vector2(0, 1); sh.rectTransform.offsetMin = new Vector2(0, -60);
+        }
+
+        void ShowCareer(string s)
+        {
+            if (careerRoot == null) return;
+            careerRoot.SetActive(s == "career");
+            if (s != "career") { cToastAge = 9; cToastRt.gameObject.SetActive(false); }
+        }
+
+        public void CareerToast(string text)
+        {
+            if (cToast == null || string.IsNullOrEmpty(text)) return;
+            cToast.text = text;
+            float w = Mathf.Clamp(cToast.preferredWidth + 60, 360, 1100);
+            int lines = 1; foreach (var ch in text) if (ch == '\n') lines++;
+            cToastRt.sizeDelta = new Vector2(w, 30 + lines * 25);
+            cToastAge = 0;
+            cToastRt.gameObject.SetActive(true);
+        }
+
+        public bool CareerToastVisible => cToastRt != null && cToastRt.gameObject.activeSelf;
+        public string CareerToastText => cToast != null ? cToast.text : "";
+        public int CareerFirstRow => cFirst;
+
+        public int CareerFocus => cView != null ? cView.focus : 0;
+
+        public void SetCareer(CareerView v, bool resetScroll = false)
+        {
+            if (resetScroll) cFirst = 0;
+            cView = v;
+            var accent = v.accent;
+            cListAccent.color = accent; cPanelAccent.color = new Color(accent.r, accent.g, accent.b, .9f);
+
+            // header
+            cHeader.gameObject.SetActive(v.header);
+            if (v.header)
+            {
+                cName.text = v.hName; cLine.text = v.hLine; cMoney.text = v.hMoney; cFans.text = v.hFans; cDate.text = v.hDate;
+                var sp = string.IsNullOrEmpty(v.hPortrait) ? null : Spr("Portraits/" + v.hPortrait);
+                cHeaderPortrait.sprite = sp; cHeaderPortrait.enabled = sp != null;
+                cHypeFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(v.hHype / 100f), 1);
+                cHypeFill.rectTransform.offsetMin = cHypeFill.rectTransform.offsetMax = Vector2.zero;
+                bool pips = v.hEnergy >= 0;
+                cSessLabel.gameObject.SetActive(pips);
+                for (int i = 0; i < cPips.Length; i++)
+                {
+                    cPips[i].gameObject.SetActive(pips && i < Mathf.Max(v.hEnergyMax, v.hEnergy));
+                    cPips[i].color = i < v.hEnergy ? new Color(.35f, .9f, .55f) : new Color(1, 1, 1, .15f);
+                }
+            }
+            float top = v.header ? -104 : -12;
+            cList.offsetMax = new Vector2(456, top);
+            cPanel.offsetMax = new Vector2(-16, top);
+
+            // list
+            cTitle.text = v.title; cSubtitle.text = v.subtitle;
+            int n = v.items.Count;
+            // rows that fit above the footer (fewer on screens whose safe area is shorter)
+            float h = cList.rect.height;
+            cVisible = h > 1 ? Mathf.Clamp(Mathf.FloorToInt((h - CareerListTop - 58f + (CareerRowStep - CareerRowH)) / CareerRowStep), 4, CareerRows) : CareerRows;
+            v.focus = n == 0 ? 0 : Mathf.Clamp(v.focus, 0, n - 1);
+            if (v.focus < cFirst) cFirst = v.focus;
+            if (v.focus >= cFirst + cVisible) cFirst = v.focus - cVisible + 1;
+            cFirst = Mathf.Clamp(cFirst, 0, Mathf.Max(0, n - cVisible));
+            LayoutCareerRows();
+            cUp.visible = cFirst > 0; cUp.rt.gameObject.SetActive(cUp.visible);
+            cDown.visible = cFirst + cVisible < n; cDown.rt.gameObject.SetActive(cDown.visible);
+            var focused = n > 0 ? v.items[v.focus] : null;
+            cFooter.text = !string.IsNullOrEmpty(v.footer) ? v.footer : focused != null ? focused.hint : "";
+
+            // detail panel
+            var ps = string.IsNullOrEmpty(v.portrait) ? null : Spr("Portraits/" + v.portrait);
+            cPanelPortraitBg.gameObject.SetActive(ps != null);
+            cPanelPortrait.sprite = ps;
+            float left = ps != null ? 206 : 22;
+            cHeading.text = v.heading; cHeadingSub.text = v.headingSub; cBody.text = v.body;
+            TopBand(cHeading.rectTransform, left, 14, 18, 50);
+            TopBand(cHeadingSub.rectTransform, left + 2, 64, 18, 28);
+            bool attrs = v.attrs != null && v.attrs.Length >= CareerData.AttrCount;
+            cAttrBlock.gameObject.SetActive(attrs);
+            Stretch(cBody.rectTransform, left + 2, string.IsNullOrEmpty(v.headingSub) ? 70 : 100, 20, attrs ? 236 : 16);
+            if (attrs)
+            {
+                cAttrTitle.text = v.attrsTitle;
+                for (int i = 0; i < CareerData.AttrCount; i++)
+                {
+                    int val = v.attrs[i];
+                    int ghost = v.attrsGhost != null && i < v.attrsGhost.Length ? Mathf.Min(v.attrsGhost[i], val) : val;
+                    float k = val / 100f;
+                    cAttrFill[i].anchorMax = new Vector2(Mathf.Clamp01(ghost / 100f), 1);
+                    cAttrGain[i].anchorMax = new Vector2(Mathf.Clamp01(k), 1);
+                    cAttrFill[i].offsetMin = cAttrFill[i].offsetMax = cAttrGain[i].offsetMin = cAttrGain[i].offsetMax = Vector2.zero;
+                    cAttrFill[i].GetComponent<Image>().color = SkillColor(val);
+                    float xp = v.attrsProgress != null && i < v.attrsProgress.Length ? Mathf.Clamp01(v.attrsProgress[i]) : 0;
+                    cAttrXp[i].anchorMax = new Vector2(xp, 1); cAttrXp[i].offsetMin = cAttrXp[i].offsetMax = Vector2.zero;
+                    cAttrXp[i].parent.gameObject.SetActive(v.attrsProgress != null);
+                    cAttrVal[i].text = val.ToString();
+                    cAttrVal[i].color = val > ghost ? BroadcastGold : Color.white;
+                }
+            }
+        }
+
+        static void TopBand(RectTransform rt, float left, float top, float right, float height)
+        {
+            rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1); rt.pivot = new Vector2(.5f, 1);
+            rt.offsetMin = new Vector2(left, -top - height); rt.offsetMax = new Vector2(-right, -top);
+        }
+
+        static Color SkillColor(int v) =>
+            v >= 90 ? new Color(1f, .8f, .3f) : v >= 75 ? new Color(.35f, .9f, .55f) : v >= 60 ? new Color(.55f, .78f, 1f) : v >= 45 ? new Color(.92f, .92f, .95f) : new Color(1f, .5f, .4f);
+
+        void LayoutCareerRows()
+        {
+            var v = cView;
+            for (int k = 0; k < CareerRows; k++)
+            {
+                int idx = cFirst + k;
+                bool on = v != null && k < cVisible && idx < v.items.Count;
+                var b = cRows[k];
+                b.visible = on; b.rt.gameObject.SetActive(on);
+                bool adj = on && v.items[idx].adjust;
+                cDec[k].visible = cInc[k].visible = adj;
+                cDec[k].rt.gameObject.SetActive(adj); cInc[k].rt.gameObject.SetActive(adj);
+                if (!on) continue;
+                var it = v.items[idx];
+                b.rt.sizeDelta = new Vector2(adj ? 300 : 404, CareerRowH);
+                b.rt.anchoredPosition = new Vector2(adj ? -54 : -2, b.rt.anchoredPosition.y);
+                b.label.text = it.label;
+                b.label.color = it.enabled ? Color.white : new Color(.5f, .54f, .62f);
+                cRowValue[k].text = it.value + (v.editing && idx == v.focus ? (Mathf.Repeat(cCaret, 1f) < .55f ? "|" : " ") : "");
+                cRowValue[k].color = it.enabled ? BroadcastGold : new Color(.5f, .54f, .62f);
+            }
+        }
+
+        public void UpdateCareer(float dt)
+        {
+            if (careerRoot == null || !careerRoot.activeSelf || cView == null) return;
+            cCaret += dt;
+            for (int k = 0; k < CareerRows; k++)
+            {
+                var b = cRows[k];
+                if (!b.visible || b.pointer != int.MinValue) continue;
+                bool f = cFirst + k == cView.focus;
+                b.bg.color = f ? new Color(cView.accent.r * .75f, cView.accent.g * .75f, cView.accent.b * .75f, .96f) : b.idle;
+                b.rt.localScale = Vector3.one * (f ? 1.02f : 1f);
+            }
+            if (cView.editing) LayoutCareerRows();
+            if (cToastAge < 9)
+            {
+                cToastAge += dt;
+                float a = Mathf.Clamp01(3.4f - cToastAge);
+                cToastBg.color = new Color(.02f, .03f, .05f, .95f * a);
+                var tc = cToast.color; tc.a = a; cToast.color = tc;
+                cToastRt.localScale = Vector3.one * (cToastAge < .12f ? Mathf.Lerp(1.15f, 1f, cToastAge / .12f) : 1f);
+                if (a <= 0) cToastRt.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>Scroll the list without moving focus (touch "UP" / "MORE" buttons).</summary>
+        public void CareerScroll(int dir)
+        {
+            if (cView == null) return;
+            cFirst = Mathf.Clamp(cFirst + dir * 3, 0, Mathf.Max(0, cView.items.Count - cVisible));
+            if (cView.focus < cFirst) cView.focus = cFirst;
+            if (cView.focus >= cFirst + cVisible) cView.focus = cFirst + cVisible - 1;
+            SetCareer(cView);
+        }
+
+        /// <summary>Configurable results buttons (career fights show CONTINUE instead of REMATCH / FIGHTER SELECT).</summary>
+        public void SetResultButtons(string labelA, string actionA, string labelB, string actionB)
+        {
+            if (resultA == null) return;
+            resultA.label.text = labelA; resultA.click = () => OnAction?.Invoke(actionA);
+            bool b = !string.IsNullOrEmpty(labelB);
+            resultB.visible = b; resultB.rt.gameObject.SetActive(b);
+            if (b) { resultB.label.text = labelB; resultB.click = () => OnAction?.Invoke(actionB); }
+            resultA.rt.anchoredPosition = new Vector2(b ? -220 : 0, 60);
+        }
+
+        /// <summary>Pause menu rows (career fights cannot be restarted; they can be forfeited).</summary>
+        public void SetPauseButtons(bool career, bool drill)
+        {
+            if (pauseBtns[1] == null) return;
+            pauseBtns[1].visible = !career; pauseBtns[1].rt.gameObject.SetActive(!career);
+            pauseBtns[2].label.text = career ? (drill ? "END DRILL NOW" : "FORFEIT FIGHT (LOSS)") : "FIGHTER SELECT";
+            pauseBtns[2].click = () => OnAction?.Invoke(career ? "career-forfeit" : "select");
+        }
+    }
+}

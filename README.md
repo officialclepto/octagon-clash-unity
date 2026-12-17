@@ -4,10 +4,32 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **004 — Next Level** (current) | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 004)** |
+| **005 — Elite** (current) | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 005)** |
+| 004 — Next Level | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 004) |
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 005 — Elite
+Career mode, new touch controls, haptics, smoother frame pacing and a drop-in path for licensed mocap. The full list is in `CHANGELOG.md`; the research behind it is in `Docs/Research-Build005.md`.
+- **Career: Motor City Fight House** (main menu > CAREER). An original reality-show format; all of its people and companies are invented.
+  - **Create** a fighter: name, body, division, style, stance, 15 attribute points.
+  - **The house:** get in through a casting fight, pick a coach, win the tournament for a contract. Or grind the regional circuit.
+  - **Pro:** climb a living division with weekly rankings, offers, rivals, titles, money, hype and followers.
+  - **Every week:** train 3 sessions (play pads, defence or sparring as 45-second drills for bigger gains), handle story events, cut weight, and fight. SIM CAMP skips ahead.
+- **Controls:** **CONTROLS: SWIPE** (tap jab, swipe up cross, sideways hook, down uppercut, hold block) or BUTTONS. The **touch layout editor** lets you drag and size every button, set opacity, mirror for left-handed play, and reset.
+- **Haptics:** Android vibration, iOS Taptic Engine and gamepad rumble for hits, blocks, knockdowns, KOs, takedowns and the bell. **Settings > HAPTICS** sets STRONG, LIGHT or OFF.
+- **Smoother:** the fight HUD makes no garbage per frame. **Settings > FRAME RATE** sets AUTO, 30, 60 or 120.
+- **Graphics (Quality preset):** lens-flare streaks from the arena lights and motion blur on strikes.
+- **Mocap:** put licensed clips in `Assets/TBC/Octagon/Art/Animations/Local/` (git-ignored), named `Move__anything.fbx`. They become extra takes of that move. See `Docs/Mocap-Pipeline.md` for names, sources and licences.
+
+### First run (Build 005)
+1. In GitHub Desktop: **Fetch origin**, switch to `build-005/elite`, **Pull origin**.
+2. Open the project in Unity 6000.7.0f1 and wait for the import.
+3. **Octagon Clash > Setup > Generate Native Scene & Assets**. It adds lens flare and motion blur to the look profile if they are missing, and sets the iOS haptics plugin to iOS only.
+4. **Octagon Clash > Open Octagon Clash (Build 005)**, press Play, choose **CAREER**.
+
+Verified for this commit: the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy of the project (161 checks, including Android and iOS player-script compiles), and the screenshots were reviewed. Not verified: interactive Play on your machine, haptics and swipe feel on a real phone, frame rate on devices, APK or Xcode builds.
 
 ## Build 004 — Next Level
 A presentation and feel pass on top of Build 003. The fight rules are unchanged. The full list is in `CHANGELOG.md`.
