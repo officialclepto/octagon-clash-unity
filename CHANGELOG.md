@@ -110,7 +110,8 @@ An **original** reality-show career. It is not a recreation of any TV show; ever
   - The Build 005 export (commit `f8cdc4e`) built with Xcode 26.3 (iOS SDK 26.2) on macOS 15.8 in under 5 minutes, with no errors.
   - The IPA is 96 MB and unsigned. It contains arm64 code for iOS 16.0+, version 0.5.0 (5), the preview app ID, the app icons and the Unity data.
   - The packing tool reproduces the uploaded package byte for byte.
-- **Not verified:** signing, installing and playing it on an iPhone.
+  - **On a phone:** the owner signed it with Sideloadly and a free Apple ID, installed it on their iPhone and reports that it works.
+- **Not reported yet:** frame rate, haptics and touch feel on the iPhone.
 
 ### Other
 - Main menu: **CAREER** first. Settings has nine rows; the panel is taller.

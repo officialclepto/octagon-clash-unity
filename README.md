@@ -59,9 +59,10 @@ Verified for this commit:
 - the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy of the project (168 checks, including Android and iOS player-script compiles), and the screenshots were reviewed;
 - the Android APK builds;
 - the iOS Xcode project exports;
-- that export builds into an unsigned iPhone IPA on a GitHub macOS runner (Xcode 26.3): 96 MB, arm64, version 0.5.0 (5).
+- that export builds into an unsigned iPhone IPA on a GitHub macOS runner (Xcode 26.3): 96 MB, arm64, version 0.5.0 (5);
+- the owner installed that IPA on their iPhone with Sideloadly and reports that it works.
 
-Not verified: interactive Play on your machine, and installing and playing on a real phone (haptics, swipe feel, frame rate).
+Not verified: interactive Play on your machine, the Android APK on a phone, and haptics, swipe feel and frame rate on phones.
 
 ## Build 004 — Next Level
 A presentation and feel pass on top of Build 003. The fight rules are unchanged. The full list is in `CHANGELOG.md`.
