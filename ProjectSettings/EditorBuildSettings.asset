@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/OctagonNative.unity
+    guid: c0f75f0d612e9244fbcaad017952fae9
+  - enabled: 1
     path: Assets/Scenes/Build001.unity
     guid: 4a689b04e3d50990e13c2b0700295851
   m_configObjects:

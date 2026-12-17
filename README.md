@@ -1,5 +1,63 @@
-# Octagon Clash — Unity Build 001: Fight Night
-**Development preview, not a release.** Unity 6000.7.0f1, URP 17.7.0. Original Babylon game and releases are untouched.
+# Octagon Clash — Unity
+
+**Development preview, not a release.** Unity 6000.7.0f1, URP 17.7.0. The original Babylon game and its releases are untouched.
+
+| Build | Branch | Scene | Menu |
+|---|---|---|---|
+| **002 — Native Combat** (current) | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Native Fight (Build 002)** |
+| 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 002 — Native Combat
+A deterministic 60 Hz C# fight simulation (`Assets/TBC/Octagon/Runtime/Combat`) with render interpolation, a utility-AI opponent, procedural IK fighters, a runtime-built arena and a multitouch landscape HUD. Code lives only under `Assets/TBC/Octagon`. Build 001 files are not modified.
+
+### ⚠ Before you open the project: AI Assistant package
+`Packages/manifest.json` (from the initial project setup) pins `com.unity.ai.assistant` **2.9.0-pre.2**. In your Dec 16 editor session its download failed, so Unity skipped it. It is now downloaded, and in Unity 6000.7.0f1 it fails Unity's own analyzer: `DynamicAssemblyBuilder.cs(191,20): error UAC0020`. When that happens, Unity compiles **no** project scripts (Build 001 or Build 002). If the Console shows that error, remove **AI Assistant** in *Window > Package Manager > In Project*. That is a package change on your side. This branch does not change it.
+
+### First run
+1. Open the project in Unity 6000.7.0f1. Wait for the import to finish.
+2. **Octagon Clash > Setup > Generate Native Scene & Assets** (creates only missing files: material templates, `CombatData.json`, the scene, build-settings entry).
+3. **Octagon Clash > Open Native Fight (Build 002)**, press Play. Pick fighters/mode on the select screen, press Enter or FIGHT.
+
+### Controls
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move (relative to opponent) | WASD | left stick | floating stick (left half) |
+| Jab / Cross / Hook / Uppercut | J / K / U / I | X / Y / B / RB | JAB / CROSS / HOOK / UPPER |
+| Body kick (head kick with LEVEL) / Low kick | O / L | A / RT | KICK / LOW KICK |
+| Level change (body shots, head kick, body guard) | hold Shift | hold LB | hold LEVEL |
+| Block (tap during own windup = feint) | hold Space | hold LT | hold BLOCK |
+| Check low kick | Space + L | LT + RT | BLOCK + LOW KICK |
+| Slip left / right / pull back | Q / E / S+slip | right stick L / R / down | SLIP (+ stick direction) |
+| Clinch (close) · takedown (Level + grab) · sprawl · pounce | G | D-pad down / L3 | GRAB |
+| Switch stance | X | D-pad up | — |
+| Pause · restart · debug · mute | P/Esc · R · F1 · M | Start · Select | ❚❚ |
+
+In the clinch and on the ground the touch labels change (KNEE, ELBOW, TRIP, PASS, ESCAPE…).
+
+### Modes
+Fight (1/3/5 × 90 s rounds, KO/TKO/decision with three judges) · Training: Sparring (no KOs), Defense drill, Pads · Watch CPU vs CPU. Styles: Balanced (Clepto), Boxer (TP), Muay Thai, Wrestler. CPU: Easy / Normal / Hard (difference in reaction delay, not in damage).
+
+### Tuning
+Every move, style, fighter and rule is data. Edit `Assets/TBC/Octagon/Resources/Octagon/CombatData.json`, then press Play. No code change is needed.
+
+### Your models
+Use **Octagon Clash > Assets > Save selected model as Clepto / TP / …**. These are the same `Assets/TBC/Resources/Characters/*` slots Build 001 uses, so prefabs you already saved are picked up. It never overwrites a prefab without asking. Without a prefab, a labelled procedural mannequin is used. See `Docs/Animation-Asset-List.md`.
+
+### Verification
+- **Octagon Clash > Validate Project**, and **Octagon Clash > Verify > Run combat tests + soak** / **Capture screenshots** (writes `Logs/OctagonCI/report.txt` and PNGs).
+- Batch: `Unity.exe -batchmode -projectPath <project> -executeMethod TBC.Octagon.Editor.OctagonCI.RunAll -logFile <log>`
+- Manual checklist: `Docs/Build002-QA-Checklist.md`.
+- What was verified for this commit: Unity 6000.7.0f1 batch mode compiled both assemblies with no errors or warnings in Octagon code, generated the scene and assets, and ran `OctagonCI.RunAll` (results in `CHANGELOG.md`). The run used a scratch copy of this project with the AI Assistant package removed (see above). Not verified: interactive Play in the Editor, any device, APK or Xcode build.
+
+### Device builds
+App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.2.0 (build 2), landscape only.
+- Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 002)** → `Builds/Build002/OctagonClash-Build002-0.2.0.apk` + `build-info-android.txt` (SHA256).
+- iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 002)** → `Builds/Build002/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
+- Quality presets (pause menu): Performance 30 fps / 80 % resolution / no shadows (mobile default) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows.
+
+---
+
+## Build 001 — Fight Night (kept for regression)
 
 ## Play locally
 1. In GitHub Desktop select Octagon Clash Unity; Fetch origin, switch to `build-001/foundation`, Pull origin.

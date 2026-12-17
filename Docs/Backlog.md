@@ -1,0 +1,33 @@
+# Backlog after Build 002
+
+Ordered by what unblocks the most. Nothing here is implemented unless it says so.
+
+## Owner decision first
+0. **AI Assistant package** (`com.unity.ai.assistant 2.9.0-pre.2` in `Packages/manifest.json`): in Unity 6000.7.0f1 it fails Unity's analyzer with `UAC0020`, so no project scripts compile. Your call: remove it in Package Manager, or change its version. Not changed on this branch.
+
+## Next build (003) candidates
+1. **Device pass**: iPhone 14 Pro Max + one mid Android. 15-minute thermal/memory profile per quality preset; tune `renderScale`, crowd density and shadow distance from the measurements.
+2. **Real animation**: import the owner's Clepto/TP rigs, author/retarget Priority 1 clips (see `Animation-Asset-List.md`), blend them with the procedural IK (hands to the target at contact, planted feet).
+3. **Submissions** (not in Build 002): rear-naked choke, guillotine, arm-bar, kimura; a two-sided pressure/escape meter. Paired animation is needed.
+4. **Ground depth**: half guard, side control, back control, scrambles, ground-and-pound posture, up-kicks.
+5. **Referee** model and stoppage logic presentation.
+6. **Audio**: recorded impacts, crowd beds, announcer VO; mixer with ducking.
+7. **Replay**: save last-fight highlights, free camera, share clip.
+
+## Game modes
+- **Character selection** beyond the four Build 002 fighters: unlockable roster, alternate outfits, creation.
+- **Career**: training camps (stat gains from the drills already in Build 002), fight offers, rankings, injuries, weight cuts.
+- **Roster**: every real person's likeness needs **written permission** before it ships (Clepto, TP, anyone else). Clepto's beanie, beard, blonde-ended locs and tattoos are his identity — use only with his OK.
+- **Online**: deterministic fixed-step sim (already 60 Hz, seeded) makes rollback netcode feasible. Needs input-delay/rollback layer, matchmaking, anti-cheat, server costs. Not started.
+
+## Release / store
+- **App Store privacy**: nutrition label (currently no data collected; PlayerPrefs only, no analytics). Unity Analytics/Diagnostics must stay off or be declared. Add a privacy policy URL.
+- Final bundle ID, signing team, icons, launch screen, age rating questionnaire (realistic violence).
+- **Mac CI**: Xcode archive → IPA on a self-hosted or owner-approved runner, with SHA256 checksum hand-off. Not added; no Apple/Unity secrets in CI, no paid runner minutes without approval, do not reuse Unleashed pipelines or bundle IDs.
+- Android: AAB + Play signing; Play Data safety form.
+
+## Tech debt
+- `PreviewAvatar` (Build 001) looks up Animator parameters every pose call. Left as is because Build 001 must stay untouched. Build 002's `HumanoidBinding` caches hashes.
+- Material templates must stay as real assets in `Resources/Octagon/Materials` so URP keeps their shader variants in device builds.
+- Arena meshes and textures are generated at runtime. Before release, bake them to assets for faster startup and artist editing.
+- Tune `CombatData.json` from playtests (exported on first setup; edit, then press Play — no code change).

@@ -1,0 +1,433 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// Utility-scored CPU. It perceives the opponent through a delay buffer (reaction time per difficulty), so defence is
+    /// readable and beatable: fast strikes thrown inside its reaction window land, telegraphed ones get answered.
+    /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // static tuning table is immutable
+    public sealed class CpuBrain
+    {
+        struct Seen
+        {
+            public FighterMode mode;
+            public MoveDef move;
+            public int moveInstance;
+            public float moveTime, startup, activeEnd, modeTime;
+            public GuardLevel guard;
+            public Vector3 pos;
+        }
+
+        sealed class Tuning
+        {
+            public float reaction, guardReaction, decision, defense, combo, punish, feint, aggression, breakRate, escapeRate;
+        }
+
+        static readonly Tuning[] Tunings =
+        {
+            new Tuning { reaction = .42f, guardReaction = .26f, decision = .75f, defense = .22f, combo = .25f, punish = .30f, feint = .02f, aggression = .80f, breakRate = 3.5f, escapeRate = 2.5f },
+            new Tuning { reaction = .29f, guardReaction = .17f, decision = .55f, defense = .46f, combo = .42f, punish = .55f, feint = .08f, aggression = 1.00f, breakRate = 5.5f, escapeRate = 4.0f },
+            new Tuning { reaction = .20f, guardReaction = .11f, decision = .40f, defense = .68f, combo = .75f, punish = .80f, feint = .15f, aggression = 1.15f, breakRate = 7.5f, escapeRate = 5.5f },
+        };
+
+        readonly int self;
+        readonly Tuning t;
+        readonly System.Random rng;
+        readonly Seen[] history = new Seen[90];
+        int head, filled;
+        readonly List<(ActionRequest req, bool level)> plan = new List<(ActionRequest, bool)>();
+        int reactedInstance = -1;
+        bool reactedShoot;
+        float decisionTimer = .8f, blockTimer, strafeTimer, strafeDir = 1, tapTimer, drillTimer = 1.5f;
+        bool blockLevel, tapState;
+        float slipCooldown;
+        public TrainingDrill drill;
+        public string LastIntent { get; private set; } = "";
+
+        public CpuBrain(int selfIndex, Difficulty difficulty, int seed)
+        {
+            self = selfIndex;
+            t = Tunings[Mathf.Clamp((int)difficulty, 0, 2)];
+            rng = new System.Random(seed * 31 + selfIndex);
+        }
+
+        float Rand => (float)rng.NextDouble();
+
+        void Record(FighterState o)
+        {
+            history[head] = new Seen
+            {
+                mode = o.mode, move = o.move, moveInstance = o.moveInstance, moveTime = o.moveTime,
+                startup = o.Startup, activeEnd = o.ActiveEnd, modeTime = o.modeTime, guard = o.guard, pos = o.pos
+            };
+            head = (head + 1) % history.Length;
+            filled = Mathf.Min(filled + 1, history.Length);
+        }
+
+        /// <summary>The opponent as this CPU saw them `seconds` ago (default: its decision-making delay).</summary>
+        Seen Perceived(float seconds = -1)
+        {
+            int delay = Mathf.Clamp(Mathf.RoundToInt((seconds < 0 ? t.reaction : seconds) / FightSim.Dt), 1, history.Length - 1);
+            delay = Mathf.Min(delay, filled - 1);
+            int idx = (head - 1 - delay + history.Length * 2) % history.Length;
+            return history[idx];
+        }
+
+        public FighterCommand Think(FightSim sim)
+        {
+            var me = sim.f[self];
+            var op = sim.f[1 - self];
+            Record(op);
+            var cmd = new FighterCommand();
+            if (sim.phase != FightPhase.Fighting) return cmd;
+            float dt = FightSim.Dt;
+            decisionTimer -= dt; blockTimer -= dt; strafeTimer -= dt; tapTimer -= dt; slipCooldown -= dt; drillTimer -= dt;
+
+            if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
+            if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);
+            if (drill == TrainingDrill.Pads) return Pads(sim, me, op, cmd);
+
+            var seen = Perceived();
+            float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
+
+            // --- defence: a trained fighter reads a windup faster than they make plans (guardReaction < reaction).
+            // Jabs (0.09 s) stay faster than any CPU reaction, so they can only be slipped on a read; kicks and hooks are readable.
+            var threat = Perceived(t.guardReaction);
+            if (threat.mode == FighterMode.Attack && threat.move != null && threat.moveInstance != reactedInstance && threat.moveTime < threat.startup)
+            {
+                reactedInstance = threat.moveInstance;
+                if (Rand < t.defense * StaminaFactor(me))
+                    React(threat.move, me, ref cmd);
+            }
+            if (seen.mode == FighterMode.Shoot && !reactedShoot)
+            {
+                reactedShoot = true;
+                if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f)) { cmd.grapple = true; LastIntent = "sprawl"; }
+            }
+            if (seen.mode != FighterMode.Shoot) reactedShoot = false;
+
+            if (guardAfterExchange && me.mode == FighterMode.Neutral && plan.Count == 0)
+            {
+                guardAfterExchange = false;
+                if (dist < 1.8f && Rand < .3f + t.defense) { blockTimer = .5f + Rand * .5f; blockLevel = false; }
+            }
+            if (blockTimer > 0 && me.mode == FighterMode.Neutral) { cmd.block = true; cmd.level = blockLevel; }
+
+            // --- pounce on a knockdown
+            if (op.mode == FighterMode.Knockdown && dist < 1.8f && me.mode == FighterMode.Neutral && Rand < .02f + me.style.grappleBias * .05f)
+            { cmd.grapple = true; LastIntent = "pounce"; }
+
+            // --- combo continuation on contact
+            if (me.mode == FighterMode.Attack && me.InRecovery && plan.Count > 0 && (me.moveContact || Rand < .05f))
+            {
+                var (req, level) = plan[0];
+                plan.RemoveAt(0);
+                Press(ref cmd, req, level);
+            }
+            else if (me.mode == FighterMode.Neutral && plan.Count > 0 && !me.moveContact) plan.Clear();
+
+            // --- punish a seen whiff/recovery
+            if (me.mode == FighterMode.Neutral && seen.mode == FighterMode.Attack && seen.move != null && seen.moveTime >= seen.activeEnd &&
+                dist < 1.35f && Rand < t.punish * .08f)
+            {
+                Press(ref cmd, Rand < .6f ? ActionRequest.Cross : ActionRequest.Hook, false);
+                LastIntent = "punish";
+            }
+
+            if (drill == TrainingDrill.Defense) DrillAttack(sim, me, op, dist, ref cmd);
+            else if (decisionTimer <= 0 && me.mode == FighterMode.Neutral && !cmd.AnyStrike && !cmd.grapple)
+            {
+                decisionTimer = t.decision * (.7f + Rand * .7f);
+                Decide(sim, me, op, seen, dist, ref cmd);
+            }
+
+            cmd.move = Footwork(sim, me, op, dist);
+            return cmd;
+        }
+
+        float StaminaFactor(FighterState me) => Mathf.Lerp(.55f, 1f, me.stamina / 100f);
+
+        void React(MoveDef m, FighterState me, ref FighterCommand cmd)
+        {
+            if (me.mode != FighterMode.Neutral) return;
+            switch (m.Level)
+            {
+                case StrikeLevel.Leg:
+                    if (Rand < .65f) { cmd.block = true; cmd.lowKick = true; LastIntent = "check"; }
+                    else { blockTimer = .3f; blockLevel = true; }
+                    return;
+                case StrikeLevel.Body:
+                    blockTimer = .35f + Rand * .2f; blockLevel = Rand < .75f; LastIntent = "body guard";
+                    return;
+                default:
+                    if (m.Path == StrikePath.Straight && slipCooldown <= 0 && Rand < .35f + me.style.counterBias * .4f)
+                    {
+                        cmd.slip = true; cmd.slipSide = Rand < .5f ? -1 : 1; slipCooldown = .8f;
+                        if (Rand < t.punish) { plan.Clear(); plan.Add((ActionRequest.Cross, false)); }
+                        LastIntent = "slip";
+                    }
+                    else { blockTimer = .32f + Rand * .2f; blockLevel = false; LastIntent = "high guard"; }
+                    return;
+            }
+        }
+
+        void Press(ref FighterCommand c, ActionRequest r, bool level)
+        {
+            // Committing to an attack drops the guard: block + low kick would read as a check, and a later block tap as a feint.
+            c.block = false; blockTimer = 0;
+            c.level = level;
+            switch (r)
+            {
+                case ActionRequest.Jab: c.jab = true; break;
+                case ActionRequest.Cross: c.cross = true; break;
+                case ActionRequest.Hook: c.hook = true; break;
+                case ActionRequest.Uppercut: c.uppercut = true; break;
+                case ActionRequest.Kick: c.kick = true; break;
+                case ActionRequest.LowKick: c.lowKick = true; break;
+                case ActionRequest.Grapple: c.grapple = true; break;
+                case ActionRequest.Slip: c.slip = true; break;
+            }
+        }
+
+        float Reach(FightSim sim, ActionRequest r, bool level, FighterState me)
+        {
+            var m = sim.ResolveMove(r, level);
+            if (m == null) return 1f;
+            return (m.reach + m.lunge) * me.Scale + (m.IsKick ? .32f : .30f);
+        }
+
+        void Decide(FightSim sim, FighterState me, FighterState op, Seen seen, float dist, ref FighterCommand cmd)
+        {
+            var st = me.style;
+            float agg = st.aggression * t.aggression * StaminaFactor(me);
+            if (me.stamina < 18) agg *= .35f;
+            bool opHigh = seen.guard == GuardLevel.High, opLow = seen.guard == GuardLevel.Low;
+            bool opRecover = seen.mode == FighterMode.Attack && seen.moveTime >= seen.activeEnd || seen.mode == FighterMode.Stuffed;
+
+            var options = new List<(ActionRequest r, bool lvl, float u, string why)>(12);
+            void Opt(ActionRequest r, bool lvl, float u, string why)
+            {
+                float reach = Reach(sim, r, lvl, me);
+                if (r == ActionRequest.Grapple) reach = lvl ? 2.0f : 1.0f;
+                if (dist > reach) u *= .05f;
+                else if (dist < reach * .45f && r != ActionRequest.Grapple && (r == ActionRequest.Kick || r == ActionRequest.LowKick)) u *= .3f;
+                if (u > .001f) options.Add((r, lvl, u, why));
+            }
+            float punch = 1f - st.kickBias * .5f;
+            Opt(ActionRequest.Jab, false, .55f * punch * (opHigh ? .6f : 1.1f), "jab");
+            Opt(ActionRequest.Cross, false, .40f * punch, "cross");
+            Opt(ActionRequest.Hook, false, .30f * punch * (dist < 1.0f ? 1.4f : .7f), "hook");
+            Opt(ActionRequest.Uppercut, false, .22f * punch * (dist < .9f ? 1.6f : .5f), "uppercut");
+            Opt(ActionRequest.Jab, true, .20f * st.bodyBias * (opHigh ? 2.2f : 1f), "body jab");
+            Opt(ActionRequest.Hook, true, .30f * st.bodyBias * (opHigh ? 2.4f : 1f), "liver hook");
+            Opt(ActionRequest.LowKick, false, .40f * st.kickBias * (op.legDamage > 30 ? 1.4f : 1f), "low kick");
+            Opt(ActionRequest.Kick, false, .45f * st.kickBias * (opHigh ? 1.6f : 1f), "body kick");
+            Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f), "head kick");
+            Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f), "clinch");
+            Opt(ActionRequest.Grapple, true, .60f * st.grappleBias * (opRecover ? 2.2f : 1f) * (dist > .95f && dist < 2.0f ? 1f : 0f) * (me.stamina > 30 ? 1 : 0), "shoot");
+
+            // anticipation: humans cannot react to a jab, they keep a guard up in range
+            float threat = dist < 1.5f ? .35f * t.defense * (1.2f - agg * .5f) : 0f;
+            float total = threat;
+            foreach (var o in options) total += o.u;
+            float wait = Mathf.Max(.5f, 2.2f - agg * 1.4f); // most decisions are footwork and feints, not strikes
+            if (dist > 2.3f) wait += .6f;
+            float roll = Rand * (total + wait);
+            if (roll >= total || options.Count == 0)
+            {
+                // Between exchanges a trained fighter keeps the hands up when in range (mostly high, sometimes the body guard).
+                if (dist < 1.7f && Rand < .35f + t.defense * .8f) { blockTimer = .55f + Rand * .7f; blockLevel = Rand < .2f + st.bodyBias * .3f; LastIntent = "guard, reposition"; }
+                else LastIntent = "reposition";
+                return;
+            }
+            if (roll < threat) { blockTimer = .45f + Rand * .5f; blockLevel = st.bodyBias > .3f && Rand < .3f; LastIntent = "guard up"; return; }
+            roll -= threat;
+
+            foreach (var o in options)
+            {
+                roll -= o.u;
+                if (roll > 0) continue;
+                // feint: show the jab, cancel, then attack the reaction
+                if (o.r == ActionRequest.Jab && !o.lvl && Rand < t.feint + st.feintBias * .3f)
+                {
+                    cmd.jab = true; LastIntent = "feint";
+                    plan.Clear(); feintPending = true;
+                    return;
+                }
+                Press(ref cmd, o.r, o.lvl);
+                LastIntent = o.why;
+                plan.Clear();
+                decisionTimer += 1.1f + Rand * 1.3f; // reset between exchanges (pace ~30–40 strikes/min, not a flurry machine)
+                guardAfterExchange = true;
+                if (o.r != ActionRequest.Grapple && Rand < t.combo)
+                {
+                    var m = sim.ResolveMove(o.r, o.lvl);
+                    int extra = Rand < t.combo * .6f ? 2 : 1;
+                    var cur = m;
+                    for (int k = 0; k < extra && cur != null && cur.chainsTo.Length > 0; k++)
+                    {
+                        string next = cur.chainsTo[rng.Next(cur.chainsTo.Length)];
+                        var (req, lvl) = RequestFor(next);
+                        if (req == ActionRequest.None) break;
+                        plan.Add((req, lvl));
+                        cur = sim.data.Move(next);
+                    }
+                }
+                return;
+            }
+        }
+
+        bool feintPending, guardAfterExchange;
+
+        public void PostTick(FightSim sim)
+        {
+            // Cancel a feint jab a few frames in (block edge during early startup).
+            var me = sim.f[self];
+            if (feintPending && me.mode == FighterMode.Attack && me.moveTime > .012f) { feintPending = false; feintCancel = true; }
+            else if (feintPending && me.mode != FighterMode.Attack) feintPending = false;
+        }
+
+        bool feintCancel;
+
+        public FighterCommand Finalize(FighterCommand c)
+        {
+            if (feintCancel) { c.block = true; feintCancel = false; }
+            return c;
+        }
+
+        static (ActionRequest, bool) RequestFor(string id)
+        {
+            switch (id)
+            {
+                case "jab": return (ActionRequest.Jab, false);
+                case "cross": return (ActionRequest.Cross, false);
+                case "hook": return (ActionRequest.Hook, false);
+                case "uppercut": return (ActionRequest.Uppercut, false);
+                case "body_jab": return (ActionRequest.Jab, true);
+                case "body_cross": return (ActionRequest.Cross, true);
+                case "body_hook": return (ActionRequest.Hook, true);
+                case "rear_body_hook": return (ActionRequest.Uppercut, true);
+                case "low_kick": return (ActionRequest.LowKick, false);
+                case "body_kick": return (ActionRequest.Kick, false);
+                case "head_kick": return (ActionRequest.Kick, true);
+            }
+            return (ActionRequest.None, false);
+        }
+
+        Vector2 Footwork(FightSim sim, FighterState me, FighterState op, float dist)
+        {
+            float want = me.style.preferredRange + (me.stamina < 30 ? .7f : 0f) - (op.hp < 35 ? .15f : 0f);
+            if (drill == TrainingDrill.Defense) want = 1.25f;
+            float fwd = Mathf.Clamp((dist - want) * 2.2f, -1f, 1f);
+            if (Mathf.Abs(dist - want) < .12f) fwd = 0;
+            if (strafeTimer <= 0) { strafeTimer = .8f + Rand * 1.6f; strafeDir = Rand < .5f ? -1 : 1; }
+            float lat = strafeDir * .55f;
+
+            // Cage cutting: when the opponent is near the fence, step to the side that blocks their escape lane.
+            if (FightSim.WallDistance(op.pos) < 1.1f)
+            {
+                Vector3 toOp = CombatGeometry.Flat(op.pos - me.pos).normalized;
+                Vector3 right = CombatGeometry.RightOf(toOp);
+                Vector3 centre = -CombatGeometry.Flat(op.pos).normalized;
+                lat = Vector3.Dot(right, centre) > 0 ? .8f : -.8f;
+                fwd = Mathf.Max(fwd, .35f);
+            }
+            // If I am the one on the fence, circle out instead of backing into it.
+            if (FightSim.WallDistance(me.pos) < .7f)
+            {
+                Vector3 toOp = CombatGeometry.Flat(op.pos - me.pos).normalized;
+                Vector3 right = CombatGeometry.RightOf(toOp);
+                Vector3 centre = -CombatGeometry.Flat(me.pos).normalized;
+                lat = Vector3.Dot(right, centre) > 0 ? 1f : -1f;
+                fwd = Mathf.Max(fwd, 0f);
+            }
+            if (me.mode == FighterMode.Neutral && blockTimer > 0) lat *= .5f;
+            return new Vector2(lat, fwd);
+        }
+
+        FighterCommand Pads(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
+            cmd.move = new Vector2(Mathf.Sin(sim.time * .6f) * .35f, Mathf.Clamp((dist - 1.2f) * 1.5f, -.6f, .6f));
+            LastIntent = "holding pads";
+            return cmd;
+        }
+
+        void DrillAttack(FightSim sim, FighterState me, FighterState op, float dist, ref FighterCommand cmd)
+        {
+            if (drillTimer > 0 || me.mode != FighterMode.Neutral || dist > 1.6f) return;
+            drillTimer = 1.4f + Rand * 1.0f;
+            float r = Rand;
+            if (r < .25f) { cmd.jab = true; LastIntent = "drill: jab — slip or block"; }
+            else if (r < .45f) { cmd.cross = true; LastIntent = "drill: cross — slip or block"; }
+            else if (r < .60f) { cmd.hook = true; LastIntent = "drill: hook — high guard"; }
+            else if (r < .75f) { cmd.lowKick = true; LastIntent = "drill: low kick — check it"; }
+            else if (r < .88f) { cmd.kick = true; LastIntent = "drill: body kick — low guard"; }
+            else { cmd.grapple = true; cmd.level = true; LastIntent = "drill: takedown — sprawl"; }
+        }
+
+        FighterCommand Clinch(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            bool dom = me.role == GrappleRole.Dominant;
+            if (dom)
+            {
+                if (decisionTimer <= 0 && me.move == null)
+                {
+                    decisionTimer = t.decision * (.9f + Rand * .6f);
+                    float r = Rand;
+                    float trip = .12f + me.style.grappleBias * .35f;
+                    if (r < trip) { cmd.grapple = true; LastIntent = "clinch trip"; }
+                    else if (r < trip + .45f) { cmd.kick = true; LastIntent = "knee"; }
+                    else if (r < trip + .70f) { cmd.hook = true; LastIntent = "elbow"; }
+                    else cmd.jab = true;
+                }
+                cmd.block = op.move != null && Rand < t.defense;
+            }
+            else
+            {
+                if (tapTimer <= 0) { tapTimer = 1f / t.breakRate; tapState = !tapState; }
+                cmd.block = tapState;
+                cmd.move = new Vector2(0, -.8f);
+                if (decisionTimer <= 0)
+                {
+                    decisionTimer = t.decision * 1.4f;
+                    float r = Rand;
+                    if (r < .22f) { cmd.grapple = true; LastIntent = "pummel"; }
+                    else if (r < .45f) { cmd.jab = true; LastIntent = "short punch"; }
+                }
+            }
+            return cmd;
+        }
+
+        FighterCommand Ground(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            bool top = me.role == GrappleRole.Top;
+            if (top)
+            {
+                if (decisionTimer <= 0 && me.move == null)
+                {
+                    decisionTimer = t.decision * (1.2f + Rand * .9f); // posture up between shots
+                    float r = Rand;
+                    if (r < .12f * me.style.ground) { cmd.grapple = true; LastIntent = "pass"; }
+                    else if (r < .55f) { cmd.jab = true; LastIntent = "ground punch"; }
+                    else { cmd.hook = true; LastIntent = "ground elbow"; }
+                }
+            }
+            else
+            {
+                var seen = Perceived();
+                cmd.block = seen.move != null && Rand < .2f + t.defense;
+                if (tapTimer <= 0) { tapTimer = 1f / t.escapeRate; cmd.slip = true; }
+                cmd.move = new Vector2(0, -1);
+                if (decisionTimer <= 0)
+                {
+                    decisionTimer = t.decision * 2f;
+                    if (Rand < .25f) { cmd.grapple = true; LastIntent = "sweep"; }
+                }
+            }
+            return cmd;
+        }
+    }
+}
