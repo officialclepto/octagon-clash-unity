@@ -91,6 +91,7 @@ namespace TBC.Octagon
     /// division with rankings that move every week, fight offers, weight cuts, training camps, hype, followers and money.
     /// Pure C# on top of a serialisable <see cref="CareerSave"/>; its random numbers live in the save so tests are repeatable.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // SavePathOverride is CI-only and reset in a finally block
     public sealed class CareerEngine
     {
         public const string MeId = "me";

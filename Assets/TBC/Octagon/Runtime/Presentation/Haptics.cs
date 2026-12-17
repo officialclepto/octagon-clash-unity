@@ -14,6 +14,7 @@ namespace TBC.Octagon
     /// Plugins/iOS/OctagonHaptics.mm. Gamepads: motor rumble. Editor and desktop: recorded only (see <see cref="Last"/>).
     /// Settings: 2 = strong, 1 = light, 0 = off (PlayerPrefs "octagon.haptics").
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // reset by hand in ResetStatics (domain reload is off in this project)
     public static class Haptics
     {
         public static int Level = 2;
@@ -23,6 +24,15 @@ namespace TBC.Octagon
         public static int Count { get; private set; }
         static float lastAt = -10f, rumbleLeft, rumbleLow, rumbleHigh;
         static HapticKind lastKind;
+
+        /// <summary>Domain reload is off (Enter Play Mode Options), so statics outlive a Play session in the editor. Without this,
+        /// lastAt from a long session stayed ahead of the restarted Time.unscaledTime and throttled every buzz and rumble.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            Level = 2; UseGamepad = false; Last = HapticKind.None; Count = 0;
+            lastAt = -10f; rumbleLeft = rumbleLow = rumbleHigh = 0; lastKind = HapticKind.None;
+        }
 
         /// <summary>What a fight event feels like for the player (index 0). Pure: the CI checks this table.</summary>
         public static HapticKind ForEvent(FightEventType type, int attacker, int defender, float damage, bool counter, int player = 0)
@@ -58,7 +68,7 @@ namespace TBC.Octagon
             if (k == HapticKind.None || Level <= 0) return;
             float now = Time.unscaledTime;
             // a burst of events in one tick: keep the strongest, never buzz more than ~20 times a second
-            if (now - lastAt < .045f && Rank(k) <= Rank(lastKind)) return;
+            if (now >= lastAt && now - lastAt < .045f && Rank(k) <= Rank(lastKind)) return;
             lastAt = now; lastKind = k; Last = k; Count++;
             float s = Level >= 2 ? 1f : .55f;
             Device(k, s);

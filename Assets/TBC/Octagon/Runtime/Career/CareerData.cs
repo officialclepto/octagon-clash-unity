@@ -11,6 +11,7 @@ namespace TBC.Octagon
     /// Static tables for career mode: attributes, styles, weight classes, training sessions, name pools.
     /// All names are invented; none is a real fighter. The owner's roster fighters join a division only in their own class.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // static tables are immutable
     public static class CareerData
     {
         public const int AttrCount = 11;

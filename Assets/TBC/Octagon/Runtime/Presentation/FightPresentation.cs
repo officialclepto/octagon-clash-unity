@@ -149,35 +149,19 @@ namespace TBC.Octagon
     }
 
     /// <summary>All sounds are synthesised at startup: original, small, no licensed samples.
-    /// Build 004: layered arena crowd (murmur bed + cheering band that swells with the action), crowd "ooh" reactions,
-    /// separate head, body and kick impacts with stereo placement, a sub boom for walkouts and finishes.</summary>
+    /// Build 005 fix: the noise beds (crowd murmur, cheering band, "ooh" reactions) and the whiff whoosh sounded like wind and
+    /// were removed. Every clip is peak-normalised (the old ones clipped at full scale) and the whole mix sits lower
+    /// (<see cref="Master"/>). The menu theme is <see cref="MenuMusic"/>.</summary>
     public sealed class FightAudio
     {
         const int Rate = 22050;
+        /// <summary>Overall level of the fight sound effects.</summary>
+        public const float Master = .6f;
         readonly AudioSource[] pool = new AudioSource[12];
-        readonly AudioSource crowd, cheer;
         int next;
-        readonly AudioClip punch, heavy, body, kick, block, whoosh, bell, thud, check, ooh, boom;
+        readonly AudioClip punch, heavy, body, kick, block, bell, thud, check, boom;
         readonly List<AudioClip> clips = new List<AudioClip>();
-        float crowdTarget = .10f, cheerTarget = .0f;
         public bool Muted;
-        public float CheerLevel => cheer != null ? cheer.volume : 0;
-
-        sealed class Biquad
-        {
-            float b0, b1, b2, a1, a2, x1, x2, y1, y2;
-            public void BandPass(float f, float q)
-            {
-                float w = 2 * Mathf.PI * f / Rate, alpha = Mathf.Sin(w) / (2 * q), cs = Mathf.Cos(w), a0 = 1 + alpha;
-                b0 = alpha / a0; b1 = 0; b2 = -alpha / a0; a1 = -2 * cs / a0; a2 = (1 - alpha) / a0;
-            }
-            public void LowPass(float f, float q)
-            {
-                float w = 2 * Mathf.PI * f / Rate, alpha = Mathf.Sin(w) / (2 * q), cs = Mathf.Cos(w), a0 = 1 + alpha;
-                b0 = (1 - cs) * .5f / a0; b1 = (1 - cs) / a0; b2 = b0; a1 = -2 * cs / a0; a2 = (1 - alpha) / a0;
-            }
-            public float Run(float x) { float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }
-        }
 
         public FightAudio(Transform parent)
         {
@@ -191,15 +175,9 @@ namespace TBC.Octagon
             kick = Make("kick", .2f, (t, n) => Mathf.Exp(-t * 26f) * (.9f * n(rnd) * Mathf.Exp(-t * 80f) + .7f * Mathf.Sin(2 * Mathf.PI * 82f * t * (1 - t * 2))));
             block = Make("block", .09f, (t, n) => Mathf.Exp(-t * 55f) * (.75f * n(rnd) + .25f * Mathf.Sin(2 * Mathf.PI * 240f * t)));
             check = Make("check", .14f, (t, n) => Mathf.Exp(-t * 35f) * (.5f * n(rnd) + .6f * Mathf.Sin(2 * Mathf.PI * 140f * t)));
-            whoosh = Make("whoosh", .16f, (t, n) => Mathf.Sin(Mathf.PI * t / .16f) * .35f * n(rnd));
             thud = Make("thud", .40f, (t, n) => Mathf.Exp(-t * 9f) * (.35f * n(rnd) * Mathf.Exp(-t * 20f) + Mathf.Sin(2 * Mathf.PI * 52f * t)));
             boom = Make("boom", 1.6f, (t, n) => Mathf.Exp(-t * 2.4f) * (.9f * Mathf.Sin(2 * Mathf.PI * (52f - t * 14f) * t) + .25f * n(rnd) * Mathf.Exp(-t * 12f)));
             bell = Make("bell", 1.8f, (t, n) => Mathf.Exp(-t * 2.2f) * (.55f * Mathf.Sin(2 * Mathf.PI * 880f * t) + .30f * Mathf.Sin(2 * Mathf.PI * 2420f * t) * Mathf.Exp(-t * 3f) + .18f * Mathf.Sin(2 * Mathf.PI * 4750f * t) * Mathf.Exp(-t * 6f)));
-            ooh = MakeOoh(rnd);
-            crowd = go.AddComponent<AudioSource>();
-            crowd.clip = MakeCrowd(rnd); crowd.loop = true; crowd.volume = .1f; crowd.playOnAwake = false;
-            cheer = go.AddComponent<AudioSource>();
-            cheer.clip = MakeCheer(rnd); cheer.loop = true; cheer.volume = 0f; cheer.playOnAwake = false;
         }
 
         delegate float Gen(float t, System.Func<System.Random, float> noise);
@@ -210,114 +188,34 @@ namespace TBC.Octagon
             var data = new float[n];
             float lp = 0;
             System.Func<System.Random, float> noise = r => { lp += ((float)r.NextDouble() * 2 - 1 - lp) * .35f; return lp * 2.2f; };
-            for (int i = 0; i < n; i++) data[i] = Mathf.Clamp(g(i / (float)Rate, noise), -1, 1);
+            for (int i = 0; i < n; i++) data[i] = g(i / (float)Rate, noise);
             return Store(name, data);
         }
 
+        /// <summary>Peak-normalises to 0.9 (no clipped, distorted hits) and keeps the clip for <see cref="Levels"/>.</summary>
         AudioClip Store(string name, float[] data)
         {
+            float peak = 1e-4f;
+            for (int i = 0; i < data.Length; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            float k = .9f / peak;
+            for (int i = 0; i < data.Length; i++) data[i] *= k;
             var clip = AudioClip.Create("Octagon " + name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);
             clips.Add(clip);
             return clip;
         }
 
-        /// <summary>Low murmur bed: filtered noise with slow swells (seamless loop).</summary>
-        AudioClip MakeCrowd(System.Random r)
-        {
-            int n = Rate * 4;
-            var data = new float[n];
-            float a = 0, b = 0;
-            for (int i = 0; i < n; i++)
-            {
-                float w = (float)r.NextDouble() * 2 - 1;
-                a += (w - a) * .08f; b += (a - b) * .2f;
-                float t = i / (float)Rate;
-                float swell = .7f + .3f * Mathf.Sin(t * Mathf.PI * .5f) * Mathf.Sin(t * 2.3f);
-                float edge = Mathf.Min(1, Mathf.Min(i, n - i) / (Rate * .25f));
-                data[i] = b * 3.2f * swell * Mathf.Lerp(.6f, 1f, edge);
-            }
-            return Store("crowd", data);
-        }
-
-        /// <summary>Cheering band: many "voices" (noise through two vocal formant bands) with a fast flutter and slow swells.</summary>
-        AudioClip MakeCheer(System.Random r)
-        {
-            int n = Rate * 6;
-            var data = new float[n];
-            var f1 = new Biquad(); f1.BandPass(780f, .9f);
-            var f2 = new Biquad(); f2.BandPass(1650f, 1.1f);
-            var f3 = new Biquad(); f3.BandPass(2900f, 1.6f);
-            float flutter = 0, peak = 1e-4f;
-            for (int i = 0; i < n; i++)
-            {
-                float t = i / (float)Rate;
-                float w = (float)r.NextDouble() * 2 - 1;
-                flutter += ((float)r.NextDouble() - flutter) * .004f; // crowd texture: thousands of voices drifting in and out
-                float swell = .75f + .25f * Mathf.Sin(t * 2f * Mathf.PI / 6f) * Mathf.Sin(t * 1.7f + .4f);
-                float v = (f1.Run(w) * 1.0f + f2.Run(w) * .7f + f3.Run(w) * .3f) * (.6f + flutter * .8f) * swell;
-                data[i] = v; peak = Mathf.Max(peak, Mathf.Abs(v));
-            }
-            int xf = Rate / 2; // crossfade the ends so the loop is seamless
-            for (int i = 0; i < xf; i++) { float k = i / (float)xf; data[i] = data[i] * k + data[n - xf + i] * (1 - k); }
-            System.Array.Resize(ref data, n - xf);
-            for (int i = 0; i < data.Length; i++) data[i] = data[i] / peak * .8f;
-            return Store("cheer", data);
-        }
-
-        /// <summary>Crowd reaction to a big shot: "ooh" that opens into "ah" (moving vowel formants on noise).</summary>
-        AudioClip MakeOoh(System.Random r)
-        {
-            int n = Mathf.CeilToInt(1.5f * Rate);
-            var data = new float[n];
-            var a = new Biquad(); var b = new Biquad(); var c = new Biquad();
-            float peak = 1e-4f;
-            for (int i = 0; i < n; i++)
-            {
-                float t = i / (float)Rate;
-                if (i % 64 == 0)
-                {
-                    float k = Mathf.Clamp01(t / .9f);
-                    a.BandPass(Mathf.Lerp(330f, 720f, k), 3.5f);
-                    b.BandPass(Mathf.Lerp(880f, 1150f, k), 4f);
-                    c.BandPass(2500f, 3f);
-                }
-                float w = (float)r.NextDouble() * 2 - 1;
-                float env = Mathf.Clamp01(t / .28f) * Mathf.Clamp01((1.5f - t) / .7f);
-                float v = (a.Run(w) + b.Run(w) * .6f + c.Run(w) * .15f) * env;
-                data[i] = v; peak = Mathf.Max(peak, Mathf.Abs(v));
-            }
-            for (int i = 0; i < n; i++) data[i] = data[i] / peak * .9f;
-            return Store("ooh", data);
-        }
-
         void Play(AudioClip c, float vol, float pitch = 1, float pan = 0)
         {
             if (Muted || c == null) return;
             var s = pool[next]; next = (next + 1) % pool.Length;
-            s.pitch = pitch * (.94f + Random.value * .12f); s.volume = vol; s.clip = c; s.panStereo = Mathf.Clamp(pan, -.7f, .7f); s.Play();
+            s.pitch = pitch * (.94f + Random.value * .12f); s.volume = vol * Master; s.clip = c; s.panStereo = Mathf.Clamp(pan, -.7f, .7f); s.Play();
         }
 
-        public void StartCrowd()
-        {
-            if (Muted) return;
-            if (!crowd.isPlaying) crowd.Play();
-            if (!cheer.isPlaying) cheer.Play();
-        }
-
-        public void Roar(float amount) { crowdTarget = Mathf.Min(.55f, crowdTarget + amount); cheerTarget = Mathf.Min(.6f, cheerTarget + amount * 1.2f); }
         /// <summary>Walkout / finish sub boom.</summary>
-        public void Boom(float vol = .9f) => Play(boom, vol, 1f);
+        public void Boom(float vol = .7f) => Play(boom, vol, 1f);
         /// <summary>Stereo position of a world point on screen (-1 left .. 1 right).</summary>
         public static float Pan(Camera cam, Vector3 p) => cam != null ? Mathf.Clamp(cam.WorldToViewportPoint(p).x * 2f - 1f, -1f, 1f) * .6f : 0f;
-
-        public void Update(float dt)
-        {
-            crowdTarget = Mathf.MoveTowards(crowdTarget, .10f, dt * .08f);
-            cheerTarget = Mathf.MoveTowards(cheerTarget, .04f, dt * .09f);
-            crowd.volume = Muted ? 0 : Mathf.MoveTowards(crowd.volume, crowdTarget, dt * .6f);
-            cheer.volume = Muted ? 0 : Mathf.MoveTowards(cheer.volume, cheerTarget, dt * .8f);
-        }
 
         public void OnEvent(FightEvent e, float pan = 0)
         {
@@ -330,32 +228,30 @@ namespace TBC.Octagon
                     bool isKick = e.move != null && e.move.IsKick;
                     bool toBody = e.move != null && e.move.Level == StrikeLevel.Body;
                     var c = isKick ? kick : toBody ? body : big ? heavy : punch;
-                    Play(c, big ? .95f : .75f, isKick ? .9f : 1f, pan);
-                    if (big) { Roar(.08f); if (e.damage >= 11 || e.counter) Play(ooh, .32f, 1f, pan * .3f); }
+                    Play(c, big ? .9f : .65f, isKick ? .9f : 1f, pan);
                     break;
                 }
-                case FightEventType.Blocked: Play(block, .55f, 1, pan); break;
-                case FightEventType.Checked: Play(check, .85f, 1, pan); Roar(.06f); break;
-                case FightEventType.Whiff: case FightEventType.Evaded: case FightEventType.Feint: Play(whoosh, .35f, 1, pan); break;
-                case FightEventType.TakedownLanded: case FightEventType.Sweep: Play(thud, .9f, 1, pan); Roar(.15f); Play(ooh, .28f, .95f); break;
-                case FightEventType.Knockdown: Play(heavy, 1f, .8f, pan); Play(thud, .9f, 1, pan); Play(ooh, .5f, .9f); Roar(.35f); break;
-                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(thud, 1f, 1, pan); Play(boom, .8f); Roar(.6f); break;
-                case FightEventType.Bell: Play(bell, .7f); break;
-                case FightEventType.ClinchStart: Play(block, .35f, .7f, pan); break;
+                case FightEventType.Blocked: Play(block, .45f, 1, pan); break;
+                case FightEventType.Checked: Play(check, .7f, 1, pan); break;
+                case FightEventType.TakedownLanded: case FightEventType.Sweep: Play(thud, .75f, 1, pan); break;
+                case FightEventType.Knockdown: Play(heavy, .95f, .8f, pan); Play(thud, .75f, 1, pan); break;
+                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(thud, .85f, 1, pan); Play(boom, .7f); break;
+                case FightEventType.Bell: Play(bell, .6f); break;
+                case FightEventType.ClinchStart: Play(block, .3f, .7f, pan); break;
             }
         }
 
-        /// <summary>Clip name and RMS level for every synthesised sound (CI: none silent, none broken).</summary>
-        public List<(string name, float rms)> Levels()
+        /// <summary>Clip name, RMS and peak for every synthesised sound (CI: none silent, broken or clipped).</summary>
+        public List<(string name, float rms, float peak)> Levels()
         {
-            var list = new List<(string, float)>();
+            var list = new List<(string, float, float)>();
             foreach (var c in clips)
             {
                 var d = new float[c.samples * c.channels];
                 c.GetData(d, 0);
-                double sum = 0; bool bad = false;
-                foreach (var x in d) { if (float.IsNaN(x) || float.IsInfinity(x)) bad = true; sum += x * x; }
-                list.Add((c.name, bad ? -1f : (float)System.Math.Sqrt(sum / System.Math.Max(1, d.Length))));
+                double sum = 0; bool bad = false; float peak = 0;
+                foreach (var x in d) { if (float.IsNaN(x) || float.IsInfinity(x)) bad = true; sum += x * x; peak = Mathf.Max(peak, Mathf.Abs(x)); }
+                list.Add((c.name, bad ? -1f : (float)System.Math.Sqrt(sum / System.Math.Max(1, d.Length)), peak));
             }
             return list;
         }

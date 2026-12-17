@@ -25,6 +25,7 @@ namespace TBC.Octagon
     /// Story moments between fights: life in the Fight House, media, sponsors, rivals, camp problems, family and the end of
     /// a career. All people and companies here are invented. {opp}, {rival}, {champ}, {show} and {promo} are filled in.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // the event table is immutable
     public static class CareerEvents
     {
         static CareerChoice C(string label, string result) => new CareerChoice { label = label, result = result };

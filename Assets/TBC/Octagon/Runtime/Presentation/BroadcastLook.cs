@@ -12,6 +12,7 @@ namespace TBC.Octagon
     /// one-off reflection capture of the lit arena so skin, gloves and the canvas pick up the rig.
     /// Big hits pulse chromatic aberration and lens distortion; finishes go slow, desaturated and shallow-focus.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // CaptureStills is CI-only and reset in a finally block
     public sealed class BroadcastLook
     {
         public const string ProfileResource = "Octagon/Look/BroadcastProfile";

@@ -59,6 +59,45 @@ An **original** reality-show career. It is not a recreation of any TV show; ever
 - **`Art/Animations/Local/` is git-ignored** for licensed packs (Asset Store, Mixamo, Rokoko and others can't go into a public repo). Generate Native Scene & Assets imports and analyses whatever is there.
 - `Docs/Mocap-Pipeline.md`: naming table, where to get fight mocap, licences and prices. Nothing was downloaded or bought.
 
+### Fixes before the first phone test
+- **Shorts:**
+  - On four bodies (Nak Muay, Rookie, Athlete and Grappler, which created fighters use too), raising the guard dragged flaps of shorts toward the elbows.
+  - Cause: the rigs in the Babylon GLBs gave thigh and shorts vertices up to 47% weight on the arm, forearm and hand bones.
+  - `Tools/glb_to_fbx.py` now strips arm weights from the lower body before the T-pose rebind, and 13 bodies were re-converted. The owner models had a smaller version of the same fault (31–141 vertices each).
+  - Vertex counts and the rig are unchanged. CI checks every body and captures the four worst in guard (`16a`, `16b`).
+- **Hands:** the same fault in reverse.
+  - On those four bodies, 870–1,190 hand and forearm vertices each were up to 43% weighted to the thigh they rested on, so strips of the fists hung toward the wrists in guard.
+  - `clean_hand_weights` keeps hand and forearm vertices on their own arm and keeps hip and leg weight off the upper arms.
+  - Five owner models had a few such vertices (1–56) and were re-converted as well. CI checks every body.
+- **Audio:**
+  - Removed: the crowd murmur, cheering band and "ooh" reactions (filtered noise that sounded like wind), and the whoosh on whiffs, slips and feints.
+  - Kept: hits, blocks, checks, takedowns, the bell and the walkout boom. They are peak-normalised (the old clips clipped at full scale) and mixed at 60%.
+- **Menu theme:** the owner's "Holiday Havoc" (instrumental) plays on the title, menus and career screens.
+  - It fades in over about 1.5 s and fades out for the walkout.
+  - It pauses during fights and resumes where it left off.
+  - It streams as Vorbis, 3.6 MB. Mute covers it.
+- **Portraits:** colour-graded with `Tools/grade_portraits.py`:
+  - overexposed portraits pulled down, with highlight roll-off;
+  - warmer skin and vibrance;
+  - local contrast and a soft key light.
+- **Fighter skin:** the gloss multiplier dropped from 0.85 to 0.62. Sweat could push the old value to full gloss, which read as plastic.
+- **Bug sweep:**
+  - Haptics could stay throttled in the Editor. Domain reload is off in this project, so `lastAt` from a long Play session stayed ahead of the restarted clock and blocked buzzes and gamepad rumble in the next session. The statics now reset on Play.
+  - Unity's static-lifecycle warnings (UAL0010/UAL0013) are cleared on every Build 005 type. Build 001's `FightNightPreview.cs` is left as it was.
+  - The phone-compile CI test creates its output folder first.
+  - The Android haptics JNI calls, the iOS plugin, the build settings and the last CI log were reviewed. No other problems were found.
+- `Tools/zip_xcode.py` zips an iOS export made on Windows with Unix permissions, so Unity's build scripts and IL2CPP tools stay executable on the Mac.
+- **Verified for these fixes:**
+  - Unity CI on a scratch copy: **168 passed, 0 failed**. New checks:
+    - shorts and hand weights on all 16 bodies;
+    - gloss and the portrait grade;
+    - the theme's import settings, and the theme fading in on menus, pausing for fights, resuming and following mute;
+    - the audio mix.
+  - Close-ups of the four generic bodies in guard were reviewed.
+  - **Android APK built** in batch mode: 86 MB, arm64, Android 8.0+ (SDK 26), target SDK 36, VIBRATE permission, debug-signed, package `com.christopherhoffmanfilms.octagonclash.unitypreview`.
+  - **iOS Xcode project exported** (1.4 GB).
+  - **Not verified:** installing and playing on a phone, compiling the Xcode project (needs a Mac), and frame rate, haptics and audio on devices.
+
 ### Other
 - Main menu: **CAREER** first. Settings has nine rows; the panel is taller.
 - Version 0.5.0, build number 5, output folder `Builds/Build005`, menus say Build 005.

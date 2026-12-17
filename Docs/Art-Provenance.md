@@ -44,5 +44,13 @@ Anton Regular and Barlow Condensed Bold (SIL Open Font License 1.1), the Babylon
 | `AdaptiveBackground-432.png` | Generated (navy radial gradient) |
 | `Splash-Landscape.png` | Babylon splash, 1920×1080 |
 
+## Build 005 fixes before the first phone test
+| Asset | What changed |
+|---|---|
+| `Art/Fighters/<key>/<key>.fbx` (13 of 16 bodies) | Re-converted from the same GLBs (Blender 4.2.0) with `Tools/glb_to_fbx.py`, which now runs `clean_arm_weights` and `clean_hand_weights` before the T-pose rebind. The rigs in the Babylon GLBs gave thigh and shorts vertices up to 47% weight on the arm, forearm and hand bones, so raising the arms dragged flaps of shorts toward the elbows (worst on Nak Muay). The reverse also happened: on the four generic bodies, hand and forearm vertices carried up to 43% weight on the thigh they rested on, so strips of the fists hung toward the wrists in guard. Vertex counts, UVs and the 28-bone rig are unchanged; only the affected vertices moved. Lower-body vertices cleaned: cf_lean 1,086, cf_mid 1,076, cf_ath 801, cf_heavy 493, hayden 141, blake 109, joseph 67, ben 65, justus 60, clepto 39, tp 35, chris 31, cf_fem 31. Arm vertices cleaned: cf_mid 1,189, cf_heavy 1,040, cf_ath 898, cf_lean 869, blake 56, justus 26, tp 22, hayden 14, joseph 1. courtney, james and shane had none of either and were not replaced. |
+| `Art/Fighters/<key>/<key>_Mat.mat` | Skin and shorts gloss multiplier 0.85 → 0.62 (with sweat it could reach full gloss, which read as plastic). The belt keeps 0.85. |
+| `Resources/Octagon/UI/Portraits/<key>.png` | Colour-graded with `Tools/grade_portraits.py`: overexposed portraits pulled down, highlight roll-off, warmer white balance, vibrance, local contrast inside the silhouette and a soft key-light fall-off. Alpha unchanged. The ungraded originals are in this repository's history and in the Babylon repository. |
+| `Resources/Octagon/Audio/theme.ogg` | **Menu theme, supplied by the owner on 2026-12-17:** "Holiday Havoc", from the owner's stem export `Holiday Havoc Stems (143BPM) (1)/1 Lead Vocal.wav`. Despite its name that file is the instrumental: it has full bass, no gaps, and contains none of the lead-vocal stem. The first 0.4 s of silence was trimmed, +1.5 dB, a 1.5 s fade at the end so the loop restarts cleanly. OGG Vorbis q5, 3:12, 3.6 MB, in LFS. This repository is public, so anyone can download the track from it. Confirm the rights to the song before a store release. |
+
 ## Not used
 - `E:\UNITY GAMES\TBC-Legacy-Staging\Unleashed` GLBs, `Downloads\Clepto07` and `Clepto_Rig0x`. These belong to the Unleashed project (Clepto in street clothes), not Octagon Clash.

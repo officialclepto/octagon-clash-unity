@@ -886,7 +886,6 @@ namespace TBC.Octagon
             BuildFight(config, false);
             careerDrill = true; careerFight = false; drillSession = sid;
             attractP = attractC = -1;
-            sfx.StartCrowd();
             BeginFight();
         }
 
@@ -947,7 +946,6 @@ namespace TBC.Octagon
             careerFight = true; careerApplied = false; careerDrill = false;
             titleFight = o.title;
             attractP = attractC = -1;
-            sfx.StartCrowd();
             BeginWalkout();
         }
 

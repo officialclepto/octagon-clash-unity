@@ -507,11 +507,20 @@ namespace TBC.Octagon.Editor
                 Info($"camera AA {ucd?.antialiasing} · reflection probe ready {dir.DebugLook?.ReflectionsReady}");
                 {
                     var levels = dir.DebugAudio.Levels();
-                    bool ok = levels.Count >= 12;
+                    bool ok = levels.Count >= 9, noBeds = true;
+                    float maxPeak = 0;
                     var sb = new StringBuilder();
-                    foreach (var (n, rms) in levels) { sb.Append($"{n.Replace("Octagon ", "")} {rms:0.000}  "); if (rms < .01f) ok = false; }
-                    Info("synth audio RMS: " + sb);
-                    Check(ok, $"synthesised audio: {levels.Count} clips (layered crowd, cheer, ooh, impacts), none silent or broken");
+                    foreach (var (n, rms, peak) in levels)
+                    {
+                        string id = n.Replace("Octagon ", "");
+                        sb.Append($"{id} {rms:0.000}/{peak:0.00}  ");
+                        if (rms < .01f) ok = false;
+                        maxPeak = Mathf.Max(maxPeak, peak);
+                        if (id == "crowd" || id == "cheer" || id == "ooh" || id == "whoosh") noBeds = false;
+                    }
+                    Info("synth audio RMS/peak: " + sb);
+                    Check(ok, $"synthesised audio: {levels.Count} impact, takedown, boom and bell clips, none silent or broken");
+                    Check(noBeds && maxPeak <= .95f && FightAudio.Master <= .7f, $"audio fix: no wind-like noise beds or whiff whooshes, no clipped clips (max peak {maxPeak:0.00}), effects mixed at {FightAudio.Master:0.00}");
                 }
                 {
                     var h = dir.DebugHud;

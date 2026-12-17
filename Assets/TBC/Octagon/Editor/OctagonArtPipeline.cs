@@ -116,6 +116,27 @@ namespace TBC.Octagon.Editor
         }
     }
 
+    /// <summary>Build 005 fix: the menu theme streams (never fully decoded in memory) as Vorbis on every platform.</summary>
+    public sealed class OctagonAudioImport : AssetPostprocessor
+    {
+        public const string AudioDir = "Assets/TBC/Octagon/Resources/Octagon/Audio/";
+        public override uint GetVersion() => 1;
+
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.Replace('\\', '/').StartsWith(AudioDir)) return;
+            var ai = (AudioImporter)assetImporter;
+            ai.forceToMono = false;
+            ai.loadInBackground = true;
+            var s = ai.defaultSampleSettings;
+            s.loadType = AudioClipLoadType.Streaming;
+            s.compressionFormat = AudioCompressionFormat.Vorbis;
+            s.quality = .7f;
+            s.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+            ai.defaultSampleSettings = s;
+        }
+    }
+
     /// <summary>Builds materials, character prefabs, the belt prop and the animation library (with measured clip timing).</summary>
     public static class OctagonArtPipeline
     {
@@ -223,7 +244,8 @@ namespace TBC.Octagon.Editor
             if (ms != null)
             {
                 mat.SetTexture("_MetallicGlossMap", ms); mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                mat.SetFloat("_Smoothness", .85f); mat.SetFloat("_SmoothnessTextureChannel", 0);
+                // Build 005 fix: skin at .85 x the gloss map (up to x1.2 more with sweat) read as plastic; the belt stays polished
+                mat.SetFloat("_Smoothness", key == "belt" ? .85f : .62f); mat.SetFloat("_SmoothnessTextureChannel", 0);
             }
             else mat.SetFloat("_Smoothness", .35f);
             if (key == "belt") { mat.SetFloat("_Cull", 0); mat.doubleSidedGI = true; }

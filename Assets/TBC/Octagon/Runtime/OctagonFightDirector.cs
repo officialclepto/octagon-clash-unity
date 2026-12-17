@@ -29,6 +29,7 @@ namespace TBC.Octagon
         Camera cam;
         FightCamera fcam;
         FightAudio sfx;
+        MenuMusic music;
         ImpactFx fx;
         BroadcastLook look;
         FightFx fightFx;
@@ -112,6 +113,7 @@ namespace TBC.Octagon
             look.ApplyQuality(quality);
             look.CaptureReflections(); // the lit, empty arena (fighters are spawned after this)
             sfx = new FightAudio(transform) { Muted = muted };
+            music = new MenuMusic(transform) { Muted = muted };
             fx = new ImpactFx(transform, mats);
             fightFx = new FightFx(transform, mats, quality) { Blood = PlayerPrefs.GetInt("octagon.blood", 1) == 1 };
             hud = new OctagonHud(transform) { ShowTouchControls = Application.isMobilePlatform };
@@ -169,7 +171,6 @@ namespace TBC.Octagon
             careerFight = careerDrill = false;
             PlayerPrefs.SetInt("octagon.player", pIdx); PlayerPrefs.SetInt("octagon.cpu", cIdx);
             BuildFight(MakeConfig(false), modeIdx == 4);
-            sfx.StartCrowd();
             if (!Sim.config.training) { BeginWalkout(); return; }
             BeginFight();
         }
@@ -187,7 +188,6 @@ namespace TBC.Octagon
             hud.SetTale(a, b, careerFight ? CareerEventLine() : "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", billing, altLook && modeIdx != 4 && !careerFight);
             hud.ShowScreen("tale");
             sfx.Boom(.8f);
-            sfx.Roar(.25f);
             fightFx.Excite(.6f);
         }
 
@@ -353,7 +353,7 @@ namespace TBC.Octagon
                     else if (!(fe == "select" && titleFight)) roundIdx = (roundIdx + 1) % RoundOptions.Length;
                     RefreshMenu(); break;
                 case "quality": quality = (QualityPreset)(((int)quality + 1) % 3); ApplyQuality(); RefreshMenu(); RefreshPause(); break;
-                case "mute": muted = !muted; sfx.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); if (!muted) sfx.StartCrowd(); RefreshPause(); RefreshMenu(); break;
+                case "mute": muted = !muted; sfx.Muted = music.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); RefreshPause(); RefreshMenu(); break;
                 case "start":
                     if (state == AppState.Menu && fe != "vs") { EnterFrontEnd("vs"); }
                     else StartFightFromMenu();
@@ -607,7 +607,7 @@ namespace TBC.Octagon
                     break;
             }
             if (state == AppState.Menu || state == AppState.Results || state == AppState.Paused) hud.UpdateBroadcastOnly(dt); // letterbox / flash settle
-            sfx.Update(dt);
+            music.Update(state == AppState.Menu, dt);
             fx.Update(dt);
             fightFx.Update(dt * (state == AppState.Replay ? .4f : fxScale), cam);
             arena.crowd.Render(dt, Time.time);
@@ -957,6 +957,7 @@ namespace TBC.Octagon
             if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, careerDrill ? CareerTrainingText() : TrainingText());
             if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             if (state != AppState.Fight) hud.UpdateBroadcastOnly(dt);
+            music.Update(state == AppState.Menu, dt);
             fx.Update(dt);
             fightFx.Update(dt, cam);
             arena.crowd.Render(dt, (float)Sim.time);
@@ -1039,6 +1040,8 @@ namespace TBC.Octagon
         }
         public BroadcastLook DebugLook => look;
         public FightAudio DebugAudio => sfx;
+        public MenuMusic DebugMusic => music;
+        public FighterView DebugView(int i) => views[i];
         public FightFx DebugFx => fightFx;
         public OctagonHud DebugHud => hud;
         public bool DebugReplayActive => state == AppState.Replay;

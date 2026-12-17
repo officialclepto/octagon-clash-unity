@@ -60,7 +60,119 @@ namespace TBC.Octagon.Editor
             SwipeTests();
             HapticsTests();
             PluginAndProfileTests();
+            MobileTestFixes();
             PhoneScriptCompile();
+        }
+
+        // ------------------------------------------------------------------ fixes before the first phone test
+        static bool IsArmBone(string name)
+        {
+            int c = name.LastIndexOf(':');
+            string n = c >= 0 ? name.Substring(c + 1) : name;
+            foreach (var side in new[] { "Left", "Right" })
+                if (n.StartsWith(side + "Arm") || n.StartsWith(side + "ForeArm") || n.StartsWith(side + "Hand")) return true;
+            return false;
+        }
+
+        /// <summary>Arm chain part of a bone: 1 upper arm, 2 forearm or hand; side +1 left, -1 right. Legs and hips are part 3, the rest 0.</summary>
+        static (int part, int side) ArmPart(string name)
+        {
+            int c = name.LastIndexOf(':');
+            string n = c >= 0 ? name.Substring(c + 1) : name;
+            int side = n.StartsWith("Left") ? 1 : n.StartsWith("Right") ? -1 : 0;
+            string r = side > 0 ? n.Substring(4) : side < 0 ? n.Substring(5) : n;
+            if (side != 0 && r == "Arm") return (1, side);
+            if (side != 0 && (r == "ForeArm" || r.StartsWith("Hand"))) return (2, side);
+            if (n.StartsWith("Hips") || (side != 0 && (r.StartsWith("UpLeg") || r.StartsWith("Leg") || r.StartsWith("Foot") || r.StartsWith("Toe")))) return (3, side);
+            return (0, side);
+        }
+
+        static void MobileTestFixes()
+        {
+            // shorts: some Babylon bodies had thigh/shorts vertices weighted to the arms, so raising the guard dragged flaps of shorts
+            {
+                int models = 0, bad = 0, badHands = 0; var sb = new StringBuilder(); var sbHands = new StringBuilder();
+                foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { "Assets/TBC/Octagon/Art/Fighters" }))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    var smr = go != null ? go.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+                    if (smr == null || smr.sharedMesh == null) continue;
+                    var mesh = smr.sharedMesh; var bones = smr.bones; var bind = mesh.bindposes;
+                    int hips = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Hips"));
+                    int spine1 = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Spine1"));
+                    int head = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Head"));
+                    if (hips < 0 || spine1 < 0 || head < 0) { Fail($"fighter rig missing hips/spine/head: {path}"); continue; }
+                    Vector3 At(int i) => bind[i].inverse.MultiplyPoint3x4(Vector3.zero);
+                    Vector3 up = (At(head) - At(hips)).normalized; float top = Vector3.Dot(At(spine1), up);
+                    var arm = new bool[bones.Length];
+                    for (int i = 0; i < bones.Length; i++) arm[i] = bones[i] != null && IsArmBone(bones[i].name);
+                    var part = new (int part, int side)[bones.Length];
+                    for (int i = 0; i < bones.Length; i++) part[i] = bones[i] != null ? ArmPart(bones[i].name) : (0, 0);
+                    var verts = mesh.vertices; var w = mesh.boneWeights;
+                    int n = 0, nh = 0;
+                    for (int v = 0; v < verts.Length; v++)
+                    {
+                        var bw = w[v];
+                        int dom = bw.boneIndex0; float dw = bw.weight0;
+                        if (bw.weight1 > dw) { dom = bw.boneIndex1; dw = bw.weight1; }
+                        if (bw.weight2 > dw) { dom = bw.boneIndex2; dw = bw.weight2; }
+                        if (bw.weight3 > dw) { dom = bw.boneIndex3; dw = bw.weight3; }
+                        if (arm[dom])
+                        {
+                            // hands: forearm and hand vertices follow only their own arm; upper arms never follow the hips or legs
+                            var (dp, ds) = part[dom];
+                            float Foreign(int b, float wt) => wt <= 0 ? 0 : dp == 2 ? (part[b].part is 1 or 2 && part[b].side == ds ? 0 : wt)
+                                : part[b].part == 3 || (part[b].part is 1 or 2 && part[b].side != ds) ? wt : 0;
+                            if (Foreign(bw.boneIndex0, bw.weight0) + Foreign(bw.boneIndex1, bw.weight1) + Foreign(bw.boneIndex2, bw.weight2) + Foreign(bw.boneIndex3, bw.weight3) > .01f) nh++;
+                            continue;
+                        }
+                        if (Vector3.Dot(verts[v], up) >= top) continue;
+                        float armW = (arm[bw.boneIndex0] ? bw.weight0 : 0) + (arm[bw.boneIndex1] ? bw.weight1 : 0) + (arm[bw.boneIndex2] ? bw.weight2 : 0) + (arm[bw.boneIndex3] ? bw.weight3 : 0);
+                        if (armW > .01f) n++;
+                    }
+                    models++; bad += n; badHands += nh;
+                    if (n > 0) sb.Append($"{Path.GetFileNameWithoutExtension(path)} {n}  ");
+                    if (nh > 0) sbHands.Append($"{Path.GetFileNameWithoutExtension(path)} {nh}  ");
+                }
+                Check(models >= 16 && bad == 0, $"shorts fix: no thigh or shorts vertex follows the arms on any of the {models} fighter bodies{(bad > 0 ? " (bad: " + sb + ")" : "")}");
+                Check(models >= 16 && badHands == 0, $"hands fix: no hand or forearm vertex follows the thighs, hips or torso, and no upper arm follows the hips or legs, on any of the {models} fighter bodies{(badHands > 0 ? " (bad: " + sbHands + ")" : "")}");
+            }
+            // skin gloss: .85 x the gloss map (x1.2 with sweat) read as plastic
+            {
+                float maxSkin = 0, belt = 0; int mats = 0;
+                foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets/TBC/Octagon/Art/Fighters" }))
+                {
+                    var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (m == null || !m.HasProperty("_Smoothness")) continue;
+                    if (m.name.StartsWith("belt")) belt = m.GetFloat("_Smoothness");
+                    else { maxSkin = Mathf.Max(maxSkin, m.GetFloat("_Smoothness")); mats++; }
+                }
+                Check(mats >= 16 && maxSkin <= .65f && belt >= .8f, $"fighter skin less plastic: gloss multiplier {maxSkin:0.00} on {mats} bodies (belt stays {belt:0.00})");
+            }
+            // portraits: graded (no longer overexposed)
+            {
+                float maxLum = 0; int count = 0; string brightest = "";
+                foreach (var f in Directory.GetFiles("Assets/TBC/Octagon/Resources/Octagon/UI/Portraits", "*.png"))
+                {
+                    var t = new Texture2D(2, 2); t.LoadImage(File.ReadAllBytes(f));
+                    double lum = 0; int n = 0;
+                    foreach (var c in t.GetPixels32()) if (c.a > 200) { lum += (.2126 * c.r + .7152 * c.g + .0722 * c.b) / 255.0; n++; }
+                    UnityEngine.Object.DestroyImmediate(t);
+                    float mean = (float)(lum / Math.Max(1, n)); count++;
+                    if (mean > maxLum) { maxLum = mean; brightest = Path.GetFileNameWithoutExtension(f); }
+                }
+                Check(count >= 16 && maxLum < .6f, $"portraits graded: {count} portraits, brightest mean {maxLum:0.00} ({brightest})");
+            }
+            // menu theme
+            {
+                const string path = "Assets/TBC/Octagon/Resources/Octagon/Audio/theme.ogg";
+                var ai = AssetImporter.GetAtPath(path) as AudioImporter;
+                var clip = Resources.Load<AudioClip>(MenuMusic.ClipPath);
+                var st = ai != null ? ai.defaultSampleSettings : default;
+                Check(ai != null && clip != null && clip.length > 120f && st.loadType == AudioClipLoadType.Streaming && st.compressionFormat == AudioCompressionFormat.Vorbis,
+                    $"menu theme: Holiday Havoc (instrumental) {(clip != null ? clip.length : 0):0} s, {(ai != null ? st.loadType + " " + st.compressionFormat : "missing")}");
+            }
         }
 
         static void CareerTests()
@@ -327,6 +439,7 @@ namespace TBC.Octagon.Editor
                 string outDir = "Temp/OctagonPlayerScripts/" + target;
                 try
                 {
+                    Directory.CreateDirectory(outDir); // the compiler does not create missing parents (it logged a CreateDirectory failure)
                     var res = PlayerBuildInterface.CompilePlayerScripts(new ScriptCompilationSettings { target = target, group = group, options = ScriptCompilationOptions.None }, outDir);
                     bool ok = res.assemblies != null && res.assemblies.Contains("Assembly-CSharp.dll");
                     Check(ok, $"player scripts compile for {target} with its platform defines ({(res.assemblies != null ? res.assemblies.Count : 0)} assemblies)");
@@ -408,6 +521,56 @@ namespace TBC.Octagon.Editor
                 Check(Vector2.Distance(h.TouchPosition("jab"), before) < .5f, "controls: reset restores the default layout");
                 dir.DebugHudAction("layout-done");
                 h.ShowTouchControls = false; h.Device = PromptDevice.Keyboard;
+
+                // ---- mobile test fixes: menu music on the front end only, shorts and guard close-ups on the four fixed bodies
+                {
+                    var mus = dir.DebugMusic;
+                    if (PlayerPrefs.GetInt("octagon.muted", 0) == 1) dir.DebugHudAction("mute");
+                    dir.DebugFrontEnd("main", 0, 1);
+                    for (int k = 0; k < 45; k++) dir.DebugRender(1f / 30, true);
+                    bool menuOn = mus.Available && mus.Active && mus.Volume > .3f;
+                    float menuVol = mus.Volume;
+                    dir.DebugStartFight(0, 0, 1);
+                    for (int k = 0; k < 30; k++) dir.DebugRender(1f / 30);
+                    bool fightOff = !mus.Active && mus.Volume <= 0f;
+                    dir.DebugFrontEnd("main", 0, 1);
+                    for (int k = 0; k < 10; k++) dir.DebugRender(1f / 30, true);
+                    bool back = mus.Active && mus.Volume > 0f;
+                    dir.DebugHudAction("mute");
+                    for (int k = 0; k < 30; k++) dir.DebugRender(1f / 30, true);
+                    bool muteOff = !mus.Active;
+                    dir.DebugHudAction("mute");
+                    Check(menuOn && fightOff && back && muteOff, $"menu theme fades in on the menus ({menuVol:0.00}), out and paused for fights ({fightOff}), resumes on return ({back}), obeys mute ({muteOff})");
+
+                    int Idx(string id) => Array.FindIndex(dir.Data.fighters, f => f.id == id);
+                    void Close(int who, string name, float aim = .12f)
+                    {
+                        var v = dir.DebugView(who); var o = dir.DebugView(1 - who);
+                        var hp = v?.Bone(HumanBodyBones.Hips); var op = o?.Bone(HumanBodyBones.Hips);
+                        if (hp == null || op == null) { Fail("shorts close-up: no rig for " + name); return; }
+                        Vector3 p = hp.position, toOpp = op.position - p; toOpp.y = 0; toOpp.Normalize();
+                        Vector3 side = Vector3.Cross(Vector3.up, toOpp);
+                        cam.transform.position = p + toOpp * .95f + side * 1.3f + Vector3.up * (aim + .18f);
+                        cam.transform.LookAt(p + Vector3.up * aim);
+                        float fov = cam.fieldOfView; cam.fieldOfView = 40f;
+                        Shot(cam, rt, name);
+                        cam.fieldOfView = fov;
+                    }
+                    foreach (var (a, b, shot) in new[] { ("sparring_mid", "sparring_mt", "16a_shorts_rookie_vs_nak_muay"), ("sparring_ath", "sparring_wr", "16b_shorts_athlete_vs_grappler") })
+                    {
+                        int ia = Idx(a), ib = Idx(b);
+                        if (ia < 0 || ib < 0) { Fail("shorts close-up: roster ids missing " + a + " / " + b); continue; }
+                        dir.DebugStartFight(0, ia, ib);
+                        Settle(dir, 1.3f);
+                        for (int k = 0; k < 12; k++) dir.DebugRender(1f / 30);
+                        Close(1, shot + "_b");
+                        Close(0, shot + "_a");
+                        // the guard at chest height: hands and wrists (the mirror fault of the shorts) below the HUD
+                        string hands = shot.Replace("_shorts_", "_hands_").Replace("16a_", "16c_").Replace("16b_", "16d_");
+                        Close(1, hands + "_b", .5f);
+                        Close(0, hands + "_a", .5f);
+                    }
+                }
 
                 // ---- settings rows
                 dir.DebugFrontEnd("main", 0, 1);
