@@ -495,9 +495,22 @@ namespace TBC.Octagon.Editor
                 cam.targetTexture = rt;
 
                 // Menu / fighter select with the CPU attract fight behind it.
+                var lib = OctagonAnimLibrary.Load();
+                Check(lib != null && lib.HasCoreClips && lib.characters.Length >= 15, "animation library: " + (lib != null ? lib.buildNote : "missing"));
+                Check(dir.Views[0].Mode == ViewMode.Animated && dir.Views[1].Mode == ViewMode.Animated, $"attract fighters use owner models + Mixamo clips: {dir.Views[0].ModelNote} / {dir.Views[1].ModelNote}");
+                Check(dir.DebugFrontEndScreen == "title", "boots to the title screen");
+                for (int k = 0; k < 30; k++) dir.DebugRender(1f / 30, true);
+                Shot(cam, rt, "00_title");
                 StepBrains(dir, 240, null);
+                dir.DebugFrontEnd("main", 0, 1);
                 for (int k = 0; k < 90; k++) dir.DebugRender(1f / 30, true); // let the orbiting menu camera settle
-                Shot(cam, rt, "01_menu_fighter_select");
+                Shot(cam, rt, "01_main_menu");
+                dir.DebugFrontEnd("select", 0, 4);
+                dir.DebugRender(1f / 30, true);
+                Shot(cam, rt, "01b_fighter_select");
+                dir.DebugFrontEnd("vs", 0, 4, true);
+                for (int k = 0; k < 40; k++) dir.DebugRender(1f / 30, true);
+                Shot(cam, rt, "01c_versus");
                 Info($"menu camera {cam.transform.position} forward {cam.transform.forward}; fighters at {dir.Sim.f[0].pos} / {dir.Sim.f[1].pos}");
 
                 dir.DebugStartFight(0, 0, 1);
@@ -525,6 +538,15 @@ namespace TBC.Octagon.Editor
                 sim.f[1].hp = 1;
                 Drive(dir, 70, t => t == 0 ? new FighterCommand { cross = true } : default, null);
                 dir.DebugRender(1f / 30); Shot(cam, rt, "10_knockout");
+                for (int k = 0; k < 200 && sim.result == null; k++) { sim.Tick(default, default); dir.DebugProcessEvents(); dir.DebugRender(FightSim.Dt); }
+                dir.DebugCeremony(false, true, 0);
+                Check(dir.DebugBelt != null, "title fight: belt prop attached to the winner");
+                for (int k = 0; k < 40; k++) { sim.Tick(default, default); dir.DebugRender(FightSim.Dt); }
+                Shot(cam, rt, "10b_title_belt");
+                dir.DebugCeremony(true, false, 2.0f);
+                Check(dir.DebugCardGirl != null && dir.DebugCardGirl.Valid, "round break: ring card girl walks the canvas");
+                dir.DebugRender(1f / 30); Shot(cam, rt, "10c_ring_card_girl");
+                dir.DebugClearCeremony();
 
                 dir.DebugShowResults();
                 dir.DebugRender(1f / 30); Shot(cam, rt, "11_results");
@@ -543,11 +565,40 @@ namespace TBC.Octagon.Editor
                     dir.DebugRender(1f / 30); Shot(cam, rt, "13_cpu_vs_cpu_" + q.ToString().ToLowerInvariant());
                 }
                 dir.DebugSetQuality(QualityPreset.Quality);
+                Lineup(dir, cam, rt, lib);
                 cam.targetTexture = null;
                 rt.Release();
                 Pass("captures written to " + Path.GetFullPath(OutDir));
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        /// <summary>Every imported fighter model side by side in its fight idle, two shots of up to eight.</summary>
+        static void Lineup(OctagonFightDirector dir, Camera cam, RenderTexture rt, OctagonAnimLibrary lib)
+        {
+            if (lib == null || lib.characters.Length == 0) return;
+            var idle = lib.Clip("Mma_Idle") ?? lib.Clip("Fight_Idle");
+            foreach (var v in dir.Views) v.root.gameObject.SetActive(false);
+            var chars = lib.characters;
+            for (int page = 0; page * 8 < chars.Length; page++)
+            {
+                var players = new List<SimpleClipPlayer>();
+                var names = new List<string>();
+                int n = Mathf.Min(8, chars.Length - page * 8);
+                for (int i = 0; i < n; i++)
+                {
+                    var ch = chars[page * 8 + i];
+                    var p = new SimpleClipPlayer(ch.prefab, null, 1.8f / Mathf.Max(.5f, ch.height));
+                    p.instance.transform.SetPositionAndRotation(new Vector3((i - (n - 1) * .5f) * .62f, 0, -1.2f), Quaternion.LookRotation(Vector3.back));
+                    if (idle != null && p.Valid) p.Play(idle.clip, .4f + i * .1f);
+                    players.Add(p); names.Add(ch.key);
+                }
+                cam.transform.SetPositionAndRotation(new Vector3(0, 1.25f, -4.3f), Quaternion.LookRotation(new Vector3(0, .95f, -1.2f) - new Vector3(0, 1.25f, -4.3f)));
+                Shot(cam, rt, "14_roster_" + (page + 1));
+                Info("roster page " + (page + 1) + ": " + string.Join(", ", names));
+                foreach (var p in players) p.Destroy();
+            }
+            foreach (var v in dir.Views) v.root.gameObject.SetActive(true);
         }
 
         static void Settle(OctagonFightDirector dir, float dist)

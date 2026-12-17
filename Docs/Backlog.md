@@ -31,3 +31,11 @@ Ordered by what unblocks the most. Nothing here is implemented unless it says so
 - Material templates must stay as real assets in `Resources/Octagon/Materials` so URP keeps their shader variants in device builds.
 - Arena meshes and textures are generated at runtime. Before release, bake them to assets for faster startup and artist editing.
 - Tune `CombatData.json` from playtests (exported on first setup; edit, then press Play — no code change).
+
+## After Build 003
+- Belt-raise / belt-on-shoulder celebration clip, and a round-card prop for Courtney.
+- Paired clinch and ground clips (Mixamo has none). Until then these stay procedural.
+- Decide on Mixamo FBX files in a public repository: make the repository private, or move `Art/Animations` to a private LFS store (see `Docs/Art-Provenance.md`).
+- Written likeness permission from every real fighter before a store release.
+- Device pass: Android APK and iOS Xcode build on real hardware (not done in Build 003).
+

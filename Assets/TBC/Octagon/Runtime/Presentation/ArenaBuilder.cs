@@ -47,7 +47,8 @@ namespace TBC.Octagon
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // font cache survives domain state safely (null-checked)
     public static class OctagonFonts
     {
-        static Font font;
+        static Font font, body, display;
+        /// <summary>Unity's built-in UI font (fallback when the owner's fonts are not imported).</summary>
         public static Font Default
         {
             get
@@ -56,6 +57,10 @@ namespace TBC.Octagon
                 return font;
             }
         }
+        /// <summary>Barlow Condensed Bold (SIL OFL), the Babylon build's UI font.</summary>
+        public static Font Body { get { if (body == null) body = Resources.Load<Font>("Octagon/Fonts/BarlowCondensed-Bold"); return body != null ? body : Default; } }
+        /// <summary>Anton (SIL OFL), the Babylon build's title font.</summary>
+        public static Font Display { get { if (display == null) display = Resources.Load<Font>("Octagon/Fonts/Anton-Regular"); return display != null ? display : Body; } }
     }
 
     public static class ArenaBuilder
@@ -85,13 +90,36 @@ namespace TBC.Octagon
             Mesh(a.root, "Platform skirt", Prism(fenceV + 1.0f, -.04f, -.92f, false), mats.Lit(Navy, .3f), false);
             Mesh(a.root, "Apron", Ring(fenceV + .05f, fenceV + 1.0f, -.005f), mats.Lit(new Color(.09f, .10f, .13f), .2f), false);
 
-            a.matTexture = MatTexture(1024);
+            // owner's canvas art (Motor City MMA mat, flat-top octagon) or the generated fallback
+            var ownerMat = Resources.Load<Texture2D>("Octagon/UI/mat");
+            a.matTexture = ownerMat != null ? ownerMat : MatTexture(1024);
             a.matMaterial = mats.Get(MaterialLibrary.Kind.Lit, Color.white, .18f, a.matTexture);
-            Mesh(a.root, "Canvas mat", Prism(fenceV + .05f, 0f, -.04f, true), a.matMaterial, false);
-            for (int i = 0; i < 2; i++)
+            var matMesh = Prism(fenceV + .05f, 0f, -.04f, true);
+            if (ownerMat != null) MapOwnerMat(matMesh);
+            Mesh(a.root, "Canvas mat", matMesh, a.matMaterial, false);
+            if (ownerMat == null)
+                for (int i = 0; i < 2; i++)
+                {
+                    var sign = Text(a.root, "OCTAGON CLASH", new Vector3(0, .004f, i == 0 ? -2.55f : 2.55f), Quaternion.Euler(90, 0, 0), .42f, new Color(.12f, .14f, .19f, .9f)); // both read from the broadcast side
+                    sign.name = "Mat wordmark";
+                }
+
+            // apron banners on the platform skirt (owner's Fight Night banner)
+            var bannerTex = Resources.Load<Texture2D>("Octagon/UI/banner");
+            if (bannerTex != null)
             {
-                var sign = Text(a.root, "OCTAGON CLASH", new Vector3(0, .004f, i == 0 ? -2.55f : 2.55f), Quaternion.Euler(90, 0, 0), .42f, new Color(.12f, .14f, .19f, .9f)); // both read from the broadcast side
-                sign.name = "Mat wordmark";
+                var bannerMat = mats.Get(MaterialLibrary.Kind.Lit, Color.white, .3f, bannerTex);
+                float rv = fenceV + 1.0f, ap = rv * Mathf.Cos(Mathf.PI / 8f) + .012f;
+                float edge = 2f * rv * Mathf.Sin(Mathf.PI / 8f) * .94f;
+                for (int i = 0; i < 8; i++)
+                {
+                    float ang = (i + .5f) * Mathf.PI / 4f;
+                    var n = new Vector3(Mathf.Sin(ang), 0, Mathf.Cos(ang));
+                    var q = OctagonUtil.Primitive(PrimitiveType.Quad, "Apron banner " + i, a.root, bannerMat, false);
+                    q.transform.position = n * ap + Vector3.up * -.48f;
+                    q.transform.rotation = Quaternion.LookRotation(-n, Vector3.up); // quad front faces -forward → outward
+                    q.transform.localScale = new Vector3(edge, edge / 8f, 1);
+                }
             }
 
             // fence
@@ -101,6 +129,8 @@ namespace TBC.Octagon
             var padMat = mats.Lit(new Color(.05f, .05f, .06f), .25f);
             var accentMat = mats.Lit(Accent, .3f);
             var accent2Mat = mats.Lit(Accent2, .3f);
+            var postPadTex = Resources.Load<Texture2D>("Octagon/UI/postpad");
+            var postPadMat = postPadTex != null ? mats.Get(MaterialLibrary.Kind.Lit, Color.white, .3f, postPadTex) : null;
             for (int i = 0; i < 8; i++)
             {
                 float a0 = i * Mathf.PI / 4f, a1 = (i + 1) * Mathf.PI / 4f;
@@ -121,6 +151,16 @@ namespace TBC.Octagon
                 var post = OctagonUtil.Primitive(PrimitiveType.Cylinder, "Padded post", a.root, i == 2 ? accentMat : i == 6 ? accent2Mat : padMat, true);
                 post.transform.position = p0 + Vector3.up * 1.0f;
                 post.transform.localScale = new Vector3(.20f, 1.0f, .20f);
+                if (postPadMat != null)
+                    for (int side = 0; side < 2; side++)
+                    {
+                        // logo pad wrapped on the post, facing into the cage and out to the crowd
+                        var inward = -p0.normalized * (side == 0 ? 1 : -1);
+                        var pad = OctagonUtil.Primitive(PrimitiveType.Quad, "Post pad logo", a.root, postPadMat, false);
+                        pad.transform.position = p0 + inward * .102f + Vector3.up * 1.05f;
+                        pad.transform.rotation = Quaternion.LookRotation(-inward, Vector3.up);
+                        pad.transform.localScale = new Vector3(.2f, .4f, 1);
+                    }
             }
 
             // stands
@@ -135,6 +175,13 @@ namespace TBC.Octagon
                 Mesh(a.root, "Stand riser " + k, Wall(Arena.VertexRadius(ap), h - .48f, h), riserMat, false);
             }
             a.crowd = new CrowdRenderer(a.root, mats, tiers);
+            // owner's crowd photo on the back wall behind the stands
+            var crowdTex = Resources.Load<Texture2D>("Octagon/UI/crowd");
+            if (crowdTex != null)
+            {
+                var backMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(.55f, .55f, .6f), 0, crowdTex, new Vector2(1, 1));
+                Mesh(a.root, "Crowd back wall", Wall(Arena.VertexRadius(13.4f), -.92f + .48f * 6, 7.4f), backMat, false);
+            }
 
             // lighting rig: one shadowed key, coloured unshadowed spots, emissive panels
             var trussMat = mats.Lit(new Color(.12f, .12f, .13f), .5f);
@@ -155,10 +202,19 @@ namespace TBC.Octagon
             var hang = OctagonUtil.Primitive(PrimitiveType.Cube, "Centre-hung board", a.root, mats.Lit(new Color(.04f, .04f, .05f), .4f), false);
             hang.transform.position = new Vector3(0, 7.4f, 0);
             hang.transform.localScale = new Vector3(2.6f, 1.1f, 2.6f);
+            var boardTex = Resources.Load<Texture2D>("Octagon/UI/board");
+            var boardMat = boardTex != null ? mats.Get(MaterialLibrary.Kind.Unlit, Color.white, 0, boardTex) : null;
             for (int i = 0; i < 4; i++)
             {
                 Quaternion r = Quaternion.Euler(0, i * 90, 0);
-                Text(a.root, "OCTAGON CLASH", new Vector3(0, 7.4f, 0) + r * new Vector3(0, 0, -1.31f), r, .2f, new Color(.95f, .96f, 1f));
+                if (boardMat != null)
+                {
+                    var face = OctagonUtil.Primitive(PrimitiveType.Quad, "Board screen", a.root, boardMat, false);
+                    face.transform.position = new Vector3(0, 7.4f, 0) + r * new Vector3(0, 0, -1.305f);
+                    face.transform.rotation = r;
+                    face.transform.localScale = new Vector3(2.5f, 1.05f, 1);
+                }
+                else Text(a.root, "OCTAGON CLASH", new Vector3(0, 7.4f, 0) + r * new Vector3(0, 0, -1.31f), r, .2f, new Color(.95f, .96f, 1f));
             }
 
             var keyGo = new GameObject("Key light (main, shadowed)");
@@ -284,6 +340,24 @@ namespace TBC.Octagon
             r.lightProbeUsage = LightProbeUsage.Off;
             r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             return go;
+        }
+
+        /// <summary>
+        /// The owner's mat art is a flat-top octagon (outer edge at ~0.453 of the width from the centre); the arena octagon is
+        /// vertex-up. Rotate 22.5° and scale so the art's octagon border sits on the fence line, reading upright from the broadcast side (-Z).
+        /// </summary>
+        static void MapOwnerMat(Mesh m)
+        {
+            const float artApothem = .453f;
+            float k = artApothem / Arena.FenceApothem;
+            var rot = Quaternion.Euler(0, 22.5f, 0);
+            var v = m.vertices; var uv = m.uv;
+            for (int i = 0; i < 9; i++)
+            {
+                var p = rot * v[i];
+                uv[i] = new Vector2(p.x * k + .5f, p.z * k + .5f);
+            }
+            m.uv = uv;
         }
 
         static Vector3 Vtx(int i, float r) { float a = i * Mathf.PI / 4f; return new Vector3(Mathf.Sin(a) * r, 0, Mathf.Cos(a) * r); }

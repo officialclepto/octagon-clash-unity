@@ -1,0 +1,595 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// Drives one of the owner's skinned fighters with the owner's Mixamo clips.
+    ///
+    /// The fight is a deterministic 60 Hz simulation, so animation never decides timing: every frame the sim state picks a clip
+    /// and the clip *time* is computed from the move clock (windup → measured impact frame → recovery), then the graph is
+    /// evaluated manually. Hitstop, slow motion and replays therefore stay in sync for free.
+    ///
+    /// On top of the clip pose:
+    /// - the spine is aimed so the visual head sits on the sim's head hurtbox (slips, level changes, leans read correctly);
+    /// - two-bone IK pulls the striking hand/foot onto the sim's strike path around impact, so a punch that lands visibly lands;
+    /// - clinch and ground positions (no paired clips in the library yet) are posed by the procedural solver and cross-faded.
+    /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+    public sealed class AnimatedFighterRig
+    {
+        public bool Valid { get; private set; }
+        public string Note { get; private set; } = "";
+
+        readonly OctagonAnimLibrary lib;
+        readonly GameObject instance;
+        readonly Animator animator;
+        readonly Transform root;
+        PlayableGraph graph;
+        AnimationMixerPlayable loco, act, top, over;
+        AnimationLayerMixerPlayable layers;
+
+        // locomotion: idle, forward, back, left, right  × (normal, mirrored)
+        readonly OctagonAnimLibrary.ClipInfo[] locoInfo = new OctagonAnimLibrary.ClipInfo[5];
+        readonly AnimationClipPlayable[] locoP = new AnimationClipPlayable[10];
+        readonly float[] locoW = new float[5];
+        float locoTime, mirrorBlend;
+        // actions: every non-locomotion clip, normal + mirrored, each its own mixer input
+        readonly Dictionary<(string, bool), int> actIndex = new Dictionary<(string, bool), int>();
+        readonly List<AnimationClipPlayable> actP = new List<AnimationClipPlayable>();
+        (string, bool) cur = (null, false), prev = (null, false);
+        float curTime, prevTime, fade = 1, fadeDur = .1f, actionW;
+        int lastMoveInstance = -1;
+        // guard overlay (upper body)
+        readonly int[] overIdx = { -1, -1, -1, -1, -1, -1 }; // high, high mirrored, body, body mirrored, stance guard, stance guard mirrored
+        OctagonAnimLibrary.ClipInfo stanceGuard;
+        float stanceT;
+        readonly List<AnimationClipPlayable> overP = new List<AnimationClipPlayable>();
+        float guardW, guardBody;
+
+        // bones
+        readonly Transform hips, spine, chest, neck, head, uArmL, lArmL, handL, uArmR, lArmR, handR, uLegL, lLegL, footL, uLegR, lLegR, footR;
+        readonly Transform[] blendBones;
+        readonly Quaternion[] savedRot;
+        Vector3 savedHipsPos;
+        readonly Quaternion hipsRest, headRest, footRestL, footRestR;
+        public Proportions Measured;
+        float procW;
+        Vector3 lastPos;
+        bool hasLast;
+
+        public AnimatedFighterRig(OctagonAnimLibrary library, OctagonAnimLibrary.CharacterInfo character, Transform parent, float height)
+        {
+            lib = library;
+            root = parent;
+            instance = Object.Instantiate(character.prefab, parent);
+            instance.name = character.key + " (owner model)";
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            float scale = height / Mathf.Max(.5f, character.height);
+            instance.transform.localScale = Vector3.one * scale;
+            animator = instance.GetComponentInChildren<Animator>();
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman) { Note = "model has no humanoid avatar"; return; }
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.runtimeAnimatorController = null;
+            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
+
+            Transform B(HumanBodyBones b) => animator.GetBoneTransform(b);
+            hips = B(HumanBodyBones.Hips); spine = B(HumanBodyBones.Spine);
+            chest = B(HumanBodyBones.UpperChest) ?? B(HumanBodyBones.Chest) ?? spine;
+            neck = B(HumanBodyBones.Neck); head = B(HumanBodyBones.Head);
+            uArmL = B(HumanBodyBones.LeftUpperArm); lArmL = B(HumanBodyBones.LeftLowerArm); handL = B(HumanBodyBones.LeftHand);
+            uArmR = B(HumanBodyBones.RightUpperArm); lArmR = B(HumanBodyBones.RightLowerArm); handR = B(HumanBodyBones.RightHand);
+            uLegL = B(HumanBodyBones.LeftUpperLeg); lLegL = B(HumanBodyBones.LeftLowerLeg); footL = B(HumanBodyBones.LeftFoot);
+            uLegR = B(HumanBodyBones.RightUpperLeg); lLegR = B(HumanBodyBones.RightLowerLeg); footR = B(HumanBodyBones.RightFoot);
+            if (hips == null || spine == null || head == null || uArmL == null || lArmL == null || handL == null || uArmR == null || lArmR == null ||
+                handR == null || uLegL == null || lLegL == null || footL == null || uLegR == null || lLegR == null || footR == null)
+            { Note = "humanoid avatar is missing required bones"; return; }
+
+            var list = new List<Transform> { hips, spine };
+            if (chest != spine) list.Add(chest);
+            if (neck != null) list.Add(neck);
+            list.AddRange(new[] { head, uArmL, lArmL, handL, uArmR, lArmR, handR, uLegL, lLegL, footL, uLegR, lLegR, footR });
+            blendBones = list.ToArray();
+            savedRot = new Quaternion[blendBones.Length];
+
+            Quaternion inv = Quaternion.Inverse(root.rotation);
+            hipsRest = inv * hips.rotation; headRest = inv * head.rotation;
+            footRestL = inv * footL.rotation; footRestR = inv * footR.rotation;
+            Measure();
+            if (!BuildGraph()) return;
+            Valid = true;
+            Note = "owner model + Mixamo clips (" + character.key + ")";
+        }
+
+        void Measure()
+        {
+            float handLen = Vector3.Distance(lArmL.position, handL.position) * .30f;
+            Vector3 rp = root.position;
+            Measured = new Proportions
+            {
+                upperArm = Vector3.Distance(uArmL.position, lArmL.position),
+                foreArm = Vector3.Distance(lArmL.position, handL.position) + handLen,
+                thigh = Vector3.Distance(uLegL.position, lLegL.position),
+                shin = Vector3.Distance(lLegL.position, footL.position),
+                shoulderHalf = Vector3.Distance(uArmL.position, uArmR.position) * .5f,
+                hipHalf = Vector3.Distance(uLegL.position, uLegR.position) * .5f,
+                pelvisHeight = hips.position.y - rp.y,
+                spine = ((uArmL.position + uArmR.position) * .5f).y - hips.position.y,
+                neck = Mathf.Max(.06f, head.position.y - ((uArmL.position + uArmR.position) * .5f).y),
+                footLength = .24f
+            };
+        }
+
+        // ------------------------------------------------------------------ graph
+        // Mma_Idle keeps both hands near the chin; Fight_Idle (fallback) holds a long, extended lead hand
+        static readonly string[] LocoNames = { "Mma_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right" };
+        static readonly HashSet<string> NotActions = new HashSet<string> { "Step_Forward", "Step_Backward", "Step_Left", "Step_Right", "Walking", "Walking_Backwards" };
+
+        bool BuildGraph()
+        {
+            graph = PlayableGraph.Create("Octagon fighter " + instance.name);
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(graph, "Fighter", animator);
+
+            loco = AnimationMixerPlayable.Create(graph, 10);
+            for (int i = 0; i < 5; i++)
+            {
+                locoInfo[i] = lib.Clip(LocoNames[i]) ?? lib.Clip("Fight_Idle");
+                if (locoInfo[i] == null) { Note = "animation library has no Fight_Idle"; return false; }
+                for (int m = 0; m < 2; m++)
+                {
+                    var clip = m == 1 && locoInfo[i].mirror != null ? locoInfo[i].mirror : locoInfo[i].clip;
+                    var p = AnimationClipPlayable.Create(graph, clip);
+                    p.SetApplyFootIK(true);
+                    graph.Connect(p, 0, loco, i + m * 5);
+                    locoP[i + m * 5] = p;
+                }
+            }
+
+            act = AnimationMixerPlayable.Create(graph, 0);
+            foreach (var info in lib.clips)
+            {
+                if (info == null || info.clip == null || NotActions.Contains(info.name)) continue;
+                for (int m = 0; m < 2; m++)
+                {
+                    var clip = m == 1 ? info.mirror : info.clip;
+                    if (clip == null) continue;
+                    var p = AnimationClipPlayable.Create(graph, clip);
+                    p.SetApplyFootIK(false);
+                    int idx = act.AddInput(p, 0, 0f);
+                    actIndex[(info.name, m == 1)] = idx;
+                    actP.Add(p);
+                }
+            }
+
+            top = AnimationMixerPlayable.Create(graph, 2);
+            graph.Connect(loco, 0, top, 0);
+            graph.Connect(act, 0, top, 1);
+
+            over = AnimationMixerPlayable.Create(graph, 0);
+            string[] overNames = { "Center_Block", "Body_Block", "Mma_Idle" };
+            stanceGuard = lib.Clip("Mma_Idle");
+            for (int k = 0; k < 3; k++)
+            {
+                var info = lib.Clip(overNames[k]);
+                if (info == null) continue;
+                for (int m = 0; m < 2; m++)
+                {
+                    var clip = m == 1 && info.mirror != null ? info.mirror : info.clip;
+                    var p = AnimationClipPlayable.Create(graph, clip);
+                    p.SetApplyFootIK(false);
+                    p.SetTime(k < 2 ? info.impact : 0);
+                    overIdx[k * 2 + m] = over.AddInput(p, 0, 0f);
+                    overP.Add(p);
+                }
+            }
+
+            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            graph.Connect(top, 0, layers, 0);
+            graph.Connect(over, 0, layers, 1);
+            layers.SetInputWeight(0, 1);
+            layers.SetInputWeight(1, 0);
+            layers.SetLayerMaskFromAvatarMask(1, UpperBodyMask());
+            output.SetSourcePlayable(layers);
+            return true;
+        }
+
+        AvatarMask upperMask;
+        AvatarMask UpperBodyMask()
+        {
+            if (upperMask != null) return upperMask;
+            upperMask = new AvatarMask { name = "Upper body (guard overlay)" };
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++) upperMask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Body, false);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Head, true);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+            upperMask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            return upperMask;
+        }
+
+        // ------------------------------------------------------------------ clip selection
+        struct Choice { public string name; public float time; public bool mirror; public float fade; public bool valid; }
+
+        static bool ClipIsLeft(OctagonAnimLibrary.ClipInfo c) =>
+            c.effector == OctagonAnimLibrary.Effector.LeftHand || c.effector == OctagonAnimLibrary.Effector.LeftFoot || c.effector == OctagonAnimLibrary.Effector.LeftKnee;
+
+        bool StanceMirror(FighterState s, OctagonAnimLibrary.ClipInfo c) => (s.stance == Stance.Southpaw) == c.leftLead;
+
+        bool LimbMirror(FighterState s, OctagonAnimLibrary.ClipInfo c, Limb limb)
+        {
+            if (c.effector == OctagonAnimLibrary.Effector.None) return StanceMirror(s, c);
+            bool wantLeft = CombatGeometry.LimbSide(s, limb) < 0;
+            return wantLeft != ClipIsLeft(c);
+        }
+
+        Choice Hold(FighterState s, string name, float t, float fadeTime = .12f, Limb? limb = null)
+        {
+            var c = lib.Clip(name);
+            if (c == null) return default;
+            bool m = limb.HasValue ? LimbMirror(s, c, limb.Value) : StanceMirror(s, c);
+            if (m && c.mirror == null) m = false;
+            return new Choice { name = name, time = Mathf.Clamp(t, 0, c.length - .001f), mirror = m, fade = fadeTime, valid = true };
+        }
+
+        /// <summary>Windup maps onto [start, impact], the active frames hold the impact pose, recovery maps onto [impact, end].</summary>
+        static float StrikeTime(FighterState s, OctagonAnimLibrary.ClipInfo c)
+        {
+            float su = Mathf.Max(.001f, s.Startup), ae = s.ActiveEnd, tot = Mathf.Max(ae + .001f, s.TotalTime);
+            if (s.moveTime < su) return Mathf.Lerp(c.start, c.impact, s.moveTime / su);
+            if (s.moveTime < ae) return c.impact;
+            return Mathf.Lerp(c.impact, c.end, (s.moveTime - ae) / (tot - ae));
+        }
+
+        static string StrikeClip(MoveDef m)
+        {
+            switch (m.Path)
+            {
+                case StrikePath.Straight: return m.Limb == Limb.LeadHand ? "Lead_Jab" : "Cross_Punch";
+                case StrikePath.Hook: return "Hook";
+                case StrikePath.Uppercut: return "Uppercut";
+                case StrikePath.LowKick: return "Mma_Kick";
+                case StrikePath.Roundhouse: return m.Level == StrikeLevel.Head ? "Roundhouse_Kick" : "Mma_Kick_2";
+                case StrikePath.Knee: return "Clinch_Knee";
+                case StrikePath.Elbow: return "Clinch_Elbow";
+                case StrikePath.ShortPunch: return "Elbow_Punch";
+                default: return null; // ground strikes are posed procedurally
+            }
+        }
+
+        Choice Pick(FighterState s, out float wantProc)
+        {
+            wantProc = 0;
+            switch (s.mode)
+            {
+                case FighterMode.Attack:
+                {
+                    if (s.move == null) return default;
+                    if (s.move.Context == MoveContext.Ground) { wantProc = 1; return default; }
+                    string n = StrikeClip(s.move);
+                    var c = n != null ? lib.Clip(n) : null;
+                    if (c == null) { wantProc = 1; return default; }
+                    var ch = Hold(s, n, StrikeTime(s, c), .07f, s.move.Limb);
+                    return ch;
+                }
+                case FighterMode.Check:
+                {
+                    var c = lib.Clip("Knee_Kick_Lead");
+                    if (c == null) return default;
+                    float t = Mathf.Lerp(c.start, c.impact * .85f, Mathf.Clamp01(s.modeTime / .12f));
+                    return Hold(s, "Knee_Kick_Lead", t, .06f, Limb.LeadLeg);
+                }
+                case FighterMode.Hitstun:
+                {
+                    bool body = s.lastHitLevel != StrikeLevel.Head;
+                    if (s.daze > 70 && s.modeDuration > .5f) return Hold(s, "Stunned", s.modeTime + .2f, .12f);
+                    return Hold(s, body ? "Hit_To_Body" : "Head_Hit", s.modeTime * 1.25f + .05f, .05f);
+                }
+                case FighterMode.Knockdown:
+                {
+                    string n = s.lastHitLevel == StrikeLevel.Body ? "Livershot_Knockdown" : "Knocked_Down";
+                    return Hold(s, n, s.modeTime * 1.1f, .08f);
+                }
+                case FighterMode.KO: return Hold(s, "Knocked_Out", s.modeTime, .08f);
+                case FighterMode.GetUp:
+                {
+                    if (s.role == GrappleRole.Top) { var c = lib.Clip("Crouch_To_Stand"); return c == null ? default : Hold(s, c.name, Mathf.Lerp(c.length * .2f, c.length, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .2f); }
+                    var g = lib.Clip("Getting_Up");
+                    if (g == null) return default;
+                    return Hold(s, g.name, Mathf.Lerp(g.length * .45f, g.length, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .2f);
+                }
+                case FighterMode.Shoot:
+                {
+                    var c = lib.Clip("Takedown_Attacker");
+                    if (c == null) { wantProc = 1; return default; }
+                    return Hold(s, c.name, Mathf.Lerp(0, c.length * .42f, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .1f);
+                }
+                case FighterMode.Takedown:
+                {
+                    bool topRole = s.role == GrappleRole.Top;
+                    var c = lib.Clip(topRole ? "Takedown_Attacker" : "Takedown_Victim");
+                    if (c == null) { wantProc = 1; return default; }
+                    float k = s.modeTime / Mathf.Max(.01f, s.modeDuration);
+                    // tail of the takedown blends into the procedural ground pose
+                    wantProc = Mathf.Clamp01((k - .7f) / .3f);
+                    return Hold(s, c.name, Mathf.Lerp(c.length * (topRole ? .42f : .30f), c.length, k), .1f);
+                }
+                case FighterMode.Victory:
+                {
+                    var c = lib.Clip("Victory");
+                    if (c == null) return default;
+                    float t = s.modeTime < c.length ? s.modeTime : c.length - .01f;
+                    var ch = lib.Clip("Cheering");
+                    if (s.modeTime > c.length && ch != null) return Hold(s, ch.name, (s.modeTime - c.length) % ch.length, .3f);
+                    return Hold(s, c.name, t, .2f);
+                }
+                case FighterMode.Clinch:
+                case FighterMode.ClinchEntry:
+                case FighterMode.Ground:
+                case FighterMode.Sprawl:
+                case FighterMode.Stuffed:
+                    wantProc = 1;
+                    return default;
+            }
+            return default; // Neutral, Slip, Blockstun: locomotion (+ guard overlay, + spine lean)
+        }
+
+        // ------------------------------------------------------------------ per frame
+        public void Render(FighterState s, FighterState other, Pose proc, FighterPoser poser, float dt)
+        {
+            if (!Valid) return;
+            Vector3 v = Vector3.zero;
+            if (hasLast && dt > 1e-4f) v = (s.pos - lastPos) / dt;
+            lastPos = s.pos; hasLast = true;
+            if (v.magnitude > 8f) v = Vector3.zero; // teleports (round reset, replay jumps)
+
+            // ---- locomotion weights from velocity in the fighter's frame
+            float vx = Vector3.Dot(v, s.Right), vz = Vector3.Dot(v, s.Forward);
+            float speed = Mathf.Sqrt(vx * vx + vz * vz);
+            float moving = Mathf.Clamp01(speed / .55f);
+            float[] w = { 1 - moving, 0, 0, 0, 0 };
+            if (speed > .01f)
+            {
+                float fx = vx / speed, fz = vz / speed;
+                w[1] = Mathf.Max(0, fz) * moving; w[2] = Mathf.Max(0, -fz) * moving;
+                w[3] = Mathf.Max(0, -fx) * moving; w[4] = Mathf.Max(0, fx) * moving;
+            }
+            float sum = 0; for (int i = 0; i < 5; i++) { locoW[i] = Mathf.Lerp(locoW[i], w[i], 1 - Mathf.Exp(-dt * 12f)); sum += locoW[i]; }
+            if (sum < 1e-4f) { locoW[0] = 1; sum = 1; }
+            float targetMirror = s.stance == Stance.Southpaw == locoInfo[0].leftLead ? 1 : 0;
+            mirrorBlend = Mathf.MoveTowards(mirrorBlend, targetMirror, dt * 4f);
+            locoTime += dt * (1f + moving * .35f);
+            for (int i = 0; i < 5; i++)
+            {
+                float len = Mathf.Max(.1f, locoInfo[i].length);
+                double t = locoTime % len;
+                locoP[i].SetTime(t); locoP[i + 5].SetTime(t);
+                loco.SetInputWeight(i, locoW[i] / sum * (1 - mirrorBlend));
+                loco.SetInputWeight(i + 5, locoW[i] / sum * mirrorBlend);
+            }
+
+            // ---- action choice and cross-fade
+            var ch = Pick(s, out float wantProc);
+            if (ch.valid)
+            {
+                var key = (ch.name, ch.mirror);
+                bool restart = s.mode == FighterMode.Attack && s.moveInstance != lastMoveInstance;
+                if (key != cur || restart && cur.Item1 != null)
+                {
+                    if (key != cur) { prev = cur; prevTime = curTime; fade = cur.Item1 == null ? 1 : 0; }
+                    cur = key; fadeDur = Mathf.Max(.02f, ch.fade);
+                }
+                curTime = ch.time;
+                actionW = Mathf.MoveTowards(actionW, 1, dt / Mathf.Max(.02f, ch.fade));
+            }
+            else actionW = Mathf.MoveTowards(actionW, 0, dt / .14f);
+            if (s.mode == FighterMode.Attack) lastMoveInstance = s.moveInstance;
+            fade = Mathf.MoveTowards(fade, 1, dt / fadeDur);
+            for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, 0);
+            if (cur.Item1 != null && actIndex.TryGetValue(cur, out int ci))
+            {
+                actP[ci].SetTime(curTime);
+                act.SetInputWeight(ci, prev.Item1 != null && actIndex.ContainsKey(prev) ? fade : 1);
+            }
+            if (prev.Item1 != null && fade < 1 && actIndex.TryGetValue(prev, out int pi) && prev != cur)
+            {
+                actP[pi].SetTime(prevTime);
+                act.SetInputWeight(pi, 1 - fade);
+            }
+            top.SetInputWeight(0, 1 - actionW);
+            top.SetInputWeight(1, actionW);
+
+            // ---- guard overlay on the upper body while moving
+            bool guarding = (s.mode == FighterMode.Neutral && s.guard != GuardLevel.None) || s.mode == FighterMode.Blockstun;
+            guardW = Mathf.MoveTowards(guardW, guarding ? 1 : 0, dt * 9f);
+            guardBody = Mathf.MoveTowards(guardBody, s.guard == GuardLevel.Low ? 1 : 0, dt * 9f);
+            float mir = s.stance == Stance.Southpaw ? 1 : 0;
+            // tight MMA guard on the upper body while stepping (the step clips carry a long guard), blocks on top of it
+            if (stanceGuard != null)
+            {
+                stanceT = (stanceT + dt) % stanceGuard.length;
+                for (int m = 0; m < 2; m++) if (overIdx[4 + m] >= 0) over.GetInput(overIdx[4 + m]).SetTime(stanceT);
+            }
+            bool tight = s.mode == FighterMode.Neutral || s.mode == FighterMode.Blockstun || s.mode == FighterMode.Slip;
+            for (int k = 0; k < 6; k++)
+            {
+                if (overIdx[k] < 0) continue;
+                float lvl = k < 2 ? (1 - guardBody) * guardW : k < 4 ? guardBody * guardW : 1 - guardW;
+                float side = k % 2 == 1 ? mir : 1 - mir;
+                over.SetInputWeight(overIdx[k], lvl * side);
+            }
+            float layerW = stanceGuard != null && tight ? Mathf.Max(guardW, .8f) : guardW;
+            layers.SetInputWeight(1, layerW * (1 - actionW));
+
+            graph.Evaluate(0);
+
+            // ---- procedural blend (clinch, ground, sprawl)
+            procW = Mathf.MoveTowards(procW, wantProc, dt / .18f);
+            if (procW > .001f && proc != null)
+            {
+                for (int i = 0; i < blendBones.Length; i++) savedRot[i] = blendBones[i].localRotation;
+                savedHipsPos = hips.localPosition;
+                ApplyProcedural(proc);
+                if (procW < .999f)
+                {
+                    for (int i = 0; i < blendBones.Length; i++) blendBones[i].localRotation = Quaternion.Slerp(savedRot[i], blendBones[i].localRotation, procW);
+                    hips.localPosition = Vector3.Lerp(savedHipsPos, hips.localPosition, procW);
+                }
+            }
+
+            float clipW = 1 - procW;
+            if (clipW > .01f && Standing(s))
+            {
+                AimHead(s, clipW);
+                StrikeIk(s, other, clipW);
+            }
+        }
+
+        static bool Standing(FighterState s) =>
+            s.mode == FighterMode.Neutral || s.mode == FighterMode.Attack || s.mode == FighterMode.Slip || s.mode == FighterMode.Check ||
+            s.mode == FighterMode.Hitstun || s.mode == FighterMode.Blockstun;
+
+        /// <summary>Lean the spine so the rendered head sits on the sim's head hurtbox (slips, ducks, level changes).</summary>
+        void AimHead(FighterState s, float weight)
+        {
+            if (s.mode == FighterMode.Attack && s.move != null && s.move.Context != MoveContext.Stand) return;
+            Vector3 want = CombatGeometry.HeadCenter(s);
+            var posture = CombatGeometry.GetPosture(s);
+            // the vertical part comes from the hips so the legs bend instead of the back folding
+            float dip = Mathf.Clamp(posture.dip, -.1f, .5f);
+            hips.position += Vector3.down * dip * .55f * weight;
+            Vector3 headNow = head.position;
+            Vector3 pivot = spine.position;
+            Vector3 a = headNow - pivot, b = want - pivot;
+            if (a.sqrMagnitude < 1e-4f || b.sqrMagnitude < 1e-4f) return;
+            float k = s.mode == FighterMode.Slip ? .9f : .45f;
+            var q = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(a, b), k * weight);
+            // split the bend between spine and chest so it reads as a torso lean, not a hinge
+            var half = Quaternion.Slerp(Quaternion.identity, q, .5f);
+            spine.rotation = half * spine.rotation;
+            if (chest != spine) chest.rotation = half * chest.rotation;
+        }
+
+        /// <summary>Pull the striking limb onto the sim's strike path around the impact frames.</summary>
+        void StrikeIk(FighterState s, FighterState o, float weight)
+        {
+            if (s.mode != FighterMode.Attack || s.move == null || s.move.Context != MoveContext.Stand) return;
+            float su = Mathf.Max(.001f, s.Startup), ae = s.ActiveEnd, rc = Mathf.Max(.001f, s.TotalTime - ae);
+            float k;
+            if (s.moveTime < su) k = CombatGeometry.Smooth((s.moveTime / su - .45f) / .55f);
+            else if (s.moveTime < ae) k = 1;
+            else k = 1 - CombatGeometry.Smooth((s.moveTime - ae) / (rc * .55f));
+            if (k <= .001f) return;
+            Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
+            bool left = CombatGeometry.LimbSide(s, s.move.Limb) < 0;
+            if (s.move.IsKick)
+            {
+                if (s.move.Path == StrikePath.Knee) return;
+                TwoBone(left ? uLegL : uLegR, left ? lLegL : lLegR, left ? footL : footR, tip, k * .55f * weight);
+            }
+            else TwoBone(left ? uArmL : uArmR, left ? lArmL : lArmR, left ? handL : handR, tip, k * .85f * weight);
+        }
+
+        static void TwoBone(Transform a, Transform b, Transform c, Vector3 target, float w)
+        {
+            if (w <= 0) return;
+            Vector3 aP = a.position, bP = b.position, cP = c.position;
+            Vector3 t = Vector3.Lerp(cP, target, Mathf.Clamp01(w));
+            float lab = (bP - aP).magnitude, lbc = (cP - bP).magnitude;
+            if (lab < 1e-4f || lbc < 1e-4f) return;
+            float lat = Mathf.Clamp((t - aP).magnitude, Mathf.Abs(lab - lbc) + .01f, lab + lbc - .002f);
+            Vector3 ba = aP - bP, bc = cP - bP;
+            float cur = Vector3.Angle(ba, bc);
+            float want = Mathf.Acos(Mathf.Clamp((lab * lab + lbc * lbc - lat * lat) / (2 * lab * lbc), -1, 1)) * Mathf.Rad2Deg;
+            Vector3 axis = Vector3.Cross(bc, ba);
+            if (axis.sqrMagnitude > 1e-8f) b.rotation = Quaternion.AngleAxis(cur - want, axis.normalized) * b.rotation;
+            cP = c.position;
+            Vector3 from = cP - aP, to = t - aP;
+            if (from.sqrMagnitude > 1e-8f && to.sqrMagnitude > 1e-8f) a.rotation = Quaternion.FromToRotation(from, to) * a.rotation;
+        }
+
+        static void Aim(Transform bone, Transform child, Vector3 target)
+        {
+            Vector3 cur = child.position - bone.position, want = target - bone.position;
+            if (cur.sqrMagnitude < 1e-8f || want.sqrMagnitude < 1e-8f) return;
+            bone.rotation = Quaternion.FromToRotation(cur, want) * bone.rotation;
+        }
+
+        void ApplyProcedural(Pose p)
+        {
+            Quaternion r = root.rotation;
+            hips.position = p.pelvis;
+            hips.rotation = p.pelvisRot * hipsRest;
+            Aim(spine, neck != null ? neck : head, p.neck);
+            if (chest != null)
+            {
+                Vector3 c = uArmR.position - uArmL.position, want = p.shoulderR - p.shoulderL;
+                if (c.sqrMagnitude > 1e-6f && want.sqrMagnitude > 1e-6f) chest.rotation = Quaternion.FromToRotation(c, want) * chest.rotation;
+            }
+            if (neck != null) Aim(neck, head, p.head - (p.headRot * Vector3.up) * .06f);
+            head.rotation = p.headRot * headRest;
+            Aim(uArmL, lArmL, p.elbowL); Aim(lArmL, handL, p.handL);
+            Aim(uArmR, lArmR, p.elbowR); Aim(lArmR, handR, p.handR);
+            Aim(uLegL, lLegL, p.kneeL); Aim(lLegL, footL, p.ankleL);
+            Aim(uLegR, lLegR, p.kneeR); Aim(lLegR, footR, p.ankleR);
+            footL.rotation = Quaternion.LookRotation(p.footFwdL, Vector3.up) * footRestL;
+            footR.rotation = Quaternion.LookRotation(p.footFwdR, Vector3.up) * footRestR;
+        }
+
+        public Transform Bone(HumanBodyBones b) => animator != null ? animator.GetBoneTransform(b) : null;
+
+        public void Destroy()
+        {
+            if (graph.IsValid()) graph.Destroy();
+            if (instance != null) OctagonUtil.Kill(instance);
+        }
+    }
+
+    /// <summary>One clip on one character, time set by the caller (ring card girl, menu poses, results celebrations).</summary>
+    public sealed class SimpleClipPlayer
+    {
+        PlayableGraph graph;
+        AnimationClipPlayable p;
+        public readonly GameObject instance;
+        public readonly Animator animator;
+        public bool Valid => graph.IsValid();
+
+        public SimpleClipPlayer(GameObject prefab, Transform parent, float scale)
+        {
+            instance = Object.Instantiate(prefab, parent);
+            instance.transform.localScale = Vector3.one * scale;
+            animator = instance.GetComponentInChildren<Animator>();
+            if (animator == null) return;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>()) r.updateWhenOffscreen = true;
+            graph = PlayableGraph.Create("Octagon simple clip");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+        }
+
+        public void Play(AnimationClip clip, double time)
+        {
+            if (!graph.IsValid() || clip == null) return;
+            if (!p.IsValid() || p.GetAnimationClip() != clip)
+            {
+                if (p.IsValid()) p.Destroy();
+                p = AnimationClipPlayable.Create(graph, clip);
+                var output = graph.GetOutputCount() > 0 ? (AnimationPlayableOutput)graph.GetOutput(0) : AnimationPlayableOutput.Create(graph, "Clip", animator);
+                output.SetSourcePlayable(p);
+            }
+            p.SetTime(time);
+            graph.Evaluate(0);
+        }
+
+        public void Destroy()
+        {
+            if (graph.IsValid()) graph.Destroy();
+            if (instance != null) OctagonUtil.Kill(instance);
+        }
+    }
+}

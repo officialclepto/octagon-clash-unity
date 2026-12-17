@@ -30,7 +30,7 @@ namespace TBC.Octagon
 
     /// <summary>How a fighter is displayed. Order of preference: owner's model with a compatible Animator Controller,
     /// owner's humanoid model driven procedurally, then the labelled mannequin placeholder.</summary>
-    public enum ViewMode { Mannequin, ImportedAnimator, ImportedProcedural }
+    public enum ViewMode { Mannequin, ImportedAnimator, ImportedProcedural, Animated }
 
     public sealed class FighterView
     {
@@ -40,14 +40,34 @@ namespace TBC.Octagon
         public string ModelNote { get; private set; } = "";
         readonly MannequinRig mannequin;
         readonly HumanoidBinding binding;
+        public readonly AnimatedFighterRig rig;
 
-        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows)
+        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows, bool useAlt = false)
         {
             root = new GameObject("Fighter " + def.name).transform;
             root.SetParent(parent, false);
+            // 1) owner's fighter model + Mixamo clips from the generated animation library
+            var lib = OctagonAnimLibrary.Load();
+            string key = useAlt && !string.IsNullOrEmpty(def.altModel) ? def.altModel : def.model;
+            var ch = lib != null && lib.HasCoreClips ? lib.Character(key) : null;
+            if (ch != null)
+            {
+                rig = new AnimatedFighterRig(lib, ch, root, def.height);
+                if (rig.Valid)
+                {
+                    Mode = ViewMode.Animated;
+                    ModelNote = rig.Note;
+                    poser = new FighterPoser(rig.Measured);
+                    return;
+                }
+                ModelNote = rig.Note;
+                rig.Destroy();
+                rig = null;
+            }
+            else if (lib == null) ModelNote = "animation library not generated";
             var prefab = string.IsNullOrEmpty(def.resource) ? null : Resources.Load<GameObject>(def.resource);
             float scale = def.height / 1.80f;
-            if (prefab != null)
+            if (prefab != null && rig == null)
             {
                 binding = HumanoidBinding.Create(prefab, root);
                 if (binding != null && binding.Valid)
@@ -62,7 +82,7 @@ namespace TBC.Octagon
                 binding = null;
             }
             Mode = ViewMode.Mannequin;
-            if (string.IsNullOrEmpty(ModelNote)) ModelNote = "placeholder mannequin (no Resources/" + def.resource + ".prefab)";
+            ModelNote = "placeholder mannequin (" + (string.IsNullOrEmpty(ModelNote) ? "no Resources/" + def.resource + ".prefab" : ModelNote) + ")";
             poser = new FighterPoser(Proportions.Default(scale));
             mannequin = new MannequinRig(root, def, mats, shadows);
         }
@@ -73,12 +93,14 @@ namespace TBC.Octagon
             root.rotation = Quaternion.Euler(0, view.yaw * Mathf.Rad2Deg, 0);
             if (Mode == ViewMode.ImportedAnimator) { binding.DriveAnimator(view, dt); return; }
             poser.Update(view, other, ground, dt);
+            if (Mode == ViewMode.Animated) { rig.Render(view, other, poser.pose, poser, dt); return; }
             if (Mode == ViewMode.ImportedProcedural) binding.ApplyPose(poser.pose, view);
             else mannequin.Apply(poser.pose);
         }
 
         public void SetVisible(bool v) => root.gameObject.SetActive(v);
-        public void Destroy() { OctagonUtil.Kill(root.gameObject); }
+        public void Destroy() { rig?.Destroy(); binding?.Destroy(); OctagonUtil.Kill(root.gameObject); }
+        public Transform Bone(HumanBodyBones b) => rig?.Bone(b);
     }
 
     /// <summary>Primitive mannequin with jointed segments positioned from the solved pose every frame.

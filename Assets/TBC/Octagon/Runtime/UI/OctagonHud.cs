@@ -18,7 +18,7 @@ namespace TBC.Octagon
     /// Runtime-built uGUI HUD and menus. Landscape, laid out inside Screen.safeArea (notch / Dynamic Island / home bar).
     /// Pointer handling is custom and fully multi-touch: move, block, level and a strike can all be held at once.
     /// </summary>
-    public sealed class OctagonHud
+    public sealed partial class OctagonHud
     {
         // ------------------------------------------------------------ primitives
         public sealed class Btn
@@ -38,13 +38,14 @@ namespace TBC.Octagon
         readonly RectTransform safe;
         Rect lastSafe;
         Vector2 lastScreen;
-        readonly Font font;
+        readonly Font font, display;
         readonly Sprite circle, rounded;
         readonly List<Btn> fightButtons = new List<Btn>();
         readonly List<Btn> menuButtons = new List<Btn>();
 
         // fight hud
         readonly GameObject fightRoot, touchRoot, menuRoot, pauseRoot, resultRoot, breakRoot;
+        readonly Image[] barPortrait = new Image[2];
         readonly Text[] nameT = new Text[2], styleT = new Text[2], statusT = new Text[2];
         readonly RectTransform[] hpFill = new RectTransform[2], hpGhost = new RectTransform[2], stFill = new RectTransform[2], legFill = new RectTransform[2];
         readonly float[] ghost = { 1, 1 };
@@ -68,7 +69,8 @@ namespace TBC.Octagon
 
         public OctagonHud(Transform parent)
         {
-            font = OctagonFonts.Default;
+            font = OctagonFonts.Body;
+            display = OctagonFonts.Display;
             circle = MakeCircle(128);
             rounded = MakeRounded(64, 16);
 
@@ -113,11 +115,20 @@ namespace TBC.Octagon
                 statusT[i] = Label(group, "", 16, left ? TextAnchor.UpperLeft : TextAnchor.UpperRight, new Color(1f, .78f, .35f), FontStyle.Bold);
                 var srt = statusT[i].rectTransform; srt.anchorMin = new Vector2(0, 0); srt.anchorMax = new Vector2(1, 0); srt.pivot = new Vector2(.5f, 1); srt.anchoredPosition = new Vector2(0, -4); srt.sizeDelta = new Vector2(-32, 26);
             }
+            for (int i = 0; i < 2; i++)
+            {
+                bool left = i == 0;
+                barPortrait[i] = Img(fightRoot.transform, "Portrait " + i, Color.white, null);
+                barPortrait[i].preserveAspect = true; barPortrait[i].enabled = false;
+                var prt = barPortrait[i].rectTransform;
+                prt.anchorMin = prt.anchorMax = prt.pivot = left ? new Vector2(0, 1) : new Vector2(1, 1);
+                prt.anchoredPosition = new Vector2(left ? 22 : -22, -158); prt.sizeDelta = new Vector2(84, 105);
+            }
             var clockPlate = Anchored(fightRoot.transform, "Clock", new Vector2(.5f, 1), new Vector2(0, -12), new Vector2(190, 92));
             var cp = Img(clockPlate, "Plate", new Color(.02f, .03f, .05f, .8f), rounded); Stretch(cp.rectTransform, 0, 0, 0, 0);
             roundT = Label(clockPlate, "ROUND 1", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold); Stretch(roundT.rectTransform, 0, 6, 0, 0);
             clockT = Label(clockPlate, "1:30", 42, TextAnchor.LowerCenter, Color.white, FontStyle.Bold); Stretch(clockT.rectTransform, 0, 0, 0, 6);
-            buildT = Label(fightRoot.transform, "OCTAGON CLASH · NATIVE PREVIEW · BUILD 002", 13, TextAnchor.UpperCenter, new Color(1, 1, 1, .45f), FontStyle.Normal);
+            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 003", 13, TextAnchor.UpperCenter, new Color(1, 1, 1, .45f), FontStyle.Normal);
             Place(buildT.rectTransform, new Vector2(.5f, 1), new Vector2(0, -150), new Vector2(600, 20));
             bPause = MakeButton(fightRoot.transform, "II", new Vector2(.5f, 1), new Vector2(0, -126), new Vector2(64, 40), false, false, 20, fightButtons);
 
@@ -146,16 +157,20 @@ namespace TBC.Octagon
             bSlip = MakeButton(touchRoot.transform, "SLIP", br, new Vector2(-450, 52), new Vector2(92, 92), true, false, 17, fightButtons);
             bLevel = MakeButton(touchRoot.transform, "LEVEL\n(hold)", br, new Vector2(-565, 110), new Vector2(98, 98), true, true, 15, fightButtons);
             bLevel.active = new Color(.30f, .65f, 1f, .95f); bBlock.active = new Color(.30f, .80f, .55f, .95f);
-            stickBase = Img(touchRoot.transform, "Stick base", new Color(.08f, .10f, .14f, .55f), circle).rectTransform;
+            // owner's touch icons (Babylon build) above each label
+            Icon(bBlock, "ic_block"); Icon(bJab, "ic_jab"); Icon(bCross, "ic_jab"); Icon(bHook, "ic_hook"); Icon(bUpper, "ic_upper");
+            Icon(bKick, "ic_kick"); Icon(bLow, "ic_kick"); Icon(bGrab, "ic_shoot"); Icon(bSlip, "ic_slip"); Icon(bLevel, "ic_special");
+            var stickSpr = Resources.Load<Sprite>("Octagon/UI/Icons/stick_base"); var knobSpr = Resources.Load<Sprite>("Octagon/UI/Icons/knob");
+            stickBase = Img(touchRoot.transform, "Stick base", stickSpr != null ? new Color(1, 1, 1, .8f) : new Color(.08f, .10f, .14f, .55f), stickSpr != null ? stickSpr : circle).rectTransform;
             Place(stickBase, new Vector2(0, 0), new Vector2(150, 150), new Vector2(190, 190));
-            stickKnob = Img(stickBase, "Stick knob", new Color(.70f, .78f, .88f, .85f), circle).rectTransform;
+            stickKnob = Img(stickBase, "Stick knob", knobSpr != null ? Color.white : new Color(.70f, .78f, .88f, .85f), knobSpr != null ? knobSpr : circle).rectTransform;
             Place(stickKnob, new Vector2(.5f, .5f), Vector2.zero, new Vector2(80, 80));
 
             // ---- fighter select
             var shade = Img(menuRoot.transform, "Shade", new Color(.01f, .015f, .03f, .55f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
             var title = Label(menuRoot.transform, "OCTAGON CLASH", 64, TextAnchor.UpperCenter, Color.white, FontStyle.Bold);
             Place(title.rectTransform, new Vector2(.5f, 1), new Vector2(0, -24), new Vector2(1000, 80));
-            var sub = Label(menuRoot.transform, "NATIVE COMBAT PREVIEW · BUILD 002 · DEVELOPMENT ART", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
+            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 003", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
             Place(sub.rectTransform, new Vector2(.5f, 1), new Vector2(0, -104), new Vector2(1000, 28));
             for (int i = 0; i < 2; i++)
             {
@@ -220,7 +235,9 @@ namespace TBC.Octagon
             breakTitle = Label(bPlate, "", 38, TextAnchor.UpperCenter, Color.white, FontStyle.Bold); Stretch(breakTitle.rectTransform, 0, 16, 0, 0);
             breakBody = Label(bPlate, "", 19, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f), FontStyle.Normal); Stretch(breakBody.rectTransform, 24, 76, 24, 10);
 
-            ShowScreen("menu");
+            BuildFrontEnd(canvasGo.transform as RectTransform);
+            foreach (var t in canvasGo.GetComponentsInChildren<Text>(true)) if (t.fontStyle == FontStyle.Bold && t.font == font) t.fontStyle = FontStyle.Normal; // Barlow Bold is already bold
+            ShowScreen("title");
             UpdateSafeArea(true);
         }
 
@@ -292,6 +309,19 @@ namespace TBC.Octagon
             return b;
         }
 
+        void Icon(Btn b, string name)
+        {
+            var spr = Resources.Load<Sprite>("Octagon/UI/Icons/" + name);
+            if (spr == null) return;
+            var img = Img(b.rt, "Icon", new Color(1, 1, 1, .95f), spr);
+            img.preserveAspect = true;
+            Stretch(img.rectTransform, b.rt.sizeDelta.x * .26f, b.rt.sizeDelta.y * .14f, b.rt.sizeDelta.x * .26f, b.rt.sizeDelta.y * .40f);
+            b.label.rectTransform.anchorMin = new Vector2(0, 0); b.label.rectTransform.anchorMax = new Vector2(1, .42f);
+            b.label.rectTransform.offsetMin = b.label.rectTransform.offsetMax = Vector2.zero;
+            b.label.fontSize = Mathf.RoundToInt(b.label.fontSize * .8f);
+            b.label.transform.SetAsLastSibling();
+        }
+
         static Sprite MakeCircle(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "HUD circle", wrapMode = TextureWrapMode.Clamp };
@@ -335,6 +365,7 @@ namespace TBC.Octagon
         {
             screen = s;
             menuRoot.SetActive(s == "menu");
+            ShowFrontEnd(s);
             fightRoot.SetActive(s == "fight" || s == "pause" || s == "break" || s == "replay");
             touchRoot.SetActive(s == "fight" && ShowTouchControls);
             pauseRoot.SetActive(s == "pause");
@@ -500,6 +531,8 @@ namespace TBC.Octagon
             {
                 var s = sim.f[i];
                 nameT[i].text = s.def.name;
+                var ps = Portrait(s.def);
+                if (barPortrait[i].sprite != ps) { barPortrait[i].sprite = ps; barPortrait[i].enabled = ps != null; }
                 styleT[i].text = s.style.name.ToUpperInvariant() + " · " + (s.stance == Stance.Orthodox ? "ORTHODOX" : "SOUTHPAW");
                 float hp = Mathf.Clamp01(s.hp / 100f);
                 ghost[i] = Mathf.MoveTowards(ghost[i], hp, dt * (ghost[i] > hp ? .25f : 5f));

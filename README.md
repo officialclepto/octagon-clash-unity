@@ -4,14 +4,31 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **002 — Native Combat** (current) | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Native Fight (Build 002)** |
+| **003 — Owner Art & Front End** (current) | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 003)** |
+| 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 003 — Owner Art & Front End
+Build 002's fight engine now runs with the owner's own art from the Babylon game. See `Docs/Art-Provenance.md` for every source file.
+- **Fighters:** the 15 rigged GLB characters from the Babylon build (Clepto, Chris, TP, Ben, Shane, Hayden, Joseph, Blake, James, Justus, Courtney and the five create-a-fighter bodies), converted to FBX and imported as Unity Humanoid. Clepto's default look is `clepto` (beanie, beard, locs); `chris` is his ALT LOOK.
+- **Animation:** your 45 Mixamo FBX clips (from Downloads) play on every fighter through Humanoid retargeting. Each clip also gets a mirrored copy for southpaw/other-hand strikes. A PlayableGraph driven by the simulation times every strike so its impact frame lands on the sim's hit frame. Arm and leg IK then lands it on the target. Clinch, ground and sprawl use the procedural poser, because no paired clips exist for them (listed in `Docs/Animation-Asset-List.md`).
+- **Front end:** title screen (your title art, Motor City MMA badge, Anton font), main menu over the live 3D arena (Fight Night, Title Fight, Training Camp, Watch CPU vs CPU, Settings), fighter select with your portrait art and the Babylon roster data (name, nickname, height, weight, record, stats), a VS card, and keyboard/gamepad/touch navigation.
+- **Fight presentation:** your Motor City MMA canvas mapped onto the octagon, Fight Night banners on the apron, logo pads on the posts, a centre-hung board, the crowd photo behind the stands, portraits in the fight bars, your touch-control icons, Courtney walking the canvas between rounds, and the championship belt on the Title Fight winner.
+- **Branding:** app icon (Motor City MMA lion), Android adaptive icon, splash with the badge, product name "Octagon Clash".
+- **AI Assistant removed** from `Packages/manifest.json`. It no longer blocks compilation.
+
+### First run (Build 003)
+1. Open the project in Unity 6000.7.0f1. The first import converts 16 models and 45 animation files and can take several minutes.
+2. **Octagon Clash > Setup > Generate Native Scene & Assets**. This builds the fighter prefabs and the animation library (`Resources/Octagon/AnimLibrary.asset`) and applies the icons. A Build 002 `CombatData.json` is backed up (`.v2.bak`) and replaced with the Build 003 roster.
+3. **Octagon Clash > Open Octagon Clash (Build 003)**, then press Play.
+
+Verified for this commit: the Unity 6000.7.0f1 batch-mode CI passes 81 of 81 on a scratch copy (details in `CHANGELOG.md`). Not verified: interactive Play on your machine, devices, APK or Xcode builds.
 
 ## Build 002 — Native Combat
 A deterministic 60 Hz C# fight simulation (`Assets/TBC/Octagon/Runtime/Combat`) with render interpolation, a utility-AI opponent, procedural IK fighters, a runtime-built arena and a multitouch landscape HUD. Code lives only under `Assets/TBC/Octagon`. Build 001 files are not modified.
 
-### ⚠ Before you open the project: AI Assistant package
-`Packages/manifest.json` (from the initial project setup) pins `com.unity.ai.assistant` **2.9.0-pre.2**. In your Dec 16 editor session its download failed, so Unity skipped it. It is now downloaded, and in Unity 6000.7.0f1 it fails Unity's own analyzer: `DynamicAssemblyBuilder.cs(191,20): error UAC0020`. When that happens, Unity compiles **no** project scripts (Build 001 or Build 002). If the Console shows that error, remove **AI Assistant** in *Window > Package Manager > In Project*. That is a package change on your side. This branch does not change it.
+### AI Assistant package (resolved in Build 003)
+Build 003 removes `com.unity.ai.assistant` 2.9.0-pre.2 from `Packages/manifest.json`, because it failed Unity's analyzer (`UAC0020`) and blocked all script compilation. On the Build 002 branch, remove it in *Window > Package Manager* if the error appears.
 
 ### First run
 1. Open the project in Unity 6000.7.0f1. Wait for the import to finish.
@@ -50,9 +67,9 @@ Use **Octagon Clash > Assets > Save selected model as Clepto / TP / …**. These
 - What was verified for this commit: Unity 6000.7.0f1 batch mode compiled both assemblies with no errors or warnings in Octagon code, generated the scene and assets, and ran `OctagonCI.RunAll` (results in `CHANGELOG.md`). The run used a scratch copy of this project with the AI Assistant package removed (see above). Not verified: interactive Play in the Editor, any device, APK or Xcode build.
 
 ### Device builds
-App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.2.0 (build 2), landscape only.
-- Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 002)** → `Builds/Build002/OctagonClash-Build002-0.2.0.apk` + `build-info-android.txt` (SHA256).
-- iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 002)** → `Builds/Build002/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
+App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.3.0 (build 3) on Build 003, landscape only.
+- Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 003)** → `Builds/Build003/OctagonClash-Build003-0.3.0.apk` + `build-info-android.txt` (SHA256).
+- iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 003)** → `Builds/Build003/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
 - Quality presets (pause menu): Performance 30 fps / 80 % resolution / no shadows (mobile default) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows.
 
 ---

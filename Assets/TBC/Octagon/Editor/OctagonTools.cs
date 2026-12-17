@@ -13,6 +13,7 @@ namespace TBC.Octagon.Editor
 {
     /// <summary>Octagon Clash menu: open scenes, generate the native scene and material templates, build previews.
     /// Nothing here edits Build001 assets; the old "TBC Tools" menu is left exactly as it was.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class OctagonTools
     {
         public const string ScenePath = "Assets/Scenes/OctagonNative.unity";
@@ -22,11 +23,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.2.0";
-        public const int BuildNumber = 2;
-        public const string OutDir = "Builds/Build002";
+        public const string Version = "0.3.0";
+        public const int BuildNumber = 3;
+        public const string OutDir = "Builds/Build003";
 
-        [MenuItem("Octagon Clash/Open Native Fight (Build 002)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 003)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -71,6 +72,8 @@ namespace TBC.Octagon.Editor
             AssetDatabase.Refresh();
             MakeTemplates();
             ExportData(false);
+            Debug.Log("Octagon: " + OctagonArtPipeline.Build());
+            Debug.Log("Octagon: " + OctagonArtPipeline.ApplyBranding());
             CreateScene(false);
             UpdateBuildSettings();
             AssetDatabase.SaveAssets();
@@ -80,10 +83,20 @@ namespace TBC.Octagon.Editor
         [MenuItem("Octagon Clash/Setup/Export Combat Data JSON (overwrite)", priority = 41)]
         public static void ExportDataOverwrite() => ExportData(true);
 
+        static bool overwriteSilently;
         static void ExportData(bool overwrite)
         {
-            if (File.Exists(DataPath) && !overwrite) return;
-            if (File.Exists(DataPath) && !Application.isBatchMode && !EditorUtility.DisplayDialog("Overwrite tuned data?", DataPath + " will be replaced with built-in defaults.", "Overwrite", "Cancel")) return;
+            overwriteSilently = false;
+            if (File.Exists(DataPath) && !overwrite)
+            {
+                // data from an older build (e.g. Build 002's placeholder roster) is replaced so the Babylon roster appears
+                var old = JsonUtility.FromJson<CombatData>(File.ReadAllText(DataPath));
+                if (old != null && old.version >= CombatData.CurrentVersion) return;
+                File.Copy(DataPath, DataPath + ".v" + (old != null ? old.version : 0) + ".bak", true);
+                Debug.Log("Octagon: CombatData.json was version " + (old != null ? old.version : 0) + "; backed up and replaced with version " + CombatData.CurrentVersion + ".");
+                overwrite = true; overwriteSilently = true;
+            }
+            if (File.Exists(DataPath) && !Application.isBatchMode && !overwriteSilently && !EditorUtility.DisplayDialog("Overwrite tuned data?", DataPath + " will be replaced with built-in defaults.", "Overwrite", "Cancel")) return;
             var json = JsonUtility.ToJson(CombatData.CreateDefault(), true);
             File.WriteAllText(DataPath, json);
             AssetDatabase.ImportAsset(DataPath);
@@ -186,10 +199,10 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 002)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
-        [MenuItem("Octagon Clash/Build/Android APK (Build 002, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 002)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 002, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 003)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 003, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 003)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 003, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)
         {
@@ -204,6 +217,7 @@ namespace TBC.Octagon.Editor
             }
             var named = NamedBuildTarget.FromBuildTargetGroup(group);
             PlayerSettings.SetApplicationIdentifier(named, AppId);
+            Debug.Log("Octagon: " + OctagonArtPipeline.ApplyBranding());
             PlayerSettings.bundleVersion = Version;
             PlayerSettings.Android.bundleVersionCode = BuildNumber;
             PlayerSettings.iOS.buildNumber = BuildNumber.ToString();
@@ -214,7 +228,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build002-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build003-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;

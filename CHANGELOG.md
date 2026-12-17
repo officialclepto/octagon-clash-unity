@@ -1,4 +1,44 @@
 # Changes
+## Build 003 — Owner Art & Front End 0.3.0 (preview branch `build-003/owner-art`, from Build 002 `b1d1fbd`)
+### Removed
+- `com.unity.ai.assistant` 2.9.0-pre.2 from `Packages/manifest.json`. It failed Unity's analyzer (UAC0020) and stopped every project script from compiling. Its dependency `com.unity.cloud.gltfast` is removed with it from `packages-lock.json`.
+
+### Owner's models and animations in the game
+- 15 Babylon fighter GLBs plus the belt prop, converted to FBX with their PBR textures (`Docs/Art-Provenance.md`), imported as Humanoid. They are built into prefabs and an animation library by **Octagon Clash > Setup > Build Fighters and Animations**, which **Generate Native Scene & Assets** also runs.
+- 45 Mixamo clips, each with a mirrored copy. Strike clips are analysed on import: the striking limb, the start/impact/end frames and the reach.
+- `AnimatedFighterRig`:
+  - Locomotion blend (idle/step forward/back/left/right).
+  - Strike clips timed to the sim (windup → impact frame → recovery).
+  - Mirroring for southpaw and the other hand.
+  - Upper-body guard layer, reactions, knockdowns, KO, get-ups, shoot, takedown and victory clips.
+  - Spine/head aim and two-bone IK that lands strikes on the sim's target point.
+  - Clinch/ground/sprawl are blended from the procedural poser (no paired clips exist).
+- Babylon roster: Clepto (Chris Hoffman, "Cash Out", alt look), TP, Ben Kenny (champion), Shane Kenny, Hayden Smith, Joseph Hayden, Blake Bennett, James Sargent, Justus Hornbuckle, plus five create-a-fighter training partners. Each has height, weight, class, record and stats. `CombatData` version 3: older JSON is backed up and upgraded.
+
+### Front end
+- Title screen, main menu over the live arena, fighter select with portraits and stat bars, VS card. Keyboard, gamepad and touch navigation on every screen.
+- Modes: Fight Night, Title Fight (5 rounds, belt on the winner), Training Camp (sparring / defence / pads), Watch CPU vs CPU, Settings.
+- Courtney, the ring card girl, walks the canvas between rounds.
+
+### Graphics, logos, icons
+- Motor City MMA canvas mapped onto the octagon (art rotated 22.5° to match the cage). Fight Night apron banners, post logo pads, a centre-hung board, and the crowd photo on the back wall.
+- Anton / Barlow Condensed fonts, fighter portraits in the fight HUD, owner touch icons and stick.
+- App icon, Android adaptive icon, splash with the badge, product name "Octagon Clash", version 0.3.0 (build 3).
+
+### Fixed during verification
+- Every Babylon GLB carries an unskinned 1 m helper icosphere. The first conversion exported it, and it rendered as a large textured blob at each fighter's feet. `Tools/glb_to_fbx.py` now drops unskinned meshes from rigged characters.
+- The fighter rigs are rebound from the Babylon A-pose to a T-pose (baked into the mesh) for clean Humanoid retargeting.
+- Fight_Idle holds a long extended guard, so the stance base is now Mma_Idle, plus an upper-body guard layer while stepping.
+
+### Verified for this commit
+- Unity 6000.7.0f1 batch mode on a scratch copy of this branch (AI Assistant removed). It imported 16 models and 45 clips, built the prefabs, animation library and branding, compiled both assemblies with no errors or warnings in Octagon code, and ran `OctagonCI.RunAll`: **PASS 81 / FAIL 0**. New checks: animation library, owner models driving the attract fight, boot to title, title-fight belt, ring card girl. Captures added: title, main menu, fighter select, VS, belt, card girl, and two roster lineup shots of all 16 models.
+- **Not verified:** interactive Play in the Editor on your machine, any device, APK or Xcode build.
+
+### Known limits
+- The belt is worn as a chest sash, because there is no belt-raise clip. The card girl walks the canvas without a round card prop.
+- Clinch, ground, sprawl and ground strikes still use the procedural poser, because no paired clips exist.
+- The roster portraits come from the Babylon build. The create-a-fighter bodies are labelled TRAINING PARTNER.
+
 ## Build 002 — Native Combat 0.2.0 (preview branch `build-002/native-combat`)
 New native fighting layer in `Assets/TBC/Octagon` and a new default scene `Assets/Scenes/OctagonNative.unity`. Build 001 scene, scripts, material and menus are unchanged and still listed in Build Settings.
 

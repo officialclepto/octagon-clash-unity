@@ -15,7 +15,7 @@ namespace TBC.Octagon
 
         static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU" };
         static readonly int[] RoundOptions = { 1, 3, 5 };
-        const string BuildLabel = "Build 002 · 0.2.0";
+        const string BuildLabel = "Build 003 · 0.3.0";
 
         public CombatData Data { get; private set; }
         public FightSim Sim { get; private set; }
@@ -40,6 +40,14 @@ namespace TBC.Octagon
         QualityPreset quality;
         bool debug, muted;
         int pIdx, cIdx = 1, modeIdx, roundIdx = 1;
+        // front end (title -> main menu -> fighter select -> VS -> fight)
+        string fe = "title";
+        int mainFocus, attractP = -1, attractC = -1;
+        bool settingsOpen, pickingOpp, altLook, titleFight;
+        float feTimer;
+        GameObject belt;
+        SimpleClipPlayer cardGirl;
+        float cardGirlT;
         Difficulty difficulty = Difficulty.Normal;
         float fpsSmooth = 60, simMs;
         string announceCache = "";
@@ -104,7 +112,7 @@ namespace TBC.Octagon
             var c = new FightConfig
             {
                 fighterA = Data.fighters[pIdx].id, fighterB = Data.fighters[cIdx].id,
-                rounds = RoundOptions[roundIdx], roundSeconds = Data.rules.roundSeconds,
+                rounds = titleFight && !attract ? 5 : RoundOptions[roundIdx], roundSeconds = Data.rules.roundSeconds,
                 difficulty = difficulty, seed = Random.Range(1, int.MaxValue)
             };
             if (attract) { c.training = true; c.drill = TrainingDrill.Sparring; return c; }
@@ -120,10 +128,11 @@ namespace TBC.Octagon
         void BuildFight(FightConfig config, bool cpuA)
         {
             for (int i = 0; i < 2; i++) views[i]?.Destroy();
+            ClearCeremony();
             Sim = new FightSim(Data, config);
             for (int i = 0; i < 2; i++)
             {
-                views[i] = new FighterView(transform, Sim.f[i].def, mats, true);
+                views[i] = new FighterView(transform, Sim.f[i].def, mats, true, i == 0 && altLook && !cpuA);
                 prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]);
             }
             brainB = new CpuBrain(1, config.difficulty, config.seed) { drill = config.drill };
@@ -147,20 +156,51 @@ namespace TBC.Octagon
             hud.ClearCallouts();
             sfx.StartCrowd();
             string a = Sim.f[0].def.name, b = Sim.f[1].def.name;
-            hud.Announce(Sim.config.training ? ModeNames[modeIdx].Replace("MODE: ", "") : a + " vs " + b + " · " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : ""));
+            hud.Announce(Sim.config.training ? ModeNames[modeIdx].Replace("MODE: ", "") :
+                (titleFight ? "TITLE FIGHT · " : "") + a + " vs " + b + " · " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : ""));
         }
 
-        void EnterMenu()
+        void EnterMenu() => EnterFrontEnd("title");
+
+        /// <summary>Front-end screens. The CPU attract fight (the selected pair) keeps running behind the main menu.</summary>
+        void EnterFrontEnd(string screen)
         {
             state = AppState.Menu;
-            hud.ShowScreen("menu");
-            BuildFight(MakeConfig(true), true);
+            fe = screen;
+            feTimer = 0;
+            settingsOpen = false;
+            if (screen == "select") pickingOpp = false;
+            bool needAttract = Sim == null || attractP != pIdx || attractC != cIdx || brainA == null;
+            if (screen != "select" && screen != "vs" && needAttract)
+            {
+                BuildFight(MakeConfig(true), true);
+                attractP = pIdx; attractC = cIdx;
+            }
+            hud.ShowScreen(screen);
             RefreshMenu();
+        }
+
+        string ModeLine()
+        {
+            if (titleFight) return "TITLE FIGHT · 5 ROUNDS · THE BELT IS ON THE LINE";
+            switch (modeIdx)
+            {
+                case 0: return "FIGHT NIGHT · " + RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
+                case 4: return "WATCH · CPU vs CPU";
+                default: return ModeNames[modeIdx].Replace("MODE: ", "");
+            }
         }
 
         void RefreshMenu()
         {
             var p = Data.fighters[pIdx]; var c = Data.fighters[cIdx];
+            string diff = "CPU: " + difficulty.ToString().ToUpperInvariant();
+            string rounds = modeIdx >= 1 && modeIdx <= 3 ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
+            hud.SetMain(p, c, mainFocus, settingsOpen, diff, "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
+                "Octagon Clash · " + BuildLabel + " · Motor City MMA");
+            hud.SetSelect(Data.fighters, pIdx, cIdx, pickingOpp, ModeLine(), rounds, diff, !string.IsNullOrEmpty(p.altModel), altLook);
+            hud.SetVersus(p, c, altLook, titleFight ? "LIGHTWEIGHT TITLE FIGHT" : modeIdx == 4 ? "EXHIBITION" : modeIdx >= 1 && modeIdx <= 3 ? "TRAINING CAMP" : "MAIN EVENT",
+                "McMORRAN ARENA\nPORT HURON, MICHIGAN\n" + ModeLine());
             string footer = "KEYS  WASD move · J jab · K cross · U hook · I uppercut · O kick · L low kick · SPACE block · SHIFT level · Q/E slip · G grab · X stance · P pause · R reset · ENTER fight";
             hud.SetMenu(p, c, views[0] != null ? views[0].ModelNote : "", views[1] != null ? views[1].ModelNote : "",
                 ModeNames[modeIdx], "CPU: " + difficulty.ToString().ToUpperInvariant(), "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), footer);
@@ -181,20 +221,161 @@ namespace TBC.Octagon
         {
             switch (id)
             {
+                case "title-start": EnterFrontEnd("main"); break;
+                case "fightnight": titleFight = false; modeIdx = 0; EnterFrontEnd("select"); break;
+                case "titlefight": titleFight = true; modeIdx = 0; EnterFrontEnd("select"); break;
+                case "training": titleFight = false; modeIdx = 1; EnterFrontEnd("select"); break;
+                case "watch": titleFight = false; modeIdx = 4; EnterFrontEnd("select"); break;
+                case "settings": settingsOpen = !settingsOpen; RefreshMenu(); break;
+                case "back": EnterFrontEnd(fe == "select" ? "main" : "title"); break;
+                case "side": pickingOpp = !pickingOpp; RefreshMenu(); break;
+                case "look": altLook = !altLook; RefreshMenu(); break;
+                case "random":
+                {
+                    int r = Random.Range(0, Data.fighters.Length);
+                    if (pickingOpp) cIdx = r == pIdx ? (r + 1) % Data.fighters.Length : r; else pIdx = r == cIdx ? (r + 1) % Data.fighters.Length : r;
+                    if (string.IsNullOrEmpty(Data.fighters[pIdx].altModel)) altLook = false;
+                    RefreshMenu(); break;
+                }
+                case "vs-skip": if (fe == "vs") StartFightFromMenu(); break;
                 case "p-prev": pIdx = Cycle(pIdx, -1, cIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
                 case "p-next": pIdx = Cycle(pIdx, 1, cIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
                 case "c-prev": cIdx = Cycle(cIdx, -1, pIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
                 case "c-next": cIdx = Cycle(cIdx, 1, pIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
                 case "mode": modeIdx = (modeIdx + 1) % ModeNames.Length; RefreshMenu(); break;
                 case "difficulty": difficulty = (Difficulty)(((int)difficulty + 1) % 3); RefreshMenu(); break;
-                case "rounds": roundIdx = (roundIdx + 1) % RoundOptions.Length; RefreshMenu(); break;
+                case "rounds":
+                    if (fe == "select" && modeIdx >= 1 && modeIdx <= 3) modeIdx = modeIdx % 3 + 1;
+                    else if (!(fe == "select" && titleFight)) roundIdx = (roundIdx + 1) % RoundOptions.Length;
+                    RefreshMenu(); break;
                 case "quality": quality = (QualityPreset)(((int)quality + 1) % 3); ApplyQuality(); RefreshMenu(); RefreshPause(); break;
-                case "mute": muted = !muted; sfx.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); if (!muted) sfx.StartCrowd(); RefreshPause(); break;
-                case "start": StartFightFromMenu(); break;
+                case "mute": muted = !muted; sfx.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); if (!muted) sfx.StartCrowd(); RefreshPause(); RefreshMenu(); break;
+                case "start":
+                    if (state == AppState.Menu && fe != "vs") { EnterFrontEnd("vs"); }
+                    else StartFightFromMenu();
+                    break;
                 case "resume": state = AppState.Fight; hud.ShowScreen("fight"); break;
                 case "restart": case "rematch": StartFightFromMenu(); break;
-                case "select": EnterMenu(); break;
+                case "select": EnterFrontEnd("select"); break;
+                default:
+                    if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && k >= 0 && k < Data.fighters.Length) Pick(k);
+                    break;
             }
+        }
+
+        void Pick(int k)
+        {
+            if (!pickingOpp)
+            {
+                if (k == cIdx) cIdx = pIdx;
+                if (pIdx != k) altLook = false;
+                pIdx = k;
+                pickingOpp = true; // next tap picks the opponent
+            }
+            else
+            {
+                if (k == pIdx) pIdx = cIdx;
+                cIdx = k;
+            }
+            RefreshMenu();
+        }
+
+        void FrontEndInput()
+        {
+            var nav = input.NavPressed;
+            switch (fe)
+            {
+                case "title":
+                    if (input.ConfirmPressed || feTimer > .4f && input.Any) OnHudAction("title-start");
+                    break;
+                case "main":
+                    if (nav.y != 0) { mainFocus = (mainFocus - (int)Mathf.Sign(nav.y) + OctagonHud.MainItemCount) % OctagonHud.MainItemCount; RefreshMenu(); }
+                    if (input.ConfirmPressed) OnHudAction(new[] { "fightnight", "titlefight", "training", "watch", "settings" }[mainFocus]);
+                    if (input.BackPressed) EnterFrontEnd("title");
+                    break;
+                case "select":
+                {
+                    if (nav != Vector2.zero)
+                    {
+                        int n = Data.fighters.Length, cur = pickingOpp ? cIdx : pIdx;
+                        int next = cur + (int)nav.x - (int)nav.y * 5;
+                        next = (next % n + n) % n;
+                        if (pickingOpp) { if (next == pIdx) next = (next + (int)Mathf.Sign(nav.x + nav.y * -5) + n) % n; cIdx = next; }
+                        else { if (next == cIdx) next = (next + (int)Mathf.Sign(nav.x + nav.y * -5) + n) % n; pIdx = next; altLook = false; }
+                        RefreshMenu();
+                    }
+                    if (input.ConfirmPressed) { if (!pickingOpp) { pickingOpp = true; RefreshMenu(); } else OnHudAction("start"); }
+                    if (input.BackPressed) { if (pickingOpp) { pickingOpp = false; RefreshMenu(); } else EnterFrontEnd("main"); }
+                    break;
+                }
+                case "vs":
+                    if (feTimer > 3.2f || feTimer > .5f && input.ConfirmPressed) StartFightFromMenu();
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------ ceremony: ring card girl between rounds, belt for the title winner
+        void ClearCeremony()
+        {
+            cardGirl?.Destroy(); cardGirl = null;
+            if (belt != null) OctagonUtil.Kill(belt);
+            belt = null;
+        }
+
+        void UpdateCardGirl(float dt)
+        {
+            bool want = state == AppState.Fight && Sim.phase == FightPhase.RoundBreak && !Sim.config.training;
+            if (!want) { if (cardGirl != null) { cardGirl.Destroy(); cardGirl = null; } return; }
+            var lib = OctagonAnimLibrary.Load();
+            var walk = lib != null ? lib.Clip("Walking") : null;
+            if (cardGirl == null)
+            {
+                var ch = lib != null ? lib.Character("courtney") : null;
+                if (ch == null || walk == null) return;
+                cardGirl = new SimpleClipPlayer(ch.prefab, transform, 1.68f / Mathf.Max(.5f, ch.height));
+                if (!cardGirl.Valid) { cardGirl.Destroy(); cardGirl = null; return; }
+                cardGirlT = 0;
+            }
+            cardGirlT += dt;
+            // walks a lap of the canvas inside the fence, facing her direction of travel
+            const float radius = 2.6f, speed = .95f;
+            float ang = cardGirlT * speed / radius + Mathf.PI * .5f;
+            var pos = new Vector3(Mathf.Cos(ang) * radius, 0, Mathf.Sin(ang) * radius);
+            var tangent = new Vector3(-Mathf.Sin(ang), 0, Mathf.Cos(ang));
+            cardGirl.instance.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(tangent, Vector3.up));
+            cardGirl.Play(walk.clip, cardGirlT % walk.length);
+        }
+
+        void UpdateBelt()
+        {
+            if (!titleFight || belt != null || Sim.result == null || Sim.result.winner < 0 || Sim.config.training) return;
+            var lib = OctagonAnimLibrary.Load();
+            var w = Sim.f[Sim.result.winner];
+            var chest = views[Sim.result.winner]?.Bone(HumanBodyBones.UpperChest) ?? views[Sim.result.winner]?.Bone(HumanBodyBones.Chest);
+            if (lib == null || lib.belt == null || chest == null) return;
+            belt = Instantiate(lib.belt);
+            belt.name = "Championship belt";
+            // the belt prop is a flat strap: wear it as a sash across the chest (right shoulder to left hip), plate facing out
+            var mf = belt.GetComponentsInChildren<MeshFilter>();
+            var smr = belt.GetComponentsInChildren<SkinnedMeshRenderer>();
+            Bounds lb = mf.Length > 0 && mf[0].sharedMesh != null ? mf[0].sharedMesh.bounds : smr.Length > 0 && smr[0].sharedMesh != null ? smr[0].sharedMesh.bounds : new Bounds(Vector3.zero, Vector3.one);
+            var size = lb.size;
+            int thin = 0, lng = 0;
+            for (int k = 1; k < 3; k++) { if (size[k] < size[thin]) thin = k; if (size[k] > size[lng]) lng = k; }
+            if (lng == thin) lng = (thin + 1) % 3;
+            Vector3 Axis(int k) => k == 0 ? Vector3.right : k == 1 ? Vector3.up : Vector3.forward;
+            var f = new Vector3(Mathf.Sin(w.yaw), 0, Mathf.Cos(w.yaw));
+            var right = Vector3.Cross(Vector3.up, f);
+            var d = (right + Vector3.up * .9f).normalized;
+            // rotation taking the mesh's long axis to d and its thin axis to f
+            var from = Quaternion.LookRotation(Axis(lng), Axis(thin));
+            var to = Quaternion.LookRotation(d, f);
+            belt.transform.rotation = to * Quaternion.Inverse(from);
+            float scale = .78f / Mathf.Max(.01f, size[lng]);
+            belt.transform.localScale = Vector3.one * scale;
+            belt.transform.position = chest.position + f * .15f - belt.transform.rotation * (lb.center * scale);
+            belt.transform.SetParent(chest, true);
+            hud.Callout("AND NEW... CHAMPION!", new Color(1f, .82f, .3f));
         }
 
         int Cycle(int i, int dir, int avoid)
@@ -240,11 +421,11 @@ namespace TBC.Octagon
             switch (state)
             {
                 case AppState.Menu:
-                    if (input.ConfirmPressed) { StartFightFromMenu(); break; }
-                    if (input.NavPressed.x != 0) OnHudAction(input.NavPressed.x > 0 ? "p-next" : "p-prev");
-                    if (input.NavPressed.y != 0) OnHudAction(input.NavPressed.y > 0 ? "c-next" : "c-prev");
-                    StepSim(dt, true);
-                    RenderWorld(dt, FightCamera.Shot.Menu, 0);
+                    feTimer += dt;
+                    FrontEndInput();
+                    if (state != AppState.Menu) break;
+                    hud.UpdateFrontEnd(dt);
+                    if (fe == "title" || fe == "main") { StepSim(dt, true); RenderWorld(dt, FightCamera.Shot.Menu, 0); }
                     break;
                 case AppState.Fight:
                     if (input.PausePressed) { state = AppState.Paused; RefreshPause(); hud.ShowScreen("pause"); input.Clear(); break; }
@@ -254,7 +435,8 @@ namespace TBC.Octagon
                     if (Sim.phase == FightPhase.RoundBreak) UpdateBreak();
                     RenderWorld(dt, Sim.phase == FightPhase.Intro ? FightCamera.Shot.Intro : FightCamera.Shot.Broadcast, Sim.phase == FightPhase.Intro ? 1.8f - Sim.phaseTimer : 0);
                     hud.UpdateFight(Sim, dt, Sim.config.training, TrainingText());
-                    if (Sim.phase == FightPhase.Over) { state = AppState.PostFight; postTimer = 0; }
+                    UpdateCardGirl(dt);
+                    if (Sim.phase == FightPhase.Over) { state = AppState.PostFight; postTimer = 0; UpdateCardGirl(0); }
                     break;
                 case AppState.Paused:
                     if (input.PausePressed) { OnHudAction("resume"); break; }
@@ -265,6 +447,7 @@ namespace TBC.Octagon
                     postTimer += dt;
                     bool finish = Sim.result != null && (Sim.result.method == FightMethod.KO || Sim.result.method == FightMethod.TKO);
                     StepSim(dt * (finish && postTimer < 1.6f ? .35f : 1f), false);
+                    UpdateBelt();
                     RenderWorld(dt, FightCamera.Shot.Broadcast, 0);
                     hud.UpdateFight(Sim, dt, false, "");
                     if (postTimer > (finish ? 2.2f : 1.6f) || input.ConfirmPressed)
@@ -512,6 +695,7 @@ namespace TBC.Octagon
             acc = 0;
             RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
             if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, TrainingText());
+            if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             fx.Update(dt);
             arena.crowd.Render(dt, (float)Sim.time);
         }
@@ -524,6 +708,24 @@ namespace TBC.Octagon
         /// <summary>Feeds sim events to presentation (impact flashes, callouts) the same way the live loop does.</summary>
         public void DebugProcessEvents() => ProcessEvents(false);
 
+        /// <summary>CI: show a front-end screen ("title", "main", "select", "vs") with the given fighters.</summary>
+        public void DebugFrontEnd(string screen, int player, int cpu, bool title = false)
+        {
+            pIdx = player; cIdx = cpu; titleFight = title; modeIdx = 0;
+            EnterFrontEnd(screen);
+            if (screen == "select") { pickingOpp = true; RefreshMenu(); }
+        }
+        public string DebugFrontEndScreen => state == AppState.Menu ? fe : "";
+        /// <summary>CI: run the round-break ceremony and title belt without waiting for a real fight.</summary>
+        public void DebugCeremony(bool cardGirlOn, bool beltOn, float t)
+        {
+            if (cardGirlOn) { Sim.phase = FightPhase.RoundBreak; state = AppState.Fight; UpdateCardGirl(t); }
+            if (beltOn) { titleFight = true; UpdateBelt(); }
+        }
+        public GameObject DebugBelt => belt;
+        public void DebugClearCeremony() { ClearCeremony(); if (Sim != null) Sim.phase = FightPhase.Over; }
+        public SimpleClipPlayer DebugCardGirl => cardGirl;
+
         public void DebugStartFight(int mode, int player, int cpu)
         {
             modeIdx = mode; pIdx = player; cIdx = cpu;
@@ -534,6 +736,7 @@ namespace TBC.Octagon
         void OnDestroy()
         {
             for (int i = 0; i < 2; i++) views[i]?.Destroy();
+            ClearCeremony();
             hud?.Dispose();
             arena?.Dispose();
             sfx?.Dispose();

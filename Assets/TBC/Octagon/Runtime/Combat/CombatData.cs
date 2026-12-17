@@ -71,6 +71,10 @@ namespace TBC.Octagon
         public Color skin = new Color(.55f, .38f, .28f), shorts = new Color(.70f, .08f, .14f), gloves = new Color(.08f, .08f, .09f);
         public bool cleptoLook;
         public bool placeholderIdentity = true; // generic mannequin, not a real person's likeness
+        // Babylon roster profile (owner data) and the owner's model in Resources/Octagon/AnimLibrary
+        public string model = "", altModel = "", portrait = "";
+        public string fullName = "", hometown = "Port Huron, MI", record = "", weightClass = "", heightText = "", weightText = "";
+        public bool champion, trainingPartner;
         [NonSerialized] public Stance Stance;
         [NonSerialized] public StyleDef Style;
     }
@@ -92,7 +96,8 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CombatData
     {
-        public int version = 2;
+        public const int CurrentVersion = 3; // 3 = Build 003 Babylon roster
+        public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
         public FighterDef[] fighters;
@@ -119,6 +124,11 @@ namespace TBC.Octagon
             {
                 try { data = JsonUtility.FromJson<CombatData>(text.text); }
                 catch (Exception e) { Debug.LogWarning("Octagon: CombatData.json could not be parsed, using built-in defaults. " + e.Message); }
+            }
+            if (data != null && data.version < CurrentVersion)
+            {
+                Debug.LogWarning("Octagon: CombatData.json is version " + data.version + " (older roster). Using built-in version " + CurrentVersion + " data. Run Octagon Clash > Setup > Generate Native Scene & Assets to update the file.");
+                data = null;
             }
             if (data == null || data.moves == null || data.moves.Length == 0 || data.fighters == null || data.styles == null)
                 data = CreateDefault();
@@ -209,22 +219,36 @@ namespace TBC.Octagon
                     preferredRange = 1.30f, aggression = .60f, kickBias = .10f, grappleBias = .60f, counterBias = .30f, feintBias = .10f, bodyBias = .20f },
             };
 
+            FighterDef P(string id, string name, string full, string nick, string model, string style, string stance, string ht, float h, string wt, string cls,
+                string rec, float pow, float spd, float chin, float cardio, float reach, Color shorts, bool partner = false)
+                => new FighterDef
+                {
+                    id = id, name = name, fullName = full, nickname = nick, model = model, portrait = model, style = style, stance = stance,
+                    resource = "Octagon/Characters/" + model, height = h, heightText = ht, weightText = wt, weightClass = cls, record = rec,
+                    power = pow, speed = spd, chin = chin, cardio = cardio, reach = reach, shorts = shorts,
+                    skin = new Color(.62f, .45f, .35f), gloves = new Color(.07f, .07f, .08f), placeholderIdentity = partner, trainingPartner = partner
+                };
+            Color red = new Color(.72f, .08f, .14f), blue = new Color(.13f, .29f, .68f), gold = new Color(.85f, .62f, .12f), green = new Color(.12f, .48f, .32f);
+            // Babylon build roster (www/index.html PROF): names, nicknames, hometown, height/weight, records and stat multipliers.
             var fighters = new[]
             {
-                new FighterDef { id = "clepto", name = "CLEPTO", nickname = "Balanced striker", style = "balanced", stance = "Orthodox",
-                    resource = "Characters/Clepto", height = 1.80f, power = 1.02f, speed = 1.06f, chin = 1.0f, cardio = 1.02f, reach = 1.0f,
-                    skin = new Color(.45f, .30f, .22f), shorts = new Color(.72f, .08f, .14f), gloves = new Color(.07f, .07f, .08f),
-                    cleptoLook = true, placeholderIdentity = false },
-                new FighterDef { id = "tp", name = "TP", nickname = "Boxer", style = "boxer", stance = "Orthodox",
-                    resource = "Characters/TP", height = 1.78f, power = 1.06f, speed = 1.0f, chin = 1.08f, cardio = .98f, reach = .98f,
-                    skin = new Color(.50f, .34f, .25f), shorts = new Color(.13f, .29f, .68f), gloves = new Color(.85f, .85f, .88f), placeholderIdentity = false },
-                new FighterDef { id = "sparring_mt", name = "NAK MUAY", nickname = "Training partner · Muay Thai", style = "muaythai", stance = "Southpaw",
-                    resource = "Characters/SparringMuayThai", height = 1.82f, power = 1.0f, speed = .98f, chin = 1.0f, cardio = 1.05f, reach = 1.04f,
-                    skin = new Color(.78f, .60f, .46f), shorts = new Color(.95f, .62f, .12f), gloves = new Color(.62f, .05f, .08f) },
-                new FighterDef { id = "sparring_wr", name = "GRAPPLER", nickname = "Training partner · Wrestler", style = "wrestler", stance = "Orthodox",
-                    resource = "Characters/SparringWrestler", height = 1.77f, power = 1.03f, speed = .97f, chin = 1.05f, cardio = 1.08f, reach = .96f,
-                    skin = new Color(.66f, .47f, .36f), shorts = new Color(.12f, .48f, .32f), gloves = new Color(.10f, .10f, .12f) },
+                P("clepto", "CLEPTO", "CHRIS HOFFMAN", "\"Cash Out\"", "clepto", "balanced", "Orthodox", "5'11\"", 1.80f, "125 lb", "Flyweight", "", 1.0f, 1.06f, .98f, 1.06f, 1.0f, red),
+                P("tp", "TP", "TP", "\"Tone\"", "tp", "boxer", "Orthodox", "6'4\"", 1.93f, "235 lb", "Heavyweight", "", 1.12f, .95f, 1.08f, .96f, 1.04f, blue),
+                P("sparring_mt", "NAK MUAY", "TRAINING PARTNER", "Muay Thai", "cf_lean", "muaythai", "Southpaw", "5'11\"", 1.80f, "165 lb", "Training partner", "", 1.0f, .98f, 1.0f, 1.05f, 1.04f, gold, true),
+                P("sparring_wr", "GRAPPLER", "TRAINING PARTNER", "Wrestler", "cf_heavy", "wrestler", "Orthodox", "5'10\"", 1.77f, "205 lb", "Training partner", "", 1.03f, .97f, 1.05f, 1.08f, .96f, green, true),
+                P("ben", "BEN KENNY", "BEN KENNY", "Lightweight Champion", "ben", "balanced", "Orthodox", "6'0\"", 1.83f, "155 lb", "Lightweight", "", 1.06f, 1.04f, 1.06f, 1.06f, 1.03f, red),
+                P("shane", "SHANE KENNY", "SHANE KENNY", "Kickboxer", "shane", "muaythai", "Southpaw", "6'0\"", 1.83f, "145 lb", "Featherweight", "1-1-1", 1.02f, 1.06f, 1.0f, 1.05f, 1.04f, blue),
+                P("hayden", "HAYDEN SMITH", "HAYDEN SMITH", "Speed striker", "hayden", "boxer", "Southpaw", "5'4\"", 1.63f, "125 lb", "Flyweight", "1-1", .92f, 1.12f, .96f, 1.10f, .94f, red),
+                P("joseph", "JOSEPH HAYDEN", "JOSEPH HAYDEN", "Pressure fighter", "joseph", "balanced", "Orthodox", "5'7\"", 1.70f, "135 lb", "Bantamweight", "1-2", 1.0f, 1.04f, .98f, 1.0f, .97f, blue),
+                P("blake", "BLAKE BENNETT", "BLAKE BENNETT", "Wrestler", "blake", "wrestler", "Orthodox", "5'8\"", 1.73f, "135 lb", "Bantamweight", "3-3", .98f, 1.06f, 1.02f, 1.08f, .98f, green),
+                P("james", "JAMES SARGENT", "JAMES SARGENT", "Power striker", "james", "boxer", "Orthodox", "6'1\"", 1.85f, "185 lb", "Middleweight", "1-1", 1.10f, 1.0f, 1.05f, 1.0f, 1.04f, red),
+                P("justus", "JUSTUS HORNBUCKLE", "JUSTUS HORNBUCKLE", "Knockout artist", "justus", "boxer", "Orthodox", "6'2\"", 1.88f, "250 lb", "Heavyweight", "2-0", 1.18f, .92f, 1.12f, .95f, 1.06f, blue),
+                P("sparring_ath", "ATHLETE", "TRAINING PARTNER", "All-rounder", "cf_ath", "balanced", "Orthodox", "6'0\"", 1.83f, "170 lb", "Training partner", "", 1.0f, 1.02f, 1.02f, 1.02f, 1.0f, gold, true),
+                P("sparring_mid", "ROOKIE", "TRAINING PARTNER", "Prospect", "cf_mid", "balanced", "Orthodox", "5'9\"", 1.75f, "160 lb", "Training partner", "", .96f, 1.0f, .98f, 1.0f, .98f, blue, true),
+                P("sparring_fem", "STRIKER", "TRAINING PARTNER", "Boxer", "cf_fem", "boxer", "Orthodox", "5'6\"", 1.68f, "125 lb", "Training partner", "", .94f, 1.08f, .96f, 1.06f, .95f, red, true),
             };
+            fighters[0].cleptoLook = true; fighters[0].altModel = "chris"; fighters[0].record = "";
+            fighters[4].champion = true;
 
             return new CombatData { moves = moves.ToArray(), styles = styles, fighters = fighters, rules = new RulesDef() };
         }

@@ -15,11 +15,14 @@ namespace TBC.Octagon
         public bool UsingTouch { get; private set; }
         public bool PausePressed, ResetPressed, DebugPressed, ConfirmPressed, BackPressed, MutePressed;
         public Vector2 NavPressed;
+        /// <summary>Any key or gamepad button pressed this frame (title screen "press any button").</summary>
+        public bool Any;
 
         public void Poll(OctagonHud hud, Camera cam, FighterState me, FighterState op)
         {
             PausePressed = ResetPressed = DebugPressed = ConfirmPressed = BackPressed = MutePressed = false;
             NavPressed = Vector2.zero;
+            Any = false;
             var c = new FighterCommand();
             var k = Keyboard.current;
             Vector2 local = Vector2.zero, stick = Vector2.zero;
@@ -43,7 +46,7 @@ namespace TBC.Octagon
                 BackPressed |= k.backspaceKey.wasPressedThisFrame;
                 NavPressed.x += (k.rightArrowKey.wasPressedThisFrame ? 1 : 0) - (k.leftArrowKey.wasPressedThisFrame ? 1 : 0);
                 NavPressed.y += (k.upArrowKey.wasPressedThisFrame ? 1 : 0) - (k.downArrowKey.wasPressedThisFrame ? 1 : 0);
-                if (k.anyKey.wasPressedThisFrame) UsingTouch = false;
+                if (k.anyKey.wasPressedThisFrame) { UsingTouch = false; Any = true; }
             }
             var g = Gamepad.current;
             if (g != null)
@@ -64,6 +67,9 @@ namespace TBC.Octagon
                 ResetPressed |= g.selectButton.wasPressedThisFrame;
                 ConfirmPressed |= g.buttonSouth.wasPressedThisFrame;
                 NavPressed.x += (g.dpad.right.wasPressedThisFrame ? 1 : 0) - (g.dpad.left.wasPressedThisFrame ? 1 : 0);
+                NavPressed.y += (g.dpad.up.wasPressedThisFrame ? 1 : 0) - (g.dpad.down.wasPressedThisFrame ? 1 : 0);
+                BackPressed |= g.buttonEast.wasPressedThisFrame;
+                Any |= g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame || g.buttonEast.wasPressedThisFrame || g.buttonWest.wasPressedThisFrame || g.buttonNorth.wasPressedThisFrame;
             }
             if (hud != null)
             {

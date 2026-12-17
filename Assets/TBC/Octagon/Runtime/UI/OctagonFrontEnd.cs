@@ -1,0 +1,374 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// Front end: title, main menu (over the live 3D arena), fighter select with the Babylon roster portraits and stats, and the
+    /// VS card. All art is the owner's (Babylon build www/img, Motor City MMA logos); fonts are Anton and Barlow Condensed.
+    /// </summary>
+    public sealed partial class OctagonHud
+    {
+        GameObject titleRoot, mainRoot, selectRoot, vsRoot, bgTitle, bgSelect, bgShade;
+        readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+        float feTime, vsTime;
+
+        // title
+        Text tapT;
+        RectTransform titleBadge, titleBgRt;
+
+        // main
+        public const int MainItemCount = 5;
+        readonly Btn[] mainItems = new Btn[MainItemCount];
+        static readonly string[] MainIds = { "fightnight", "titlefight", "training", "watch", "settings" };
+        static readonly string[] MainLabels = { "FIGHT NIGHT", "TITLE FIGHT", "TRAINING CAMP", "WATCH CPU vs CPU", "SETTINGS" };
+        static readonly string[] MainHints =
+        {
+            "Quick fight · pick any two fighters · 3 rounds",
+            "Five rounds for the belt",
+            "Sparring, defence drill or pads with stats",
+            "Two CPUs fight while you watch",
+            "Difficulty, rounds, quality, sound"
+        };
+        Text mainHint, featNames, featInfo, buildLabel;
+        Image featA, featB;
+        GameObject settingsPanel;
+        Btn sDiff, sRounds, sQuality, sSound;
+
+        // select
+        readonly List<Btn> tiles = new List<Btn>();
+        readonly List<Image> tileFrames = new List<Image>();
+        readonly Image[] bigPortrait = new Image[2];
+        readonly Text[] selName = new Text[2], selNick = new Text[2], selInfo = new Text[2], selStyle = new Text[2], selSideT = new Text[2];
+        readonly RectTransform[,] statFill = new RectTransform[2, 4];
+        readonly Image[] sidePlate = new Image[2];
+        Text selTitle, selMode;
+        Btn sideBtn, lookBtn, roundsBtn, cpuBtn, startBtn, backBtn, randomBtn;
+
+        // vs
+        RectTransform vsLeft, vsRight, vsMid;
+        readonly Image[] vsPort = new Image[2];
+        readonly Text[] vsName = new Text[2], vsInfo = new Text[2];
+        Text vsEvent, vsHeadline, vsWord;
+
+        static readonly Color Red = new Color(.84f, .11f, .16f), Blue = new Color(.12f, .45f, .92f), Gold = new Color(1f, .78f, .25f);
+
+        Sprite Spr(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (sprites.TryGetValue(path, out var s)) return s;
+            s = Resources.Load<Sprite>("Octagon/UI/" + path);
+            sprites[path] = s;
+            return s;
+        }
+
+        public Sprite Portrait(FighterDef f) => Spr("Portraits/" + (string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait));
+
+        Image Picture(Transform parent, string name, Sprite s, Vector2 anchor, Vector2 pos, Vector2 size, bool keepAspect = true)
+        {
+            var img = Img(parent, name, Color.white, null);
+            img.sprite = s; img.preserveAspect = keepAspect;
+            img.enabled = s != null;
+            Place(img.rectTransform, anchor, pos, size);
+            return img;
+        }
+
+        /// <summary>Full-screen art that covers any aspect ratio (crops instead of letterboxing).</summary>
+        GameObject Cover(RectTransform canvasRt, string name, Sprite s, float shade)
+        {
+            var holder = R(canvasRt, name, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            holder.SetAsFirstSibling();
+            var img = Img(holder, "Art", s != null ? Color.white : new Color(.02f, .03f, .06f), null);
+            img.sprite = s;
+            var rt = img.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(.5f, .5f);
+            rt.sizeDelta = new Vector2(1600, 900);
+            var fit = img.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fit.aspectRatio = s != null ? s.rect.width / s.rect.height : 16f / 9f;
+            if (shade > 0) { var sh = Img(holder, "Shade", new Color(0, 0, 0, shade), null); Stretch(sh.rectTransform, 0, 0, 0, 0); }
+            return holder.gameObject;
+        }
+
+        Text Big(Transform parent, string s, int size, TextAnchor a, Color c)
+        {
+            var t = Label(parent, s, size, a, c, FontStyle.Normal);
+            t.font = display;
+            var o = t.GetComponent<Outline>(); o.effectDistance = new Vector2(2.5f, -2.5f); o.effectColor = new Color(0, 0, 0, .85f);
+            return t;
+        }
+
+        Btn MenuButton(Transform parent, string text, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize, string action)
+        {
+            var b = MakeButton(parent, text, anchor, pos, size, false, false, fontSize, menuButtons);
+            b.label.font = display;
+            b.click = () => OnAction?.Invoke(action);
+            return b;
+        }
+
+        void BuildFrontEnd(RectTransform canvasRt)
+        {
+            bgShade = Cover(canvasRt, "Background shade (menus over 3D)", null, 0);
+            bgShade.GetComponentInChildren<Image>().color = new Color(.0f, .0f, .02f, .0f);
+            bgSelect = Cover(canvasRt, "Background: select", Spr("select_bg"), .35f);
+            bgTitle = Cover(canvasRt, "Background: title", Spr("title_bg"), .05f);
+            titleBgRt = bgTitle.transform.GetChild(0) as RectTransform;
+
+            titleRoot = R(safe, "Title", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            mainRoot = R(safe, "Main menu", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            selectRoot = R(safe, "Fighter select", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            vsRoot = R(safe, "Versus", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+
+            // ---------------------------------------------------------------- title
+            var vign = Img(titleRoot.transform, "Lower shade", new Color(0, 0, 0, .55f), null);
+            Place(vign.rectTransform, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(4000, 300));
+            titleBadge = Picture(titleRoot.transform, "Motor City MMA badge", Spr("badge"), new Vector2(.5f, .5f), new Vector2(0, 150), new Vector2(300, 300)).rectTransform;
+            var tt = Big(titleRoot.transform, "OCTAGON CLASH", 120, TextAnchor.MiddleCenter, Color.white);
+            Place(tt.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -70), new Vector2(1400, 150));
+            var ts = Label(titleRoot.transform, "MOTOR CITY MMA  ·  McMORRAN ARENA  ·  PORT HURON, MI", 26, TextAnchor.MiddleCenter, new Color(1f, .32f, .3f), FontStyle.Bold);
+            Place(ts.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(1400, 40));
+            tapT = Big(titleRoot.transform, "TAP TO START", 36, TextAnchor.MiddleCenter, Color.white);
+            Place(tapT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 86), new Vector2(800, 60));
+            var tb = Label(titleRoot.transform, "BUILD 003 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
+            Place(tb.rectTransform, new Vector2(1, 0), new Vector2(-150, 20), new Vector2(280, 24));
+            var any = MakeButton(titleRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
+            any.idle = any.active = new Color(0, 0, 0, 0); any.bg.color = any.idle;
+            any.rt.SetAsFirstSibling();
+            any.click = () => OnAction?.Invoke("title-start");
+
+            // ---------------------------------------------------------------- main menu (live arena behind)
+            var left = Anchored(mainRoot.transform, "Menu column", new Vector2(0, .5f), new Vector2(250, 0), new Vector2(460, 2000));
+            var lp = Img(left, "Glass", new Color(.01f, .015f, .03f, .78f), null); Stretch(lp.rectTransform, 0, 0, 0, 0);
+            var edge = Img(left, "Edge", Red, null); edge.rectTransform.anchorMin = new Vector2(1, 0); edge.rectTransform.anchorMax = new Vector2(1, 1);
+            edge.rectTransform.offsetMin = new Vector2(-4, 0); edge.rectTransform.offsetMax = Vector2.zero;
+            Picture(mainRoot.transform, "Badge", Spr("badge"), new Vector2(0, 1), new Vector2(250, -96), new Vector2(150, 150));
+            var mt = Big(mainRoot.transform, "OCTAGON CLASH", 56, TextAnchor.MiddleCenter, Color.white);
+            Place(mt.rectTransform, new Vector2(0, 1), new Vector2(250, -206), new Vector2(440, 70));
+            var ms = Label(mainRoot.transform, "MOTOR CITY MMA · FIGHT NIGHT", 20, TextAnchor.MiddleCenter, new Color(1f, .35f, .32f), FontStyle.Bold);
+            Place(ms.rectTransform, new Vector2(0, 1), new Vector2(250, -248), new Vector2(440, 30));
+            for (int i = 0; i < MainItemCount; i++)
+            {
+                mainItems[i] = MenuButton(mainRoot.transform, MainLabels[i], new Vector2(0, 1), new Vector2(250, -318 - i * 74), new Vector2(380, 62), 30, MainIds[i]);
+                mainItems[i].idle = new Color(.08f, .10f, .15f, .9f);
+                mainItems[i].active = Red;
+            }
+            mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
+            Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
+
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -470), new Vector2(420, 380)).gameObject;
+            var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
+            var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
+            sDiff = MenuButton(settingsPanel.transform, "CPU", new Vector2(.5f, 1), new Vector2(0, -98), new Vector2(360, 56), 24, "difficulty");
+            sRounds = MenuButton(settingsPanel.transform, "ROUNDS", new Vector2(.5f, 1), new Vector2(0, -164), new Vector2(360, 56), 24, "rounds");
+            sQuality = MenuButton(settingsPanel.transform, "QUALITY", new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(360, 56), 24, "quality");
+            sSound = MenuButton(settingsPanel.transform, "SOUND", new Vector2(.5f, 1), new Vector2(0, -296), new Vector2(360, 56), 24, "mute");
+
+            var feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 0), new Vector2(-250, 170), new Vector2(440, 260));
+            var fp = Img(feat, "Glass", new Color(.01f, .015f, .03f, .8f), rounded); Stretch(fp.rectTransform, 0, 0, 0, 0);
+            var fh = Label(feat, "MAIN EVENT", 18, TextAnchor.UpperCenter, Gold, FontStyle.Bold); Stretch(fh.rectTransform, 0, 8, 0, 0);
+            featA = Picture(feat, "Red corner", null, new Vector2(.5f, .5f), new Vector2(-110, 18), new Vector2(140, 175));
+            featB = Picture(feat, "Blue corner", null, new Vector2(.5f, .5f), new Vector2(110, 18), new Vector2(140, 175));
+            var vs = Big(feat, "VS", 44, TextAnchor.MiddleCenter, Gold); Place(vs.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 18), new Vector2(80, 60));
+            featNames = Big(feat, "", 24, TextAnchor.LowerCenter, Color.white); Stretch(featNames.rectTransform, 8, 0, 8, 34);
+            featInfo = Label(feat, "", 15, TextAnchor.LowerCenter, new Color(.8f, .86f, .95f), FontStyle.Bold); Stretch(featInfo.rectTransform, 8, 0, 8, 10);
+            buildLabel = Label(mainRoot.transform, "", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .55f), FontStyle.Normal);
+            Place(buildLabel.rectTransform, new Vector2(1, 0), new Vector2(-250, 18), new Vector2(440, 22));
+            Picture(mainRoot.transform, "Banner", Spr("banner"), new Vector2(1, 1), new Vector2(-330, -40), new Vector2(600, 75));
+
+            // ---------------------------------------------------------------- fighter select
+            selTitle = Big(selectRoot.transform, "SELECT YOUR FIGHTER", 50, TextAnchor.MiddleCenter, Color.white);
+            Place(selTitle.rectTransform, new Vector2(.5f, 1), new Vector2(0, -42), new Vector2(900, 64));
+            selMode = Label(selectRoot.transform, "", 19, TextAnchor.MiddleCenter, Gold, FontStyle.Bold);
+            Place(selMode.rectTransform, new Vector2(.5f, 1), new Vector2(0, -86), new Vector2(900, 26));
+            for (int i = 0; i < 2; i++)
+            {
+                bool l = i == 0;
+                var panel = Anchored(selectRoot.transform, l ? "Red corner" : "Blue corner", new Vector2(l ? 0 : 1, .5f), new Vector2(l ? 200 : -200, 6), new Vector2(370, 600));
+                sidePlate[i] = Img(panel, "Plate", new Color(l ? .30f : .05f, .03f, l ? .05f : .25f, .72f), rounded); Stretch(sidePlate[i].rectTransform, 0, 0, 0, 0);
+                selSideT[i] = Label(panel, l ? "YOU · RED CORNER" : "OPPONENT · BLUE CORNER", 16, TextAnchor.UpperCenter, l ? new Color(1f, .5f, .5f) : new Color(.55f, .75f, 1f), FontStyle.Bold);
+                Stretch(selSideT[i].rectTransform, 0, 8, 0, 0);
+                bigPortrait[i] = Picture(panel, "Portrait", null, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(232, 290));
+                selName[i] = Big(panel, "", 36, TextAnchor.MiddleCenter, Color.white); Place(selName[i].rectTransform, new Vector2(.5f, 1), new Vector2(0, -340), new Vector2(360, 46));
+                selNick[i] = Label(panel, "", 18, TextAnchor.MiddleCenter, Gold, FontStyle.Bold); Place(selNick[i].rectTransform, new Vector2(.5f, 1), new Vector2(0, -372), new Vector2(360, 24));
+                selInfo[i] = Label(panel, "", 16, TextAnchor.UpperCenter, new Color(.86f, .9f, .97f), FontStyle.Bold); Place(selInfo[i].rectTransform, new Vector2(.5f, 1), new Vector2(0, -408), new Vector2(350, 44));
+                selStyle[i] = Label(panel, "", 16, TextAnchor.MiddleCenter, new Color(1f, .7f, .45f), FontStyle.Bold); Place(selStyle[i].rectTransform, new Vector2(.5f, 1), new Vector2(0, -446), new Vector2(350, 22));
+                string[] statNames = { "POWER", "SPEED", "CHIN", "CARDIO" };
+                for (int k = 0; k < 4; k++)
+                {
+                    var lab = Label(panel, statNames[k], 15, TextAnchor.MiddleLeft, new Color(.8f, .85f, .92f), FontStyle.Bold);
+                    Place(lab.rectTransform, new Vector2(.5f, 1), new Vector2(-110, -478 - k * 26), new Vector2(110, 22));
+                    var bg = Img(panel, "Stat bg", new Color(0, 0, 0, .55f), null);
+                    bg.rectTransform.anchorMin = bg.rectTransform.anchorMax = new Vector2(.5f, 1);
+                    bg.rectTransform.pivot = new Vector2(0, .5f);
+                    bg.rectTransform.anchoredPosition = new Vector2(-50, -478 - k * 26); bg.rectTransform.sizeDelta = new Vector2(200, 12);
+                    var fill = Img(bg.transform, "Stat", l ? Red : Blue, null);
+                    fill.rectTransform.anchorMin = new Vector2(0, 0); fill.rectTransform.anchorMax = new Vector2(0, 1); fill.rectTransform.pivot = new Vector2(0, .5f);
+                    fill.rectTransform.anchoredPosition = Vector2.zero; fill.rectTransform.sizeDelta = new Vector2(100, 0);
+                    statFill[i, k] = fill.rectTransform;
+                }
+            }
+            sideBtn = MenuButton(selectRoot.transform, "PICKING: YOU", new Vector2(.5f, 0), new Vector2(-250, 40), new Vector2(240, 52), 22, "side");
+            randomBtn = MenuButton(selectRoot.transform, "RANDOM", new Vector2(.5f, 0), new Vector2(-50, 40), new Vector2(140, 52), 22, "random");
+            lookBtn = MenuButton(selectRoot.transform, "ALT LOOK", new Vector2(.5f, 0), new Vector2(110, 40), new Vector2(160, 52), 22, "look");
+            roundsBtn = MenuButton(selectRoot.transform, "3 ROUNDS", new Vector2(.5f, 0), new Vector2(-250, 102), new Vector2(240, 48), 20, "rounds");
+            cpuBtn = MenuButton(selectRoot.transform, "CPU: NORMAL", new Vector2(.5f, 0), new Vector2(-30, 102), new Vector2(200, 48), 20, "difficulty");
+            backBtn = MenuButton(selectRoot.transform, "BACK", new Vector2(0, 0), new Vector2(90, 40), new Vector2(140, 52), 22, "back");
+            startBtn = MenuButton(selectRoot.transform, "FIGHT!", new Vector2(.5f, 0), new Vector2(310, 70), new Vector2(220, 92), 46, "start");
+            startBtn.idle = Red; startBtn.active = Gold; startBtn.bg.color = Red;
+
+            // ---------------------------------------------------------------- versus
+            var vsShade = Img(vsRoot.transform, "Shade", new Color(0, 0, 0, .35f), null); Stretch(vsShade.rectTransform, -400, -400, -400, -400);
+            for (int i = 0; i < 2; i++)
+            {
+                bool l = i == 0;
+                var side = Anchored(vsRoot.transform, l ? "Red" : "Blue", new Vector2(l ? 0 : 1, .5f), new Vector2(l ? 300 : -300, 10), new Vector2(560, 640));
+                var plate = Img(side, "Corner colour", new Color(l ? .55f : .06f, .04f, l ? .06f : .45f, .55f), null);
+                Stretch(plate.rectTransform, 0, 0, 0, 0);
+                vsPort[i] = Picture(side, "Portrait", null, new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(360, 450));
+                vsName[i] = Big(side, "", 58, TextAnchor.MiddleCenter, Color.white); Place(vsName[i].rectTransform, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(560, 72));
+                vsInfo[i] = Label(side, "", 20, TextAnchor.UpperCenter, new Color(.95f, .9f, .85f), FontStyle.Bold); Place(vsInfo[i].rectTransform, new Vector2(.5f, 0), new Vector2(0, 68), new Vector2(540, 90));
+                if (l) vsLeft = side; else vsRight = side;
+            }
+            vsMid = Anchored(vsRoot.transform, "Centre", new Vector2(.5f, .5f), Vector2.zero, new Vector2(400, 700));
+            Picture(vsMid, "Badge", Spr("badge"), new Vector2(.5f, 1), new Vector2(0, -90), new Vector2(150, 150));
+            vsHeadline = Label(vsMid, "", 20, TextAnchor.MiddleCenter, Gold, FontStyle.Bold); Place(vsHeadline.rectTransform, new Vector2(.5f, 1), new Vector2(0, -182), new Vector2(400, 50));
+            vsWord = Big(vsMid, "VS", 170, TextAnchor.MiddleCenter, Color.white); Place(vsWord.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -10), new Vector2(400, 200));
+            vsEvent = Label(vsMid, "", 20, TextAnchor.MiddleCenter, new Color(1f, .9f, .85f), FontStyle.Bold); Place(vsEvent.rectTransform, new Vector2(.5f, 0), new Vector2(0, 90), new Vector2(400, 80));
+            var skip = MakeButton(vsRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
+            skip.idle = skip.active = new Color(0, 0, 0, 0); skip.bg.color = skip.idle; skip.rt.SetAsFirstSibling();
+            skip.click = () => OnAction?.Invoke("vs-skip");
+        }
+
+        void ShowFrontEnd(string s)
+        {
+            titleRoot.SetActive(s == "title");
+            mainRoot.SetActive(s == "main");
+            selectRoot.SetActive(s == "select");
+            vsRoot.SetActive(s == "vs");
+            bgTitle.SetActive(s == "title");
+            bgSelect.SetActive(s == "select" || s == "vs");
+            bgShade.SetActive(false);
+            if (s == "vs") vsTime = 0;
+            if (s == "title") feTime = 0;
+        }
+
+        /// <summary>True while a full-screen picture covers the 3D view (the camera can skip rendering).</summary>
+        public bool CoversWorld => screen == "title" || screen == "select" || screen == "vs";
+
+        public void UpdateFrontEnd(float dt)
+        {
+            feTime += dt; vsTime += dt;
+            if (screen == "title")
+            {
+                var c = tapT.color; c.a = .55f + .45f * Mathf.Sin(feTime * 3.2f); tapT.color = c;
+                titleBgRt.localScale = Vector3.one * (1.02f + .04f * Mathf.Sin(feTime * .12f));
+                titleBadge.localScale = Vector3.one * (1f + .025f * Mathf.Sin(feTime * 1.4f));
+            }
+            if (screen == "vs")
+            {
+                float k = Ease(Mathf.Clamp01(vsTime / .45f));
+                vsLeft.anchoredPosition = new Vector2(Mathf.Lerp(-420, 300, k), 10);
+                vsRight.anchoredPosition = new Vector2(Mathf.Lerp(420, -300, k), 10);
+                float w = Mathf.Clamp01((vsTime - .35f) / .25f);
+                vsWord.rectTransform.localScale = Vector3.one * Mathf.Lerp(2.4f, 1f, Ease(w));
+                var c = vsWord.color; c.a = w; vsWord.color = c;
+            }
+            if (screen == "main" && mainFocus >= 0)
+                for (int i = 0; i < MainItemCount; i++)
+                    if (mainItems[i].pointer == int.MinValue) mainItems[i].bg.color = i == mainFocus ? new Color(.62f, .08f, .12f, .95f) : mainItems[i].idle;
+        }
+
+        static float Ease(float x) => 1 - (1 - x) * (1 - x) * (1 - x);
+
+        int mainFocus;
+        public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build)
+        {
+            mainFocus = focus;
+            mainHint.text = focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
+            settingsPanel.SetActive(settingsOpen);
+            sDiff.label.text = diff; sRounds.label.text = rounds; sQuality.label.text = quality; sSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
+            featA.sprite = Portrait(p); featA.enabled = featA.sprite != null;
+            featB.sprite = Portrait(c); featB.enabled = featB.sprite != null;
+            featNames.text = p.name + "  vs  " + c.name;
+            featInfo.text = (p.champion || c.champion ? "CHAMPION IN ACTION · " : "") + "McMORRAN ARENA";
+            buildLabel.text = build;
+        }
+
+        static float StatBar(float v) => Mathf.Clamp(.15f + (v - .88f) / .36f * .85f, .08f, 1f);
+
+        public void SetSelect(FighterDef[] roster, int p, int c, bool pickingOpponent, string mode, string rounds, string diff, bool altAvailable, bool alt)
+        {
+            while (tiles.Count < roster.Length)
+            {
+                int idx = tiles.Count;
+                int col = idx % 5, row = idx / 5;
+                var b = new Btn { round = false };
+                b.rt = Anchored(selectRoot.transform, "Tile " + roster[idx].id, new Vector2(.5f, .5f), new Vector2(-232 + col * 116, 196 - row * 148), new Vector2(110, 140));
+                b.bg = Img(b.rt, "Bg", new Color(.05f, .06f, .09f, .92f), rounded);
+                b.idle = new Color(.05f, .06f, .09f, .92f); b.active = new Color(.2f, .22f, .3f, .95f);
+                var pic = Img(b.rt, "Portrait", Color.white, null); pic.sprite = Portrait(roster[idx]); pic.preserveAspect = true; pic.enabled = pic.sprite != null;
+                Stretch(pic.rectTransform, 4, 4, 4, 26);
+                b.label = Label(b.rt, roster[idx].name, 14, TextAnchor.LowerCenter, Color.white, FontStyle.Bold);
+                Stretch(b.label.rectTransform, 2, 0, 2, 4);
+                if (roster[idx].champion) { var ch = Label(b.rt, "CHAMP", 13, TextAnchor.UpperRight, Gold, FontStyle.Bold); Stretch(ch.rectTransform, 0, 4, 6, 0); }
+                if (roster[idx].trainingPartner) { var ch = Label(b.rt, "PARTNER", 11, TextAnchor.UpperLeft, new Color(.7f, .8f, .9f), FontStyle.Bold); Stretch(ch.rectTransform, 6, 4, 0, 0); }
+                var frame = Img(b.rt, "Cursor", Color.clear, rounded); Stretch(frame.rectTransform, -5, -5, -5, -5);
+                frame.type = Image.Type.Sliced; frame.fillCenter = false; frame.pixelsPerUnitMultiplier = 3.5f; // thin outline that keeps the name readable
+                tileFrames.Add(frame);
+                b.click = () => OnAction?.Invoke("pick-" + idx);
+                tiles.Add(b); menuButtons.Add(b);
+            }
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                bool isP = i == p, isC = i == c;
+                tileFrames[i].color = isP && isC ? Gold : isP ? Red : isC ? Blue : Color.clear;
+                tiles[i].visible = i < roster.Length;
+                tiles[i].rt.gameObject.SetActive(i < roster.Length);
+            }
+            FighterDef[] f = { roster[p], roster[c] };
+            for (int i = 0; i < 2; i++)
+            {
+                var d = f[i];
+                bigPortrait[i].sprite = i == 0 && alt ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                bigPortrait[i].enabled = bigPortrait[i].sprite != null;
+                selName[i].text = d.name;
+                selNick[i].text = d.champion ? "LIGHTWEIGHT CHAMPION" : d.nickname;
+                string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;
+                selInfo[i].text = (d.fullName != d.name && !string.IsNullOrEmpty(d.fullName) ? d.fullName + "\n" : "") +
+                                  $"{d.heightText} · {d.weightText} · {d.weightClass}{rec}";
+                selStyle[i].text = (d.Style != null ? d.Style.name.ToUpperInvariant() : d.style.ToUpperInvariant()) + " · " + d.stance.ToUpperInvariant() + " · " + d.hometown.ToUpperInvariant();
+                float[] v = { d.power, d.speed, d.chin, d.cardio };
+                for (int k = 0; k < 4; k++) statFill[i, k].sizeDelta = new Vector2(200 * StatBar(v[k]), 0);
+                sidePlate[i].color = (i == 1) == pickingOpponent
+                    ? new Color(i == 0 ? .45f : .06f, .04f, i == 0 ? .07f : .38f, .82f)
+                    : new Color(i == 0 ? .22f : .03f, .02f, i == 0 ? .04f : .16f, .62f);
+            }
+            sideBtn.label.text = pickingOpponent ? "PICKING: OPPONENT" : "PICKING: YOU";
+            sideBtn.bg.color = sideBtn.idle = pickingOpponent ? new Color(.08f, .2f, .5f, .95f) : new Color(.5f, .07f, .1f, .95f);
+            lookBtn.visible = altAvailable; lookBtn.rt.gameObject.SetActive(altAvailable);
+            lookBtn.label.text = alt ? "LOOK: ALT" : "LOOK: MAIN";
+            roundsBtn.label.text = rounds; cpuBtn.label.text = diff;
+            selMode.text = mode;
+        }
+
+        public void SetVersus(FighterDef a, FighterDef b, bool altA, string headline, string eventLine)
+        {
+            FighterDef[] f = { a, b };
+            for (int i = 0; i < 2; i++)
+            {
+                var d = f[i];
+                vsPort[i].sprite = i == 0 && altA ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                vsPort[i].enabled = vsPort[i].sprite != null;
+                vsName[i].text = d.name;
+                string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;
+                vsInfo[i].text = (string.IsNullOrEmpty(d.nickname) ? "" : d.nickname + "\n") + $"{d.heightText} · {d.weightText}{rec}\n{d.hometown.ToUpperInvariant()}";
+            }
+            vsHeadline.text = headline;
+            vsEvent.text = eventLine;
+            vsTime = 0;
+        }
+
+        public float VersusTime => vsTime;
+    }
+}
