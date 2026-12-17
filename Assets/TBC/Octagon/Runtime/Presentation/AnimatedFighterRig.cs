@@ -56,6 +56,10 @@ namespace TBC.Octagon
         Vector3 savedHipsPos;
         readonly Quaternion hipsRest, headRest, footRestL, footRestR;
         public Proportions Measured;
+        /// <summary>Yaw of the model's bind pose relative to the root (0 = faces +Z). Diagnostics only.</summary>
+        public float BindFacingDegrees { get; private set; }
+        /// <summary>The model's current facing from its legs (for tests).</summary>
+        public Vector3 BodyForward => Vector3.ProjectOnPlane(Vector3.Cross(uLegR.position - uLegL.position, Vector3.up), Vector3.up).normalized;
         float procW;
         Vector3 lastPos;
         bool hasLast;
@@ -96,7 +100,13 @@ namespace TBC.Octagon
             blendBones = list.ToArray();
             savedRot = new Quaternion[blendBones.Length];
 
-            Quaternion inv = Quaternion.Inverse(root.rotation);
+            // Rest rotations are stored as if the model faced the root's +Z. The converted Babylon models face the other way in
+            // their bind pose, so measure the model's own facing (legs' right axis x up) and rotate it onto the root's forward.
+            Vector3 bindRight = uLegR.position - uLegL.position;
+            Vector3 bindFwd = Vector3.ProjectOnPlane(Vector3.Cross(bindRight, root.up), root.up);
+            Quaternion facing = bindFwd.sqrMagnitude > 1e-6f ? Quaternion.FromToRotation(bindFwd.normalized, root.forward) : Quaternion.identity;
+            BindFacingDegrees = Vector3.SignedAngle(root.forward, bindFwd, root.up);
+            Quaternion inv = Quaternion.Inverse(root.rotation) * facing;
             hipsRest = inv * hips.rotation; headRest = inv * head.rotation;
             footRestL = inv * footL.rotation; footRestR = inv * footR.rotation;
             Measure();

@@ -895,6 +895,10 @@ namespace TBC.Octagon
             else { SetMode(s, FighterMode.Stuffed, .30f); Emit(FightEventType.Callout, o.index, text: "CLINCH DENIED"); }
         }
 
+        /// <summary>Tests/captures only: put the fighters straight into a clinch or a completed takedown.</summary>
+        public void DebugStartClinch(int dominant) => StartClinch(f[dominant], f[1 - dominant]);
+        public void DebugStartTakedown(int top) => StartTakedown(f[top], f[1 - top], false, 0, false, "TAKEDOWN");
+
         void StartClinch(FighterState dom, FighterState other)
         {
             clinch = new ClinchState { dominant = dom.index };

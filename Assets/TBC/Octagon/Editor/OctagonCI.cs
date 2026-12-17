@@ -526,13 +526,26 @@ namespace TBC.Octagon.Editor
                 Scripted(dir, 1.0f, 0, () => new FighterCommand { jab = true }, () => new FighterCommand { slip = true, slipSide = 1 }, FightEventType.Evaded, "07_slip");
 
                 Settle(dir, .85f);
-                Drive(dir, 30, t => t == 0 ? new FighterCommand { grapple = true } : default, null);
-                Drive(dir, 20, t => t == 8 ? new FighterCommand { kick = true } : default, null);
+                sim.DebugStartClinch(0);
+                Drive(dir, 30, t => default, null);
+                FacingCheck(dir, "clinch");
+                Drive(dir, 20, t => t == 2 ? new FighterCommand { kick = true } : default, null);
                 dir.DebugRender(1f / 30); Shot(cam, rt, "08_clinch_knee");
 
-                Settle(dir, 1.6f);
-                Drive(dir, 110, t => t == 0 ? new FighterCommand { grapple = true, level = true } : t > 80 && t % 12 == 0 ? new FighterCommand { jab = true } : default, null);
+                Settle(dir, 1.0f);
+                sim.DebugStartTakedown(0);
+                Drive(dir, 90, t => default, null);
+                Check(sim.f[0].mode == FighterMode.Ground && sim.f[1].mode == FighterMode.Ground, $"forced takedown reaches the ground ({sim.f[0].mode}/{sim.f[1].mode})");
+                FacingCheck(dir, "ground");
+                PoseReport(dir, 0, "ground top");
                 dir.DebugRender(1f / 30); Shot(cam, rt, "09_ground_top");
+                Drive(dir, 40, t => t % 14 == 0 ? new FighterCommand { jab = true } : default, null);
+                dir.DebugRender(1f / 30); Shot(cam, rt, "09b_ground_strikes");
+                sim.ground.position = GroundPosition.Mount;
+                Drive(dir, 40, t => default, null);
+                FacingCheck(dir, "mount");
+                PoseReport(dir, 0, "mount top");
+                dir.DebugRender(1f / 30); Shot(cam, rt, "09c_full_mount");
 
                 Settle(dir, 1.0f);
                 sim.f[1].hp = 1;
@@ -599,6 +612,33 @@ namespace TBC.Octagon.Editor
                 foreach (var p in players) p.Destroy();
             }
             foreach (var v in dir.Views) v.root.gameObject.SetActive(true);
+        }
+
+        /// <summary>In procedural (clinch/ground) poses each owner model must face the way the pose solver says its pelvis faces.</summary>
+        static void FacingCheck(OctagonFightDirector dir, string what)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var v = dir.Views[i];
+                if (v.rig == null) continue;
+                var want = Vector3.ProjectOnPlane(v.poser.pose.pelvisRot * Vector3.forward, Vector3.up);
+                if (want.magnitude < .5f) { Info($"{what}: fighter {i} lying (pelvis faces up), facing not compared"); continue; }
+                float dot = Vector3.Dot(v.rig.BodyForward, want.normalized);
+                Check(dot > .5f, $"{what}: fighter {i} model faces its pose (dot {dot:0.00}, bind yaw {v.rig.BindFacingDegrees:0})");
+            }
+        }
+
+        static void PoseReport(OctagonFightDirector dir, int i, string what)
+        {
+            var v = dir.Views[i]; var p = v.poser.pose;
+            if (v.rig == null) return;
+            string F(Vector3 x) => $"({x.x:0.00},{x.y:0.00},{x.z:0.00})";
+            void Row(string n, Vector3 want, HumanBodyBones b) { var t = v.Bone(b); Info($"{what} {n}: pose {F(want)} bone {(t != null ? F(t.position) : "-")}"); }
+            Info($"{what}: fighter pos {F(dir.Sim.f[i].pos)} yaw {dir.Sim.f[i].yaw * Mathf.Rad2Deg:0}");
+            Row("pelvis", p.pelvis, HumanBodyBones.Hips); Row("neck", p.neck, HumanBodyBones.Neck); Row("head", p.head, HumanBodyBones.Head);
+            Row("shoulderL", p.shoulderL, HumanBodyBones.LeftUpperArm); Row("elbowL", p.elbowL, HumanBodyBones.LeftLowerArm); Row("handL", p.handL, HumanBodyBones.LeftHand);
+            Row("kneeL", p.kneeL, HumanBodyBones.LeftLowerLeg); Row("ankleL", p.ankleL, HumanBodyBones.LeftFoot);
+            Row("kneeR", p.kneeR, HumanBodyBones.RightLowerLeg); Row("ankleR", p.ankleR, HumanBodyBones.RightFoot);
         }
 
         static void Settle(OctagonFightDirector dir, float dist)
