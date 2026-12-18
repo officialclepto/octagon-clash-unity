@@ -23,11 +23,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.5.0";
-        public const int BuildNumber = 5;
-        public const string OutDir = "Builds/Build005";
+        public const string Version = "0.6.0";
+        public const int BuildNumber = 6;
+        public const string OutDir = "Builds/Build006";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 005)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 006)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -276,10 +276,10 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 005)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
-        [MenuItem("Octagon Clash/Build/Android APK (Build 005, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 005)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 005, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 006)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 006, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 006)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 006, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)
         {
@@ -305,7 +305,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build005-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build006-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;

@@ -695,6 +695,7 @@ namespace TBC.Octagon.Editor
                     dir.DebugRender(1f / 30); Shot(cam, rt, "13_cpu_vs_cpu_" + q.ToString().ToLowerInvariant());
                 }
                 CaptureBuild005(dir, cam, rt);
+                CaptureBuild006(dir, cam, rt);
                 dir.DebugSetQuality(QualityPreset.Quality);
                 Lineup(dir, cam, rt, lib);
                 cam.targetTexture = null;

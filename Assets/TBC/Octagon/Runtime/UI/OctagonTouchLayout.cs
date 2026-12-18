@@ -17,7 +17,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class TouchLayoutData
     {
-        public int version = 1;
+        public int version = OctagonHud.CurrentTouchLayoutVersion;
         public string scheme = "buttons";              // "buttons" or "swipe"
         public float scale = 1f, opacity = 1f;
         public bool lefty;
@@ -33,11 +33,14 @@ namespace TBC.Octagon
     public sealed partial class OctagonHud
     {
         public static readonly string[] TouchIds = { "block", "jab", "cross", "hook", "upper", "kick", "low", "grab", "slip", "level" };
-        // x, y (canvas units from the bottom-right of the safe area), size
+        /// <summary>2 (Build 006): the button scheme moved to two arcs round BLOCK; older saves get the new button positions once.</summary>
+        public const int CurrentTouchLayoutVersion = 2;
+        // x, y (canvas units from the bottom-right of the safe area), size. Build 006: punches on an inner arc 185 units round
+        // BLOCK (jab nearest the thumb's rest), kicks, slip and grab on an outer arc at 320, the level modifier beyond the slip.
         static readonly Vector3[] ButtonsDefault =
         {
-            new Vector3(-125, 125, 150), new Vector3(-305, 110, 112), new Vector3(-285, 240, 112), new Vector3(-195, 340, 104), new Vector3(-70, 300, 104),
-            new Vector3(-430, 170, 104), new Vector3(-430, 295, 104), new Vector3(-330, 385, 100), new Vector3(-450, 52, 92), new Vector3(-565, 110, 98),
+            new Vector3(-125, 125, 150), new Vector3(-307, 93, 112), new Vector3(-288, 212, 112), new Vector3(-200, 294, 104), new Vector3(-80, 305, 104),
+            new Vector3(-434, 208, 104), new Vector3(-370, 331, 104), new Vector3(-255, 417, 100), new Vector3(-440, 69, 92), new Vector3(-573, 86, 98),
         };
         // swipe scheme: punches and block are gestures, the other buttons arc around the gesture pad
         static readonly Vector3[] SwipeDefault =
@@ -143,6 +146,7 @@ namespace TBC.Octagon
             var def = DefaultLayout();
             if (d == null) return def;
             d.buttons ??= new List<TouchButtonPos>(); d.swipe ??= new List<TouchButtonPos>();
+            if (d.version < CurrentTouchLayoutVersion) { d.buttons = def.buttons; d.version = CurrentTouchLayoutVersion; } // new arcs; scale, opacity, hand and scheme kept
             // fill in buttons missing from an older save
             foreach (var list in new[] { (d.buttons, def.buttons), (d.swipe, def.swipe) })
                 foreach (var e in list.Item2) if (list.Item1.Find(x => x.id == e.id) == null) list.Item1.Add(e);

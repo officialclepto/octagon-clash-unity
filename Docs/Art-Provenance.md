@@ -52,5 +52,11 @@ Anton Regular and Barlow Condensed Bold (SIL Open Font License 1.1), the Babylon
 | `Resources/Octagon/UI/Portraits/<key>.png` | Colour-graded with `Tools/grade_portraits.py`: overexposed portraits pulled down, highlight roll-off, warmer white balance, vibrance, local contrast inside the silhouette and a soft key-light fall-off. Alpha unchanged. The ungraded originals are in this repository's history and in the Babylon repository. |
 | `Resources/Octagon/Audio/theme.ogg` | **Menu theme, supplied by the owner on 2026-12-17:** "Holiday Havoc", from the owner's stem export `Holiday Havoc Stems (143BPM) (1)/1 Lead Vocal.wav`. Despite its name that file is the instrumental: it has full bass, no gaps, and contains none of the lead-vocal stem. The first 0.4 s of silence was trimmed, +1.5 dB, a 1.5 s fade at the end so the loop restarts cleanly. OGG Vorbis q5, 3:12, 3.6 MB, in LFS. This repository is public, so anyone can download the track from it. Confirm the rights to the song before a store release. |
 
+## Build 006 — no new binary assets
+| Item | Source |
+|---|---|
+| Fighter gloves (fist, thumb, wrist cuff, strap) | Generated in code at runtime by `Runtime/Presentation/FighterGloves.cs`. Each model's wrist radius was measured from its own `Art/Fighters/<key>/<key>.fbx` with a Blender 4.2 script: the widest forearm section 5–35% of the way to the elbow, in units of forearm length. The FBX files are unchanged. |
+| Touch button art (face, gloss, ring, glow) | Generated in code by `Runtime/UI/OctagonHudArt.cs`. The icons are still the owner's Babylon icons in `Resources/Octagon/UI/Icons`. |
+
 ## Not used
 - `E:\UNITY GAMES\TBC-Legacy-Staging\Unleashed` GLBs, `Downloads\Clepto07` and `Clepto_Rig0x`. These belong to the Unleashed project (Clepto in street clothes), not Octagon Clash.

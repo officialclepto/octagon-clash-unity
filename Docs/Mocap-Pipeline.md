@@ -8,6 +8,8 @@ You asked for every MMA FBX mocap animation on the web to go into the game. Buil
 
 Instead, Build 005 makes adding clips a one-step job, and the game now uses **variants**: several takes of the same move rotate, so a fight stops repeating one jab and one head snap.
 
+> **Build 006: standing punches no longer play clips.** The jab, cross, hooks, uppercuts and body shots are built in code from body mechanics (`AnimatedFighterRig.Strikes.cs`), because the clips mirrored the legs (Clepto's left spun him round) and missed the target. Clips named `Lead_Jab`, `Cross_Punch`, `Hook` or `Uppercut` still import, but standing punches ignore them. Everything else in the table below still uses clips and takes new variants: kicks, clinch strikes, hit reactions, knockdowns and knockouts. Good punch mocap can still help: keep it in `Local/` and say so, and a later build can layer its upper-body motion under the new system (stance and aim kept).
+
 ## How to add clips
 
 1. Create the folder `Assets/TBC/Octagon/Art/Animations/Local/`. It is **git-ignored**, so licensed files stay on your machine.

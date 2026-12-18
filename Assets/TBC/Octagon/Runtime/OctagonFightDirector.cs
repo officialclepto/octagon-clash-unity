@@ -15,7 +15,7 @@ namespace TBC.Octagon
 
         static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU" };
         static readonly int[] RoundOptions = { 1, 3, 5 };
-        const string BuildLabel = "Build 005 · 0.5.0";
+        const string BuildLabel = "Build 006 · 0.6.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
 
         public CombatData Data { get; private set; }
@@ -154,6 +154,8 @@ namespace TBC.Octagon
                 views[i] = new FighterView(transform, Sim.f[i].def, mats, true, i == 0 && altLook && !cpuA);
                 prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]);
             }
+            // Build 006: each rig aims its strikes at the other fighter's rendered head and body
+            if (views[0].rig != null && views[1].rig != null) { views[0].rig.Opponent = views[1].rig; views[1].rig.Opponent = views[0].rig; }
             brainB = new CpuBrain(1, config.difficulty, config.seed) { drill = config.drill };
             brainA = cpuA ? new CpuBrain(0, config.difficulty, config.seed + 99) : null;
             acc = 0;

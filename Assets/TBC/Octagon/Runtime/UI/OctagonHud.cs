@@ -26,6 +26,7 @@ namespace TBC.Octagon
             public RectTransform rt; public Image bg; public Text label; public Action click;
             public bool round, hold, held, wasHeld, visible = true; public int pointer = int.MinValue;
             public Image ring; public Color ringColor = new Color(1, 1, 1, .35f);
+            public Image glow; public Color glowColor; // Build 006 button art: shown while held
             public Color idle = new Color(.10f, .12f, .16f, .78f), active = new Color(.95f, .55f, .18f, .95f);
             public bool Edge => held && !wasHeld;
         }
@@ -149,7 +150,7 @@ namespace TBC.Octagon
             roundT = Label(clockPlate, "ROUND 1", 17, TextAnchor.UpperCenter, new Color(1f, .72f, .3f), FontStyle.Bold); Stretch(roundT.rectTransform, 0, 7, 0, 0);
             clockT = Label(clockPlate, "1:30", 48, TextAnchor.LowerCenter, Color.white, FontStyle.Normal); Stretch(clockT.rectTransform, 0, 0, 0, 8);
             clockT.font = display;
-            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 005", 12, TextAnchor.LowerLeft, new Color(1, 1, 1, .28f), FontStyle.Normal);
+            buildT = Label(fightRoot.transform, "OCTAGON CLASH · MOTOR CITY MMA · BUILD 006", 12, TextAnchor.LowerLeft, new Color(1, 1, 1, .28f), FontStyle.Normal);
             Place(buildT.rectTransform, new Vector2(0, 0), new Vector2(316, 12), new Vector2(600, 18));
             bPause = MakeButton(fightRoot.transform, "II", new Vector2(.5f, 1), new Vector2(0, -132), new Vector2(64, 40), false, false, 20, fightButtons);
 
@@ -184,6 +185,7 @@ namespace TBC.Octagon
             // owner's touch icons (Babylon build) above each label
             Icon(bBlock, "ic_block"); Icon(bJab, "ic_jab"); Icon(bCross, "ic_jab"); Icon(bHook, "ic_hook"); Icon(bUpper, "ic_upper");
             Icon(bKick, "ic_kick"); Icon(bLow, "ic_kick"); Icon(bGrab, "ic_shoot"); Icon(bSlip, "ic_slip"); Icon(bLevel, "ic_special");
+            StyleTouchButtons();
             var stickSpr = Resources.Load<Sprite>("Octagon/UI/Icons/stick_base"); var knobSpr = Resources.Load<Sprite>("Octagon/UI/Icons/knob");
             stickBase = Img(touchRoot.transform, "Stick base", stickSpr != null ? new Color(1, 1, 1, .8f) : new Color(.08f, .10f, .14f, .55f), stickSpr != null ? stickSpr : circle).rectTransform;
             Place(stickBase, new Vector2(0, 0), new Vector2(150, 150), new Vector2(190, 190));
@@ -194,7 +196,7 @@ namespace TBC.Octagon
             var shade = Img(menuRoot.transform, "Shade", new Color(.01f, .015f, .03f, .55f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
             var title = Label(menuRoot.transform, "OCTAGON CLASH", 64, TextAnchor.UpperCenter, Color.white, FontStyle.Bold);
             Place(title.rectTransform, new Vector2(.5f, 1), new Vector2(0, -24), new Vector2(1000, 80));
-            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 005", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
+            var sub = Label(menuRoot.transform, "MOTOR CITY MMA · BUILD 006", 18, TextAnchor.UpperCenter, new Color(.95f, .55f, .18f), FontStyle.Bold);
             Place(sub.rectTransform, new Vector2(.5f, 1), new Vector2(0, -104), new Vector2(1000, 28));
             for (int i = 0; i < 2; i++)
             {
@@ -510,6 +512,7 @@ namespace TBC.Octagon
                     b.bg.color = b.held ? b.active : b.idle;
                     b.rt.localScale = Vector3.one * (b.held ? .9f : 1f);
                     if (b.ring != null) b.ring.color = b.held ? Color.white : b.ringColor;
+                    if (b.glow != null) b.glow.color = b.held ? b.glowColor : Color.clear;
                 }
                 bool stickFound = false;
                 foreach (var p in pointers)

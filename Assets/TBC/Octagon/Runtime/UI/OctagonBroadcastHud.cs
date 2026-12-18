@@ -224,24 +224,11 @@ namespace TBC.Octagon
             r.b.color = vb > va ? Color.white : new Color(.75f, .78f, .85f);
         }
 
-        /// <summary>Console-style touch buttons: glass fill, coloured rim per action family, press scale and flash.</summary>
+        /// <summary>The ring sprite the touch layout editor uses, and the pause button's glass fill. Build 004 also restyled the
+        /// fight buttons here; since Build 006 they are drawn by <c>StyleTouchButtons</c> (OctagonHudArt.cs) and left alone.</summary>
         void StyleTouch()
         {
-            var ring = ringSprite = MakeRing(128, 5f);
-            void S(Btn b, Color rim)
-            {
-                if (b == null) return;
-                b.idle = new Color(.02f, .03f, .05f, .74f);
-                b.active = new Color(rim.r, rim.g, rim.b, .92f);
-                b.bg.color = b.idle;
-                b.ring = Img(b.rt, "Rim", rim, ring);
-                Stretch(b.ring.rectTransform, -3, -3, -3, -3);
-                b.ring.transform.SetSiblingIndex(1);
-                b.ringColor = rim;
-            }
-            Color strike = new Color(1f, .58f, .18f), kick = new Color(.95f, .26f, .22f), def = new Color(.3f, .9f, .55f), mod = new Color(.35f, .65f, 1f), grap = new Color(1f, .82f, .3f), evade = new Color(.4f, .9f, 1f);
-            S(bJab, strike); S(bCross, strike); S(bHook, strike); S(bUpper, strike);
-            S(bKick, kick); S(bLow, kick); S(bBlock, def); S(bLevel, mod); S(bGrab, grap); S(bSlip, evade);
+            ringSprite = MakeRing(128, 5f);
             if (bPause != null) { bPause.idle = new Color(.03f, .04f, .07f, .7f); bPause.bg.color = bPause.idle; }
         }
 

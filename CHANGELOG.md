@@ -1,4 +1,47 @@
 # Changes
+## Build 006 — Fight Feel 0.6.0 (preview branch `build-006/fight-feel`, from Build 005 `5e6a9f8`)
+The fighting itself, after the first iPhone test: punches rebuilt from body mechanics, gloved fists instead of open hands, smoother transitions and a redesigned touch cluster. The fight rules and the startup sequence are unchanged.
+
+### Punches built from body mechanics (`AnimatedFighterRig.Strikes.cs`)
+- **Clepto's left is fixed.** The lead-hand clips were mirrored onto whichever hand threw, and mirroring a humanoid clip also mirrors the legs, so the feet swapped stance mid-punch and the fighter spun. The jab clip also dropped the shoulders about 30 cm, so the arm pointed up at the head.
+- Every standing punch (jab, cross, lead and rear hooks, uppercuts, body jab, body cross, liver hook, rear body hook) now keeps the stance clip on the legs and builds the strike on top:
+  - the hips and shoulders turn into the punch, with a small load the other way first;
+  - weight moves forward, the rear heel pivots and lifts, and the rear foot stays planted, then drags back in the recovery;
+  - the fist travels a straight, hooking (elbow up, forearm level) or rising path and turns over at impact;
+  - the other glove stays on the chin;
+  - body shots dip the level.
+- The timing still comes from the simulation's clock (windup, impact, recovery), so hitstop, combos and replays stay in sync.
+- Each fist lands on the opponent's **drawn** chin or body. The simulation's hurtboxes are an upright 1.80 m frame scaled by height; the models stand in a crouched stance with their heads lower. A whiff still falls short.
+- A shorter fighter rises a little into head shots aimed well above his shoulder.
+
+### Gloved fists (`FighterGloves.cs`)
+- The owner's models have open, flat hands with no finger bones, which looked like slap-boxing. Each hand bone now folds the hand away inside a padded 4 oz glove built in code:
+  - a fist with a knuckle pad and a tucked thumb, on the hand;
+  - a wrist cuff and strap, on the forearm, so a bent wrist slides inside the cuff.
+- Leather in the roster's glove colour; the strap is in the fighter's shorts colour.
+- Each model's cuff is sized from its own wrist, measured from the FBX.
+
+### Smoother motion
+- **Inertialization:** when a punch is cancelled into the next one, a hit interrupts a strike, or a block starts, the difference from the last drawn pose fades out over about 0.1 s, so nothing pops.
+
+### Touch controls (`OctagonHudArt.cs`)
+- New button art, drawn in code: a glass face with gloss and bevel, an accent ring, and a glow while held.
+- Colour-coded by move family: punches red, kicks amber, defence blue, grappling green.
+- The owner's icons are kept, now with a drop shadow. The cross icon is mirrored and the low-kick icon tilts down.
+- New default BUTTONS layout: punches on an inner arc round BLOCK, kicks, slip and grab on an outer arc, LEVEL beside the slip. Saved layouts get the new positions once; size, opacity, left-handed mirror and scheme are kept.
+
+### Tools and tests
+- **Strike lab** (`OctagonCI.RunStrikeLab`, `-labMoves jab,cross`) films every standing strike from three cameras and logs every bone per tick.
+- New CI checks:
+  - gloves on both fighters;
+  - six punches from Clepto (orthodox) and the four head punches from Shane (southpaw) keep the stance, run the new layer and land within 0.22 m of their target;
+  - every touch button wears the new art.
+- New captures: 16a–16c.
+- **Lab fix:** batch mode never advances a frame, and Unity skins each mesh once per frame. Earlier lab captures showed the fighters' skin frozen at its first pose. Captures now re-skin on every render.
+
+### Research
+- `Docs/Research-Build006.md` lists the open-source boxing and MMA projects studied and what was taken from each (techniques only, no code copied).
+
 ## Build 005 — Elite 0.5.0 (preview branch `build-005/elite`, from Build 004 `4c69241`)
 A career mode, new touch controls, haptics, smoother frame pacing, two new post effects and a drop-in path for licensed mocap. The fight rules are unchanged.
 

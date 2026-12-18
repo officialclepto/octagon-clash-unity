@@ -136,7 +136,7 @@ namespace TBC.Octagon
             Place(ts.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(1400, 40));
             tapT = Big(titleRoot.transform, "TAP TO START", 36, TextAnchor.MiddleCenter, Color.white);
             Place(tapT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 86), new Vector2(800, 60));
-            var tb = Label(titleRoot.transform, "BUILD 005 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
+            var tb = Label(titleRoot.transform, "BUILD 006 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
             Place(tb.rectTransform, new Vector2(1, 0), new Vector2(-150, 20), new Vector2(280, 24));
             var any = MakeButton(titleRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
             any.idle = any.active = new Color(0, 0, 0, 0); any.bg.color = any.idle;

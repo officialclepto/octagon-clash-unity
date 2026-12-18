@@ -4,11 +4,35 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **005 — Elite** (current) | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 005)** |
+| **006 — Fight Feel** (current) | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 006)** |
+| 005 — Elite | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 005) |
 | 004 — Next Level | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 004) |
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 006 — Fight Feel
+The fighting, after the first iPhone test. The full list is in `CHANGELOG.md`; the open-source boxing and MMA projects studied are in `Docs/Research-Build006.md`.
+- **Punches rebuilt from body mechanics:**
+  - every standing punch turns the hips and shoulders, shifts the weight, pivots the rear foot and lands on the opponent's chin or body, and the other glove stays on the chin;
+  - Clepto's left no longer spins him round: the mirrored clips swapped the feet;
+  - hooks come in with the elbow up, and body shots dip.
+- **Gloved fists:** padded 4 oz gloves with a strap in each fighter's colour replace the open, slap-boxing hands.
+- **Smoother:** pose changes (combos, hits, blocks) blend out over about 0.1 s instead of popping.
+- **New touch buttons:** glass buttons colour-coded by family (punches red, kicks amber, defence blue, grappling green) that glow when pressed, in two arcs round BLOCK. Saved layouts move to the new arcs once and keep their size, opacity and hand.
+- The startup sequence is unchanged.
+
+### First run and phone test (Build 006)
+Same as Build 005 below, with the `build-006/fight-feel` branch, the **(Build 006)** menu items and `Builds/Build006/`. The APK is `Builds/Build006/OctagonClash-Build006-0.6.0.apk`.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy of the project: 180 checks, including the 12 new Build 006 checks and the Android and iOS player-script compiles;
+- the screenshots were reviewed: gloves at a jab's impact, the new buttons idle and pressed, the swipe scheme, the left-handed mirror and the layout editor;
+- the strike lab filmed every standing strike, Clepto against TP, from three cameras, and the frames were reviewed;
+- the Android APK builds;
+- the iOS Xcode project exports.
+
+Not verified: interactive Play on your machine, and the APK or IPA on a phone. The punches were reviewed in time-stepped captures, not at full speed on a device.
 
 ## Build 005 — Elite
 Career mode, new touch controls, haptics, smoother frame pacing and a drop-in path for licensed mocap. The full list is in `CHANGELOG.md`; the research behind it is in `Docs/Research-Build005.md`.

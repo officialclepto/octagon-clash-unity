@@ -55,6 +55,7 @@ namespace TBC.Octagon
                 rig = new AnimatedFighterRig(lib, ch, root, def.height);
                 if (rig.Valid)
                 {
+                    rig.PutOnGloves(def.gloves, def.shorts);
                     Mode = ViewMode.Animated;
                     ModelNote = rig.Note;
                     poser = new FighterPoser(rig.Measured);

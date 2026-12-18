@@ -18,7 +18,7 @@ namespace TBC.Octagon
     /// - clinch and ground positions (no paired clips in the library yet) are posed by the procedural solver and cross-faded.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-    public sealed class AnimatedFighterRig
+    public sealed partial class AnimatedFighterRig
     {
         public bool Valid { get; private set; }
         public string Note { get; private set; } = "";
@@ -139,6 +139,10 @@ namespace TBC.Octagon
             Quaternion inv = Quaternion.Inverse(root.rotation) * facing;
             hipsRest = inv * hips.rotation; headRest = inv * head.rotation;
             footRestL = inv * footL.rotation; footRestR = inv * footR.rotation;
+            InitStrikes(); // reads the hand frames from the bind (T) pose, before any clip is evaluated
+            Material skin = null;
+            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>()) if (r.sharedMaterial != null) { skin = r.sharedMaterial; break; }
+            gloves = new FighterGloves(animator, character.key, bindFwd, skin); // measured in the bind pose too
             Measure();
             if (!BuildGraph()) return;
             Valid = true;
@@ -345,6 +349,7 @@ namespace TBC.Octagon
                 {
                     if (s.move == null) return default;
                     if (s.move.Context == MoveContext.Ground) { wantProc = 1; return default; }
+                    if (IsProceduralPunch(s.move)) return default; // Build 006: body mechanics + IK over the stance (Strikes.cs)
                     string n = StrikeClip(s.move);
                     var c = n != null ? lib.Variant(n, s.moveInstance) : null;
                     if (c == null) { wantProc = 1; return default; }
@@ -439,7 +444,10 @@ namespace TBC.Octagon
             Vector3 v = Vector3.zero;
             if (hasLast && dt > 1e-4f) v = (s.pos - lastPos) / dt;
             lastPos = s.pos; hasLast = true;
-            if (v.magnitude > 8f) v = Vector3.zero; // teleports (round reset, replay jumps)
+            if (v.magnitude > 8f) { v = Vector3.zero; haveLast = false; inertAge = 9; } // teleports (round reset, replay jumps)
+            UpdateStrikeState(s, other, dt);
+            if (s.mode != lastMode) { Inertialize(s.mode == FighterMode.Hitstun || s.mode == FighterMode.Blockstun ? .09f : .14f); lastMode = s.mode; }
+            v *= 1 - strikeW; // a punch keeps the stance under it: the rear foot plants, the lead foot rides the lunge
 
             // ---- locomotion weights from velocity in the fighter's frame
             float vx = Vector3.Dot(v, s.Right), vz = Vector3.Dot(v, s.Forward);
@@ -509,7 +517,7 @@ namespace TBC.Octagon
                 stanceT = (stanceT + dt) % stanceGuard.length;
                 for (int m = 0; m < 2; m++) if (overIdx[4 + m] >= 0) over.GetInput(overIdx[4 + m]).SetTime(stanceT);
             }
-            bool tight = s.mode == FighterMode.Neutral || s.mode == FighterMode.Blockstun || s.mode == FighterMode.Slip;
+            bool tight = s.mode == FighterMode.Neutral || s.mode == FighterMode.Blockstun || s.mode == FighterMode.Slip || strikeW > 0;
             for (int k = 0; k < 6; k++)
             {
                 if (overIdx[k] < 0) continue;
@@ -548,11 +556,13 @@ namespace TBC.Octagon
             float clipW = 1 - procW;
             if (clipW > .01f && Standing(s))
             {
-                AimHead(s, clipW);
+                if (strikeW < 1) AimHead(s, clipW * (1 - strikeW));
+                if (strikeW > 0) ApplyStrike(s, other, strikeW * clipW);
                 StrikeIk(s, other, clipW);
                 Condition(s, dt, clipW);
             }
             ApplyReactions(dt);
+            ApplyInertialization(dt);
         }
 
         // ------------------------------------------------------------------ Build 004: reactions and condition
@@ -688,14 +698,14 @@ namespace TBC.Octagon
         /// <summary>Pull the striking limb onto the sim's strike path around the impact frames.</summary>
         void StrikeIk(FighterState s, FighterState o, float weight)
         {
-            if (s.mode != FighterMode.Attack || s.move == null || s.move.Context != MoveContext.Stand) return;
+            if (s.mode != FighterMode.Attack || s.move == null || s.move.Context != MoveContext.Stand || IsProceduralPunch(s.move)) return;
             float su = Mathf.Max(.001f, s.Startup), ae = s.ActiveEnd, rc = Mathf.Max(.001f, s.TotalTime - ae);
             float k;
             if (s.moveTime < su) k = CombatGeometry.Smooth((s.moveTime / su - .45f) / .55f);
             else if (s.moveTime < ae) k = 1;
             else k = 1 - CombatGeometry.Smooth((s.moveTime - ae) / (rc * .55f));
             if (k <= .001f) return;
-            Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
+            Vector3 tip = VisualStrikePoint(s, o, CombatGeometry.StrikeTip(s, s.moveTime));
             bool left = CombatGeometry.LimbSide(s, s.move.Limb) < 0;
             if (s.move.IsKick)
             {
@@ -753,9 +763,16 @@ namespace TBC.Octagon
 
         public Transform Bone(HumanBodyBones b) => animator != null ? animator.GetBoneTransform(b) : null;
 
+        FighterGloves gloves;
+
+        /// <summary>Build 006: folds the open hands into gloved fists (leather and strap colours from the roster).</summary>
+        public void PutOnGloves(Color leather, Color strap) => gloves?.Attach(leather, strap);
+        public bool WearingGloves => gloves != null && gloves.Attached;
+
         public void Destroy()
         {
             if (graph.IsValid()) graph.Destroy();
+            gloves?.Destroy();
             foreach (var m in skinMats) OctagonUtil.Kill(m);
             skinMats.Clear();
             if (instance != null) OctagonUtil.Kill(instance);
