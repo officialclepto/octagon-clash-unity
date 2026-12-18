@@ -30,7 +30,8 @@ Verified for this commit:
 - the screenshots were reviewed: gloves at a jab's impact, the new buttons idle and pressed, the swipe scheme, the left-handed mirror and the layout editor;
 - the strike lab filmed every standing strike, Clepto against TP, from three cameras, and the frames were reviewed;
 - the Android APK builds;
-- the iOS Xcode project exports.
+- the iOS Xcode project exports;
+- that export builds into an unsigned iPhone IPA on a GitHub macOS runner (Xcode 26.3): 96 MB, arm64, version 0.6.0 (6).
 
 Not verified: interactive Play on your machine, and the APK or IPA on a phone. The punches were reviewed in time-stepped captures, not at full speed on a device.
 
