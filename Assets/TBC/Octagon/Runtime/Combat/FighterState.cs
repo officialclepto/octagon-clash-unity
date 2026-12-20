@@ -21,20 +21,27 @@ namespace TBC.Octagon
         public bool level;       // held: punches go to the body, the kick goes to the head, block becomes a body guard
         public bool jab, cross, hook, uppercut, kick, lowKick, grapple, slip, switchStance; // edges
         public int slipSide;     // -1 left, +1 right, 0 = lead side / pull back when retreating
+        // Build 007: punch buttons held (not edges). Holding the button that threw a punch loads it into a power shot.
+        public bool jabHeld, crossHeld, hookHeld, uppercutHeld;
+        // Build 007 sway: a flick that picks the slip's direction (-1, +1, 2 = pull back) after it started (one tick, like an edge)
+        public int slipSteer;
 
         public bool AnyStrike => jab || cross || hook || uppercut || kick || lowKick;
 
         public void Merge(in FighterCommand o)
         {
             move = o.move; block = o.block; level = o.level;
+            jabHeld = o.jabHeld; crossHeld = o.crossHeld; hookHeld = o.hookHeld; uppercutHeld = o.uppercutHeld;
             jab |= o.jab; cross |= o.cross; hook |= o.hook; uppercut |= o.uppercut; kick |= o.kick; lowKick |= o.lowKick;
             grapple |= o.grapple; slip |= o.slip; switchStance |= o.switchStance;
             if (o.slip) slipSide = o.slipSide;
+            if (o.slipSteer != 0) slipSteer = o.slipSteer;
         }
 
         public void ClearEdges()
         {
             jab = cross = hook = uppercut = kick = lowKick = grapple = slip = switchStance = false;
+            slipSteer = 0;
         }
     }
 
@@ -92,6 +99,23 @@ namespace TBC.Octagon
         public float grappleCooldown;
         public int groundUnanswered;
         public float groundUnansweredTimer;
+        // Build 007: which hand (-1 left, +1 right) throws the current ground strike, and whether it goes to the body
+        public int strikeHand;
+        public bool strikeBody;
+        /// <summary>Build 007: how the fighter left the mat (Top or Bottom; None = was on their feet), for as long as the KO or the
+        /// GetUp that followed lasts. A fighter stopped on the mat stays down where they are, the other one rises off the knees or the back.</summary>
+        public GrappleRole offMat;
+        /// <summary>Build 007: taken down while already on the canvas (a pounce after a knockdown), so no second fall is played.</summary>
+        public bool downed;
+        /// <summary>Build 007: the takedown is a reversal on the mat (a sweep, or a bridge and roll): both stay down and turn over.</summary>
+        public bool rolling;
+        // Build 007 power punches: the button that threw the current strike, whether it is still held, how long it has been
+        // held (-1 = not loading), the power the shot carries (0 = ordinary, .35..1 = loaded) and windup time owed (+) or
+        // recovery drag (-) from the charge
+        public ActionRequest moveButton;
+        public bool strikeHeldNow;
+        public float chargeHold = -1f, power, chargeLag;
+        public bool Charging => move != null && chargeHold >= FightSim.PowerThreshold && strikeHeldNow && moveTime < Startup;
 
         public FightStats stats;
         public float roundDamageDealt;
@@ -127,6 +151,8 @@ namespace TBC.Octagon
             guard = o.guard; blockHeld = o.blockHeld; slipSide = o.slipSide; counterWindow = o.counterWindow; hitReactYaw = o.hitReactYaw;
             lastHitTime = o.lastHitTime; lastHitLevel = o.lastHitLevel; lastHitBlocked = o.lastHitBlocked;
             role = o.role; grappleCooldown = o.grappleCooldown; groundUnanswered = o.groundUnanswered; groundUnansweredTimer = o.groundUnansweredTimer;
+            strikeHand = o.strikeHand; strikeBody = o.strikeBody; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
+            moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             stats = o.stats; roundDamageDealt = o.roundDamageDealt; roundSigLanded = o.roundSigLanded;
             roundKnockdownsScored = o.roundKnockdownsScored; roundTakedowns = o.roundTakedowns; roundControl = o.roundControl;
         }
@@ -135,7 +161,8 @@ namespace TBC.Octagon
     public enum FightEventType
     {
         Hit, Blocked, Whiff, Evaded, Checked, Counter, Feint, Knockdown, KO, TKO, ClinchStart, ClinchBreak, ClinchReversal,
-        TakedownAttempt, TakedownLanded, Sprawled, GroundPass, Sweep, StandUp, RoundStart, RoundEnd, FightEnd, Callout, Bell, StanceSwitch
+        TakedownAttempt, TakedownLanded, Sprawled, GroundPass, Sweep, StandUp, RoundStart, RoundEnd, FightEnd, Callout, Bell, StanceSwitch,
+        PowerShot, Parry // Build 007: a loaded punch is released; a block timed into the punch knocks it away
     }
 
     public struct FightEvent

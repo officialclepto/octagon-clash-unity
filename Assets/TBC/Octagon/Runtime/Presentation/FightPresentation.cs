@@ -11,8 +11,18 @@ namespace TBC.Octagon
         float side = 1, shake, fovKick;
         bool init;
 
-        public enum Shot { Broadcast, ReplayLow, ReplayHigh, ReplayShoulder, Intro, Menu, WalkoutA, WalkoutB, Finish }
+        public enum Shot { Broadcast, ReplayLow, ReplayHigh, ReplayShoulder, Intro, Menu, WalkoutA, WalkoutB, Finish, WalkWide, WalkTrack, Stage }
         float sway;
+        /// <summary>Build 007 ramp walkouts: which fighter walks (0 = a, 1 = b) and where their ramp meets the cage stage.</summary>
+        public int walker;
+        /// <summary>Replays, second camera: what it looks at and from which side (ReplayScout finds both).</summary>
+        public Vector3 replayFocus, replayCrown, replayDir = Vector3.back;
+        public Vector3 walkEnd, walkLead;
+        /// <summary>Build 007 create-a-fighter: the free part of the screen (viewport 0..1) fighter A stands in, the heights
+        /// above the mat that have to fit in it, the width they need, and the side of the fighter the camera works from.</summary>
+        public Rect stageArea = new Rect(0, 0, 1, 1);
+        public float stageLow = -.07f, stageHigh = 2f, stageWide = 1.15f;
+        public Vector3 stageSide = Vector3.back;
 
         public FightCamera(Camera c) { cam = c; }
         Shot lastShot = Shot.Broadcast;
@@ -22,11 +32,12 @@ namespace TBC.Octagon
         public bool JustCut { get; private set; }
         float lastShotTime;
         /// <summary>Where the shot is looking (depth-of-field focus).</summary>
-        public Vector3 Focus => look;
+        public Vector3 Focus => lastShot == Shot.Finish ? finishFocus : look;
 
         public void Shake(float amount) { shake = Mathf.Max(shake, amount); }
         public void Punch(float fov) { fovKick = Mathf.Max(fovKick, fov); }
         public void Snap() { init = false; }
+        int lastWalker;
 
         public void Update(FighterState a, FighterState b, GroundState ground, float dt, Shot shot, float shotTime = 0)
         {
@@ -43,18 +54,65 @@ namespace TBC.Octagon
             }
             else side = 1f; // fighter A (the player, left HUD bar) starts on screen-left
 
-            bool grounded = ground != null || a.mode == FighterMode.Takedown || b.mode == FighterMode.Takedown;
+            bool grounded = ground != null || a.mode == FighterMode.Takedown || b.mode == FighterMode.Takedown ||
+                            a.mode == FighterMode.KO && a.offMat != GrappleRole.None || b.mode == FighterMode.KO && b.offMat != GrappleRole.None; // stopped on the mat
             bool clinch = a.mode == FighterMode.Clinch;
             bool down = a.IsDown || b.IsDown;
-            float dist = Mathf.Clamp(2.7f + sep * .85f, 2.9f, 5.2f);
-            float height = 1.55f, lookY = 1.12f;
-            if (clinch) { dist = 2.6f; height = 1.5f; }
-            if (grounded) { dist = 2.8f; height = 1.85f; lookY = .38f; }
-            if (down) { lookY = .7f; }
+            // Build 007: the broadcast shot is framed, not set at a fixed distance. It wants a little more room than Build 006
+            // (whose 2.9 m minimum cut the tall fighters' heads off under the HUD bars on a phone), keeps the camera inside the
+            // fence by swinging toward the open cage, and widens the lens when there is still no room to back out.
+            float headTop = 1.80f * Mathf.Max(a.Scale, b.Scale) + .16f;
+            float want = Mathf.Clamp(2.95f + sep * .85f, 3.3f, 5.6f);
+            float height = 1.5f, lookY = headTop * .5f + .14f;
+            if (clinch) { want = 3.2f; height = 1.5f; }
+            if (grounded)
+            {
+                // the kneeling fighter's head stays under the callouts. A takedown is framed standing first and follows the two of them down
+                float low = Mathf.Min(Lowered(a), Lowered(b));
+                want = Mathf.Lerp(want, 3.1f, low); height = Mathf.Lerp(height, 1.9f, low); lookY = Mathf.Lerp(lookY, .56f, low);
+            }
+            if (down) { lookY = Mathf.Min(lookY, .75f); }
+
+            Vector3 baseDir = perp * side;
+            if (shot == Shot.Broadcast)
+            {
+                float bestAng = 0, bestScore = float.MinValue;
+                for (int k = 0; k < SwingSteps.Length; k++)
+                {
+                    float ang = SwingSteps[k];
+                    float room = RoomInside(mid, Quaternion.AngleAxis(ang, Vector3.up) * baseDir, CageRoom);
+                    float score = Mathf.Min(room, want) * 10f - Mathf.Abs(ang) * .02f + (Mathf.Abs(ang - swing) < 6f ? .3f : 0f);
+                    if (score > bestScore) { bestScore = score; bestAng = ang; }
+                }
+                swing = init ? Mathf.MoveTowards(swing, bestAng, 45f * dt) : bestAng;
+            }
+            else swing = Mathf.MoveTowards(swing, 0, 90f * dt);
+            Vector3 camDir = Quaternion.AngleAxis(swing, Vector3.up) * baseDir;
+            float dist = Mathf.Min(want, Mathf.Max(1.6f, RoomInside(mid, camDir, CageRoom)));
+            height += Mathf.Min(.9f, (want - dist) * .35f);
 
             Vector3 targetLook = mid + Vector3.up * lookY;
-            Vector3 target = mid + perp * (side * dist) + Vector3.up * height - axis * .15f;
-            float fov = 42f;
+            Vector3 target = mid + camDir * dist + Vector3.up * height - axis * .15f;
+            float fov = BaseFov;
+            if (shot == Shot.Broadcast)
+            {
+                int n = 0;
+                AddKeys(a, axis, ref n); AddKeys(b, axis, ref n);
+                float need = NeededTan(target, targetLook, n, cam.aspect, out float top, out float bottom);
+                // heads belong under the callouts. Close up (by the fence, or over a fallen fighter) the aim rises first, as far as the feet
+                // allow, and the lens opens for what is left: opening alone ran into its limit with the heads behind the callout
+                float over = top - TopRoom * Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad);
+                if (over > 0)
+                {
+                    float up = Mathf.Min(over, (BottomRoom * top - TopRoom * bottom) / (TopRoom + BottomRoom));
+                    if (up > 0)
+                    {
+                        targetLook += Vector3.up * (up * CombatGeometry.Flat(targetLook - target).magnitude);
+                        need = NeededTan(target, targetLook, n, cam.aspect, out top, out bottom);
+                    }
+                }
+                fov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, BaseFov, MaxFov);
+            }
             switch (shot)
             {
                 case Shot.Menu:
@@ -91,60 +149,281 @@ namespace TBC.Octagon
                     fov = 36;
                     break;
                 }
+                case Shot.WalkWide:
+                {
+                    // on the ramp near its foot, a long lens up the ramp: the fighter comes out of the screen stage toward
+                    // the lens (on the centre line, so the ramp's side barriers never cut across them). It drifts back to the
+                    // ramp's foot, tilts up and widens as they come closer: raised gloves stay under the event title
+                    var f = walker == 0 ? a : b;
+                    Vector3 back = CombatGeometry.Flat(f.pos - walkEnd);
+                    back = back.sqrMagnitude > .01f ? back.normalized : -f.Forward;
+                    Vector3 rt = CombatGeometry.RightOf(back) * (walker == 0 ? -1f : 1f); // toward the gap between the ramps
+                    float k = CombatGeometry.Smooth(Mathf.Clamp01(shotTime / 2.2f));
+                    target = walkEnd + back * Mathf.Lerp(1.45f, .2f, k) + rt * .28f + Vector3.up * Mathf.Lerp(1.42f, 1.58f, k);
+                    targetLook = f.pos + Vector3.up * Mathf.Lerp(1.3f, 1.45f, k) * f.Scale;
+                    fov = Mathf.Lerp(29f, 32f, k);
+                    break;
+                }
+                case Shot.WalkTrack:
+                {
+                    // leading steadicam: backs down the ramp in front of the fighter, a little off-axis, and stops just past
+                    // the ramp's foot (the director sets walkLead) so the shot tightens as they arrive
+                    var f = walker == 0 ? a : b;
+                    Vector3 rt = CombatGeometry.RightOf(f.Forward) * (walker == 0 ? -1f : 1f);
+                    target = walkLead + rt * .55f + Vector3.up * 1.52f * f.Scale;
+                    targetLook = f.pos + Vector3.up * 1.38f * f.Scale + f.Forward * .15f;
+                    fov = 36;
+                    break;
+                }
+                case Shot.Stage:
+                {
+                    // the lens looks straight at the stage and slides sideways to put the fighter in the free part of the
+                    // screen: turning the camera instead would lean and stretch a figure that stands off centre
+                    fov = 32f;
+                    float tan = Mathf.Tan(fov * .5f * Mathf.Deg2Rad), asp = Mathf.Max(.5f, cam.aspect);
+                    float nx = (stageArea.center.x - .5f) * 2f * tan * asp, ny = (stageArea.center.y - .5f) * 2f * tan;
+                    float d = Mathf.Max((stageHigh - stageLow) / (2f * tan * Mathf.Max(.2f, stageArea.height)),
+                                        stageWide / (2f * tan * asp * Mathf.Max(.1f, stageArea.width)));
+                    d = Mathf.Min(d, 4.12f / Mathf.Sqrt(1f + nx * nx)); // inside the fence
+                    Vector3 from = CombatGeometry.Flat(stageSide).normalized, rt = Vector3.Cross(Vector3.up, -from);
+                    target = a.pos + Vector3.up * ((stageLow + stageHigh) * .5f) + from * d - rt * (nx * d) - Vector3.up * (ny * d);
+                    targetLook = target - from * d;
+                    break;
+                }
                 case Shot.Finish:
                 {
-                    // low orbit on the finish while it plays in slow motion
-                    Vector3 dirTo = Quaternion.AngleAxis((25f + shotTime * 14f) * side, Vector3.up) * (perp * side);
-                    target = mid + dirTo * 3.1f + Vector3.up * .55f;
-                    targetLook = mid + Vector3.up * .95f;
-                    fov = 40;
+                    // a low, slow move round the finish while it plays in slow motion, planned on the cut
+                    var won = a.IsDown ? b : a; var lost = a.IsDown ? a : b;
+                    if (!init || shot != lastShot || shotTime + 1e-4f < lastShotTime) PlanFinish(won, lost, init ? CombatGeometry.Flat(pos - mid) : perp * side);
+                    float way = CombatGeometry.Smooth(shotTime / FinishMove), fell = lost.offMat != GrappleRole.None ? 1f : CombatGeometry.Smooth(lost.modeTime / 1.1f);
+                    Vector3 body = lost.pos + finishLies * (.35f * fell);
+                    target = FinishSpot(won.pos, body, Vector3.Slerp(finishFrom, finishTo, way), way);
+                    Vector3 eye = target;
+                    // as wide as it takes to see the winner from the feet to the raised gloves and the beaten fighter on the mat. The black bars
+                    // cover a tenth of the picture at the top and at the bottom, and "KNOCKOUT!" stands under the upper one for a second
+                    float raised = won.mode == FighterMode.Victory ? CombatGeometry.Smooth(won.modeTime / .7f) : 0f;
+                    float Far(Vector3 p) => Mathf.Max(1f, CombatGeometry.Flat(p - eye).magnitude);
+                    Vector3 ahead = CombatGeometry.Flat((won.pos + body) * .5f - eye).normalized, beside = CombatGeometry.RightOf(ahead);
+                    float left = 0, right = 0, near = Far(won.pos);
+                    void Wide(Vector3 p, float r)
+                    {
+                        Vector3 d = CombatGeometry.Flat(p - eye); float at = Mathf.Atan2(Vector3.Dot(d, beside), Mathf.Max(.2f, Vector3.Dot(d, ahead))), half = r / Mathf.Max(1f, d.magnitude);
+                        left = Mathf.Min(left, at - half); right = Mathf.Max(right, at + half);
+                    }
+                    Wide(won.pos, .4f); Wide(lost.pos, Mathf.Lerp(.4f, .25f, fell)); Wide(lost.pos + finishLies * fell, .15f); Wide(lost.pos - finishLies * (1.1f * fell), .1f);
+                    near = Mathf.Min(near, Mathf.Min(Far(lost.pos), Mathf.Min(Far(lost.pos + finishLies * fell), Far(lost.pos - finishLies * (1.1f * fell)))));
+                    float hi = Mathf.Max(Mathf.Atan((Mathf.Lerp(1.95f, 2.45f, raised) * won.Scale - eye.y) / Far(won.pos)), Mathf.Atan((Topples(lost) * lost.Scale - eye.y) / Far(body)));
+                    float lo = -Mathf.Atan(eye.y / Mathf.Max(.8f, near - .25f)), turn = (left + right) * .5f;
+                    fov = Fit(hi, lo, Mathf.Lerp(.58f, .78f, CombatGeometry.Smooth((shotTime - .9f) / .8f)), .73f, (right - left) * .5f, cam.aspect, 44f, 64f, out float aim);
+                    Vector3 to = ahead * Mathf.Cos(turn) + beside * Mathf.Sin(turn); float reach = Far((won.pos + body) * .5f);
+                    targetLook = eye + to * reach + Vector3.up * (reach * Mathf.Tan(aim));
+                    finishFocus = Vector3.Lerp(targetLook, won.pos + Vector3.up * 1.3f, CombatGeometry.Smooth((shotTime - 1.5f) / .9f)); // the focus goes to the winner
                     break;
                 }
                 case Shot.ReplayLow:
-                    target = mid + perp * (side * 2.3f) + axis * .9f + Vector3.up * .55f;
-                    targetLook = mid + Vector3.up * 1.05f; fov = 36;
+                    target = KeepInside(mid + perp * (side * 2.6f) + axis * .7f + Vector3.up * .55f);
+                {
+                    // both from the feet to the top of the head, between the black bars (a fixed lens cut the tall fighters' heads off)
+                    float up = -1f, foot = 0f;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var s = i == 0 ? a : b;
+                        float off = Mathf.Max(1f, CombatGeometry.Flat(s.pos - target).magnitude);
+                        float tall = s.mode == FighterMode.Ground ? (s.role == GrappleRole.Top ? 1.45f : .6f) : s.IsDown ? Topples(s) : s.mode == FighterMode.Victory ? Mathf.Lerp(1.92f, 2.45f, CombatGeometry.Smooth(s.modeTime / .7f)) : 1.92f;
+                        up = Mathf.Max(up, Mathf.Atan((tall * s.Scale - target.y) / off)); foot = Mathf.Min(foot, -Mathf.Atan(target.y / off));
+                    }
+                    fov = Fit(up, foot, .80f, .78f, 0f, cam.aspect, 40f, 60f, out float rise);
+                    Vector3 over = CombatGeometry.Flat(mid - target);
+                    targetLook = new Vector3(mid.x, target.y + over.magnitude * Mathf.Tan(rise), mid.z);
+                }
                     break;
                 case Shot.ReplayHigh:
                     target = mid - perp * (side * 2.6f) + Vector3.up * 3.3f;
                     targetLook = mid + Vector3.up * .6f; fov = 40;
                     break;
                 case Shot.ReplayShoulder:
-                    target = pa - axis * 1.25f + CombatGeometry.RightOf(axis) * .45f + Vector3.up * 1.7f;
-                    targetLook = pb + Vector3.up * 1.2f; fov = 38;
+                    // the side of the winner from which the other one is seen going down (it was a fixed spot behind the winner's
+                    // shoulder, and more often than not the winner's back was in the way)
+                    target = ReplayScout.Spot(replayFocus, replayDir);
+                    targetLook = replayFocus;
+                    // a winner who gets up stays in the picture to the top of the head, under the black bar
+                    Vector3 spot = KeepInside(target);
+                    float Rise(Vector3 p) => Mathf.Atan2(p.y - spot.y, Mathf.Max(.8f, CombatGeometry.Flat(p - spot).magnitude));
+                    float above = Mathf.Clamp(Rise(replayCrown) - Rise(replayFocus), .01f, 1f);
+                    fov = replayCrown.y < .1f ? ReplayScout.Fov : Mathf.Clamp(Mathf.Atan(Mathf.Tan(above) / .66f) * 2f * Mathf.Rad2Deg, ReplayScout.Fov, 62f);
                     break;
             }
             // Stay inside the fence (posts are at ~4.8 m): the camera works inside the octagon like a modern MMA broadcast rig.
-            // When the fighters are near the fence the camera rises instead of backing out through the cage.
-            const float MaxRadius = 4.0f;
-            Vector3 flat = CombatGeometry.Flat(target);
-            if (flat.magnitude > MaxRadius)
-            {
-                float excess = flat.magnitude - MaxRadius;
-                target = flat.normalized * MaxRadius + Vector3.up * (target.y + Mathf.Min(excess * .55f, 1.4f));
-            }
-            target.y = Mathf.Max(.35f, target.y);
+            // When the fighters are near the fence the camera rises instead of backing out through the cage. (The broadcast
+            // shot already keeps to CageRoom; this catches the cinematic shots.)
+            bool walkShot = shot == Shot.WalkWide || shot == Shot.WalkTrack; // the walkout cameras work out on the ramps
+            if (!walkShot) target = KeepInside(target);
 
             // hard cut into every cinematic shot and whenever a shot restarts (frame-rate independent: the first frame of
             // a shot can already be 0.03 s in at 30 fps); the broadcast and menu cameras glide back instead
-            bool restarted = shot == lastShot && shotTime + 1e-4f < lastShotTime;
+            bool restarted = shot == lastShot && (shotTime + 1e-4f < lastShotTime || walkShot && walker != lastWalker);
+            lastWalker = walker;
             bool cut = shot != Shot.Broadcast && shot != Shot.Menu && (shot != lastShot || restarted);
             lastShot = shot; lastShotTime = shotTime;
             JustCut = !init || cut;
-            if (!init || cut) { pos = target; look = targetLook; init = true; if (cut) Cuts++; }
+            if (!init || cut) { pos = target; look = targetLook; fovS = fov; init = true; if (cut) Cuts++; }
+            else fovS = shot == Shot.Broadcast ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-3.5f * dt)) : shot == Shot.ReplayLow || shot == Shot.Finish ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-8f * dt)) : fov;
             float kp = 1f - Mathf.Exp(-(shot == Shot.Broadcast ? 4.5f : 2.5f) * dt), kl = 1f - Mathf.Exp(-8f * dt);
+            if (shot == Shot.Stage) kp = kl = 1f - Mathf.Exp(-6f * dt); // one rate: the lens glides in and out without swinging
+            if (shot == Shot.Finish) kp = kl;
             pos = Vector3.Lerp(pos, target, kp);
             look = Vector3.Lerp(look, targetLook, kl);
             shake = Mathf.MoveTowards(shake, 0, dt * .5f);
             fovKick = Mathf.MoveTowards(fovKick, 0, dt * 18f);
             Vector3 jitter = shake > 0 ? new Vector3(Mathf.PerlinNoise(Time.time * 37f, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 41f) - .5f, 0) * shake : Vector3.zero;
-            // operator sway: a hand-held broadcast camera is never perfectly still (tiny, slow, never during the menu orbit)
+            // operator sway: a hand-held broadcast camera is never perfectly still (tiny, slow, never in the menus)
             sway += dt;
-            float op = shot == Shot.Menu ? 0f : 1f;
+            float op = shot == Shot.Menu || shot == Shot.Stage ? 0f : 1f;
             Vector3 drift = new Vector3(Mathf.PerlinNoise(sway * .35f, 3.1f) - .5f, Mathf.PerlinNoise(7.7f, sway * .3f) - .5f, 0) * .045f * op;
             Vector3 aimDrift = new Vector3(Mathf.PerlinNoise(sway * .5f, 11f) - .5f, Mathf.PerlinNoise(13f, sway * .45f) - .5f, 0) * .03f * op;
             cam.transform.rotation = Quaternion.LookRotation(look + cam.transform.rotation * aimDrift - pos);
             cam.transform.position = pos + cam.transform.rotation * (jitter + drift);
-            cam.fieldOfView = fov - fovKick;
+            cam.fieldOfView = fovS - fovKick;
+        }
+
+        // ---- Build 007: the finish
+        Vector3 finishFrom = Vector3.back, finishTo = Vector3.back; // from the pair to the lens at the start and at the end of the shot
+        Vector3 finishLies;  // from the hips to the head of the beaten fighter, lying
+        Vector3 finishFocus;
+        /// <summary>Where the winner will stand at the end of the finish (after a stoppage on the mat they get up and step clear).</summary>
+        public Vector3 winnerGoes;
+        const float FinishMove = 3.6f;
+
+        /// <summary>The finish starts from the side, where the blow reads best, and glides round to the front of the winner with the beaten
+        /// fighter at their feet. Every way round is tried against where both will be: room for the lens, nobody in the way, the winner's face
+        /// at the end, and no jump across the line the fight was seen from. (The move always went toward the red corner: when the player won,
+        /// it ended right behind their back with the head out of the picture.)</summary>
+        void PlanFinish(FighterState won, FighterState lost, Vector3 nowDir)
+        {
+            Vector3 rest = FightSim.FallsTo(lost, out Vector3 head), front = won.Forward, line = CombatGeometry.RightOf(front);
+            finishLies = CombatGeometry.Flat(head - rest);
+            float now = Mathf.Sign(Vector3.Dot(nowDir, line)), best = float.MinValue;
+            for (int az = 0; az < 360; az += 15)
+                for (int k = 0; k < FinishTurns.Length; k++)
+                {
+                    Vector3 from = Quaternion.AngleAxis(az, Vector3.up) * front, to = Quaternion.AngleAxis(az + FinishTurns[k], Vector3.up) * front;
+                    float score = 0;
+                    if (Vector3.Dot(from, line) * now < 0) score -= .7f;
+                    if (Vector3.Dot(to, line) * now < 0) score -= .4f;
+                    score -= .8f * Mathf.Max(0, Mathf.Abs(Vector3.Dot(from, front)) - .5f);           // the blow from the side
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float t = i / 3f, down = i == 0 ? 0f : i == 1 ? .25f : i == 2 ? .7f : 1f;
+                        if (lost.offMat != GrappleRole.None) down = 1f;
+                        Vector3 dir = Vector3.Slerp(from, to, CombatGeometry.Smooth(t)), hips = Vector3.Lerp(lost.pos, rest, down), body = hips + finishLies * (.35f * down), stands = i < 2 ? won.pos : winnerGoes;
+                        Vector3 eye = FinishSpot(stands, body, dir, t), toWon = CombatGeometry.Flat(stands - eye), toBody = CombatGeometry.Flat(body - eye);
+                        float close = Mathf.Min(toBody.magnitude, Mathf.Min(CombatGeometry.Flat(hips + finishLies * down - eye).magnitude, CombatGeometry.Flat(hips - finishLies * down - eye).magnitude));
+                        score -= 1.4f * Mathf.Max(0, 2.5f - toWon.magnitude) + 1.4f * Mathf.Max(0, 1.6f - close) + .5f * (eye.y - FinishHeight); // room for the lens
+                        float over = Mathf.Atan(((i < 2 ? 1.95f : 2.45f) * won.Scale - eye.y) / Mathf.Max(.8f, toWon.magnitude)), under = Mathf.Atan(eye.y / Mathf.Max(.5f, Mathf.Min(close, toWon.magnitude) - .25f));
+                        score -= .06f * Mathf.Max(0, 2f * Mathf.Atan(Mathf.Tan((over + under) * .5f) / .76f) * Mathf.Rad2Deg - 60f);                // and it has to hold both
+                        if (toWon.magnitude < toBody.magnitude || down < .5f) score -= .04f * Mathf.Max(0, 20f - Vector3.Angle(toWon, toBody));   // one hides the other
+                        if (i >= 2) score += (i == 3 ? .9f : .4f) * Mathf.Min(.85f, Vector3.Dot(dir, front));                                     // the winner's face
+                    }
+                    if (score > best) { best = score; finishFrom = from; finishTo = to; }
+                }
+        }
+        static readonly float[] FinishTurns = { -60f, -40f, 40f, 60f };
+        /// <summary>How high a fighter who goes down still reaches (for 1.8 m): the head stays up for the first half second of the fall.</summary>
+        static float Topples(FighterState s) => s.offMat != GrappleRole.None ? .5f : Mathf.Lerp(1.95f, .45f, CombatGeometry.Smooth((s.modeTime - .5f) / .55f));
+        const float FinishHeight = .55f;
+
+        static Vector3 FinishSpot(Vector3 won, Vector3 body, Vector3 dir, float way) =>
+            KeepInside(CombatGeometry.Flat((won + body) * .5f) + dir * Mathf.Lerp(3.4f, 3.1f, way) + Vector3.up * FinishHeight);
+
+        /// <summary>The lens (vertical angle in degrees) and the aim (elevation in radians) that put everything from lo to hi between two shares of
+        /// half the picture's height, and half a width of <paramref name="wide"/> radians into the picture.</summary>
+        static float Fit(float hi, float lo, float top, float bottom, float wide, float aspect, float min, float max, out float aim)
+        {
+            float a = lo, b = hi;
+            for (int i = 0; i < 14; i++)
+            {
+                float m = (a + b) * .5f;
+                if (Mathf.Tan(hi - m) * bottom > Mathf.Tan(m - lo) * top) a = m; else b = m;
+            }
+            float need = Mathf.Max(Mathf.Tan(hi - a) / top, Mathf.Tan(Mathf.Min(1.2f, wide)) / (.94f * aspect));
+            float half = Mathf.Clamp(need, Mathf.Tan(min * .5f * Mathf.Deg2Rad), Mathf.Tan(max * .5f * Mathf.Deg2Rad));
+            float headAt = hi - Mathf.Atan(top * half), feetAt = lo + Mathf.Atan(bottom * half); // no lower than the first, no higher than the second
+            aim = headAt < feetAt ? (headAt + feetAt) * .5f : headAt;
+            return 2f * Mathf.Atan(half) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>A camera spot moved inside the fence; what it loses in distance it gets in height.</summary>
+        public static Vector3 KeepInside(Vector3 spot)
+        {
+            const float MaxRadius = 4.2f;
+            Vector3 flat = CombatGeometry.Flat(spot);
+            float excess = flat.magnitude - MaxRadius;
+            if (excess > 0) spot = flat.normalized * MaxRadius + Vector3.up * (spot.y + Mathf.Min(excess * .55f, 1.4f));
+            spot.y = Mathf.Max(.35f, spot.y);
+            return spot;
+        }
+
+        // ---- Build 007 framing
+        const float TopRoom = .52f, BottomRoom = .84f, SideRoom = .86f, BaseFov = 42f, MaxFov = 64f, CageRoom = 4.15f;
+        static readonly float[] SwingSteps = { 0f, 12f, -12f, 24f, -24f, 36f, -36f };
+        float swing, fovS = BaseFov;
+        readonly Vector3[] keys = new Vector3[12];
+
+        /// <summary>The broadcast lens in use (tests: the framing has to fit both fighters).</summary>
+        public float FramingFov => fovS;
+
+        /// <summary>How far the camera can sit from <paramref name="mid"/> along <paramref name="dir"/> and stay inside a circle of radius r.</summary>
+        static float RoomInside(Vector3 mid, Vector3 dir, float r)
+        {
+            Vector3 m = CombatGeometry.Flat(mid), d = CombatGeometry.Flat(dir).normalized;
+            float b = Vector3.Dot(m, d), c = m.sqrMagnitude - r * r, disc = b * b - c;
+            return disc <= 0 ? 0f : Mathf.Max(0f, -b + Mathf.Sqrt(disc));
+        }
+
+        /// <summary>How far a takedown has brought this fighter down: 0 standing, 1 on the mat (and for everything that is no takedown).
+        /// They stay on their feet for more than half of it; the fall itself is quick.</summary>
+        static float Lowered(FighterState s) =>
+            s.mode == FighterMode.Takedown && !s.rolling && !s.downed ? CombatGeometry.Smooth((s.modeTime / Mathf.Max(.1f, s.modeDuration) - .35f) / .6f) : 1f;
+
+        /// <summary>Points that have to stay in the picture: feet, head top and the reach of the arms (or the length of a body on the mat).</summary>
+        void AddKeys(FighterState s, Vector3 axis, ref int n)
+        {
+            if (n + 6 > keys.Length) return;
+            bool lying = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.IsDown;
+            float h = !lying ? 1.80f * s.Scale + .16f : s.mode == FighterMode.Ground && s.role == GrappleRole.Top ? 1.38f * s.Scale : 1.15f * s.Scale;
+            if (s.mode == FighterMode.Takedown) h = Mathf.Lerp(1.80f * s.Scale + .16f, h, Lowered(s));
+            float reach = lying ? .95f : .45f;
+            keys[n++] = s.pos + Vector3.up * .03f;
+            keys[n++] = s.pos + Vector3.up * h;
+            keys[n++] = s.pos + axis * reach + Vector3.up * (lying ? .15f : 1.25f);
+            keys[n++] = s.pos - axis * reach + Vector3.up * (lying ? .15f : 1.25f);
+            keys[n++] = s.pos + axis * reach * .6f + Vector3.up * .03f;
+            keys[n++] = s.pos - axis * reach * .6f + Vector3.up * .03f;
+        }
+
+        /// <summary>tan(vertical half-FOV) needed for every key point to sit inside the picture area (below the HUD bars, off the edges).</summary>
+        float NeededTan(Vector3 camPos, Vector3 lookAt, int n, float aspect, out float top, out float bottom)
+        {
+            top = bottom = 0;
+            Vector3 f = lookAt - camPos;
+            if (f.sqrMagnitude < 1e-4f) return Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad);
+            f.Normalize();
+            Vector3 r = Vector3.Cross(Vector3.up, f);
+            if (r.sqrMagnitude < 1e-4f) r = Vector3.right;
+            r.Normalize();
+            Vector3 u = Vector3.Cross(f, r);
+            float need = 0;
+            aspect = Mathf.Max(.5f, aspect);
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 d = keys[i] - camPos;
+                float z = Vector3.Dot(d, f);
+                if (z < .25f) continue;
+                float x = Vector3.Dot(d, r) / z, y = Vector3.Dot(d, u) / z;
+                top = Mathf.Max(top, y); bottom = Mathf.Max(bottom, -y);
+                need = Mathf.Max(need, Mathf.Abs(x) / (aspect * SideRoom));
+            }
+            return Mathf.Max(need, Mathf.Max(top / TopRoom, bottom / BottomRoom)); // two at a time: the three-value Max makes garbage every frame
         }
     }
 
@@ -212,6 +491,8 @@ namespace TBC.Octagon
             s.pitch = pitch * (.94f + Random.value * .12f); s.volume = vol * Master; s.clip = c; s.panStereo = Mathf.Clamp(pan, -.7f, .7f); s.Play();
         }
 
+        /// <summary>Build 007: a body lands on the canvas.</summary>
+        public void Mat(float vol, float pan) => Play(thud, vol, 1f, pan);
         /// <summary>Walkout / finish sub boom.</summary>
         public void Boom(float vol = .7f) => Play(boom, vol, 1f);
         /// <summary>Stereo position of a world point on screen (-1 left .. 1 right).</summary>
@@ -233,11 +514,14 @@ namespace TBC.Octagon
                 }
                 case FightEventType.Blocked: Play(block, .45f, 1, pan); break;
                 case FightEventType.Checked: Play(check, .7f, 1, pan); break;
-                case FightEventType.TakedownLanded: case FightEventType.Sweep: Play(thud, .75f, 1, pan); break;
-                case FightEventType.Knockdown: Play(heavy, .95f, .8f, pan); Play(thud, .75f, 1, pan); break;
-                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(thud, .85f, 1, pan); Play(boom, .7f); break;
+                case FightEventType.TakedownLanded: case FightEventType.Sweep: Play(block, .35f, .75f, pan); break; // the grab; the mat answers when the body gets there (Mat)
+                case FightEventType.Knockdown: Play(heavy, .95f, .8f, pan); break;
+                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(boom, .7f); break;
                 case FightEventType.Bell: Play(bell, .6f); break;
                 case FightEventType.ClinchStart: Play(block, .3f, .7f, pan); break;
+                // Build 007: a parry is a sharp leather slap; releasing a loaded punch is a short grunt of a stamp
+                case FightEventType.Parry: Play(check, .7f, 1.3f, pan); Play(block, .45f, 1.45f, pan); break;
+                case FightEventType.PowerShot: Play(thud, .28f, 1.55f, pan); break;
             }
         }
 
@@ -259,21 +543,22 @@ namespace TBC.Octagon
         public void Dispose() { foreach (var c in clips) OctagonUtil.Kill(c); }
     }
 
-    /// <summary>Short additive flashes at contact points. Pooled; no permanent post effects.</summary>
+    /// <summary>Short additive star bursts at contact points, turned to the camera. Pooled; no permanent post effects. (Until Build 007
+    /// they were plain spheres, which looked like a ball stuck to the fighter's head.)</summary>
     public sealed class ImpactFx
     {
-        sealed class Flash { public Transform t; public Material m; public float age = 1, life, size; public Color c; }
+        sealed class Flash { public Transform t; public Material m; public float age = 1, life, size, roll; public Vector3 at; public Color c; }
         readonly List<Flash> pool = new List<Flash>();
         int next;
 
         public ImpactFx(Transform parent, MaterialLibrary mats)
         {
+            var star = BurstTexture(128, 11, 7);
+            mats.Own(star);
             for (int i = 0; i < 8; i++)
             {
-                var m = mats.Get(MaterialLibrary.Kind.Additive, Color.white, 0, null);
-                var flash = new Material(m);
-                mats.Own(flash);
-                var go = OctagonUtil.Primitive(PrimitiveType.Sphere, "Impact flash", parent, flash, false);
+                var flash = mats.Get(MaterialLibrary.Kind.Additive, Color.white, 0, star);
+                var go = OctagonUtil.Primitive(PrimitiveType.Quad, "Impact flash", parent, flash, false);
                 go.SetActive(false);
                 pool.Add(new Flash { t = go.transform, m = flash });
             }
@@ -282,11 +567,43 @@ namespace TBC.Octagon
         public void Spawn(Vector3 p, float strength, Color c)
         {
             var f = pool[next]; next = (next + 1) % pool.Count;
-            f.t.position = p; f.age = 0; f.life = .10f + strength * .06f; f.size = .10f + strength * .18f; f.c = c;
+            f.t.position = f.at = p; f.age = 0; f.life = .11f + strength * .07f; f.size = .36f + strength * .5f; f.c = c;
+            f.roll = next * 137.5f; // a different star each time
             f.t.gameObject.SetActive(true);
         }
 
-        public void Update(float dt)
+        /// <summary>A hot core with thin rays of uneven length that taper to a point.</summary>
+        static Texture2D BurstTexture(int size, int rays, int seed)
+        {
+            var r = new System.Random(seed);
+            var ang = new float[rays]; var len = new float[rays]; var wid = new float[rays];
+            for (int i = 0; i < rays; i++)
+            {
+                ang[i] = (i + (float)r.NextDouble() * .7f) / rays * Mathf.PI * 2f;
+                len[i] = .42f + (float)r.NextDouble() * .5f;
+                wid[i] = .016f + (float)r.NextDouble() * .02f;
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "FX burst", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1, d = Mathf.Sqrt(dx * dx + dy * dy);
+                float v = Mathf.Pow(Mathf.Clamp01(1 - d / .36f), 2f) + .22f * Mathf.Pow(Mathf.Clamp01(1 - d), 3f);
+                for (int i = 0; i < rays; i++)
+                {
+                    float cos = Mathf.Cos(ang[i]), sin = Mathf.Sin(ang[i]), along = dx * cos + dy * sin, k = 1 - along / len[i];
+                    if (along <= 0 || k <= 0) continue;
+                    float off = dy * cos - dx * sin, w = wid[i] * (.3f + k);
+                    v += k * .9f * Mathf.Exp(-off * off / (w * w));
+                }
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(v * Mathf.Clamp01((1 - d) * 8f)) * 255));
+            }
+            tex.SetPixels32(px); tex.Apply();
+            return tex;
+        }
+
+        public void Update(float dt, Transform lens)
         {
             foreach (var f in pool)
             {
@@ -294,8 +611,10 @@ namespace TBC.Octagon
                 f.age += dt / f.life;
                 if (f.age >= 1) { f.t.gameObject.SetActive(false); continue; }
                 float k = 1 - f.age;
-                f.t.localScale = Vector3.one * f.size * (.6f + f.age * .9f);
-                var col = f.c * k; col.a = k;
+                f.t.localScale = Vector3.one * (f.size * Mathf.Lerp(.6f, 1.15f, 1 - k * k));
+                f.t.position = f.at + (lens.position - f.at).normalized * .18f; // in front of what it hit
+                f.t.rotation = lens.rotation * Quaternion.Euler(0, 0, f.roll);
+                var col = f.c * (.5f + 1.5f * k); col.a = k;
                 if (f.m.HasProperty("_BaseColor")) f.m.SetColor("_BaseColor", col);
             }
         }

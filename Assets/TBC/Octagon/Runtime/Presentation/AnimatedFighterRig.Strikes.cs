@@ -123,14 +123,23 @@ namespace TBC.Octagon
         PunchStyle strikeStyle;
         int strikeInstance = int.MinValue;
         float strikeW, strikeT, strikeSu, strikeAe, strikeTot, strikeSide, strikeVar, strikeScale = 1, strikeLeadSide = -1;
+        // Build 007 power punches: how loaded the punch looks (0..1, eased in while the button is held, snapped out on release)
+        float chargeVis, chargeAmt, chargeClock;
+        /// <summary>Presentation: 0..1 how far the fighter is visibly loading a power punch.</summary>
+        public float ChargeVisual => chargeVis;
         Vector3 strikeImpact, strikeF, rearAnchor;
+        // Build 007: where the glove meets the skin in front of that, how far in front, and how sure it is that the punch lands (0..1)
+        Vector3 strikeSpot, holdAt, holdFist, holdPole;
+        float holdW, holdE, holdAhead;
+        float strikeBack, strikeLands, strikeDt;
+        bool strikeFresh, strikeStuck;
         bool strikeLive;
         /// <summary>Weight of the procedural punch layer (tests).</summary>
         public float StrikeLayerWeight => strikeW;
         /// <summary>Name of the procedural punch style playing, or null (tests).</summary>
         public string StrikeStyleName => strikeW > 0 && strikeStyle != null ? strikeStyle.name : null;
-        /// <summary>Where the current punch lands on the opponent's drawn body (tests).</summary>
-        public Vector3 StrikeTarget => strikeImpact;
+        /// <summary>Where the front of the glove meets the opponent's drawn body (the flash of a body shot, and the tests).</summary>
+        public Vector3 StrikeTarget => strikeSpot;
 
         void InitStrikes()
         {
@@ -207,14 +216,25 @@ namespace TBC.Octagon
                     strikeVar = (float)rnd.NextDouble() * 2f - 1f;
                     rearAnchor = (s.LeadSide < 0 ? footR : footL).position;
                     rearAnchor.y = 0;
-                    Inertialize(.12f);
+                    strikeFresh = true; strikeStuck = false;
+                    Inertialize(.12f, Mathf.Max(.12f, s.Startup * .9f)); // the fist has to be there on time
                 }
                 strikeT = s.moveTime; strikeSu = s.Startup; strikeAe = s.ActiveEnd; strikeTot = s.TotalTime; strikeScale = s.Scale;
-                strikeImpact = VisualStrikePoint(s, o, CombatGeometry.StrikeTip(s, Mathf.Max(0, s.ActiveEnd - 1e-4f)));
+                bool charging = s.Charging;
+                if (charging) chargeAmt = FightSim.PowerOf(s.chargeHold);
+                chargeVis = Mathf.MoveTowards(chargeVis, charging ? 1f : 0f, dt / (charging ? .14f : .05f));
+                chargeClock += dt; strikeDt = dt;
+                if (!strikeStuck) // the fist stays where it met the head; the head is what flies away
+                {
+                    strikeSpot = strikeImpact = VisualStrikePoint(s, o, CombatGeometry.StrikeTip(s, Mathf.Max(0, s.ActiveEnd - 1e-4f)));
+                    strikeLands = Opponent != null && Opponent.Valid && o != null ? Lands(s, o) : 0f;
+                    if (strikeLands > 0f) { Opponent.VisualHurtbox(o, s.move.Level, out var at, out _); strikeSpot = strikeImpact = Vector3.Lerp(strikeImpact, at, strikeLands); }
+                }
                 strikeF = s.aimDir.sqrMagnitude > .01f ? CombatGeometry.Flat(s.aimDir).normalized : s.Forward;
                 strikeW = 1;
             }
             else if (strikeW > 0) strikeW = Mathf.MoveTowards(strikeW, 0, dt / .12f);
+            if (!strikeLive) chargeVis = 0;
         }
 
         static Vector3 Bezier2(Vector3 a, Vector3 b, Vector3 c, float t) { float u = 1 - t; return u * u * a + 2 * u * t * b + t * t * c; }
@@ -238,6 +258,16 @@ namespace TBC.Octagon
             float hipK = windup ? CombatGeometry.Smooth(u * 1.45f) : active ? 1 : 1 - CombatGeometry.Smooth(r / .85f);
             float torK = windup ? CombatGeometry.Smooth(u * 1.2f) : active ? 1 : 1 - CombatGeometry.Smooth(r / .9f);
             float load = windup && u < .42f ? CombatGeometry.Bell(u / .42f) : 0;
+            // Build 007 loading a power punch: the fist draws back past the guard, the hips sink and coil the other way, the
+            // body has not started to turn into the punch yet, and the whole stance trembles with the effort
+            float cv = CombatGeometry.Smooth(chargeVis) * (.7f + .3f * chargeAmt);
+            if (cv > 0f && windup)
+            {
+                e = Mathf.Lerp(e, -.14f, cv);
+                load = Mathf.Lerp(load, 1.35f, cv);
+                hipK = Mathf.Lerp(hipK, 0f, cv * .85f);
+                torK = Mathf.Lerp(torK, 0f, cv * .85f);
+            }
             float snap = active ? CombatGeometry.Bell((t - su) / Mathf.Max(.001f, ae - su)) : 0;
             float var = 1 + strikeVar * .12f;
 
@@ -253,6 +283,7 @@ namespace TBC.Octagon
             // ---- hips: weight shift, level drop, turn (anticipation turns the other way first)
             float hipYaw = yawSign * (st.hipYaw * hipK * var - st.loadYaw * .45f * load);
             Vector3 shift = (X * st.shift.x + U * st.shift.y + F * st.shift.z) * (sc * hipK) - U * (st.loadDrop * sc * load);
+            if (cv > 0f && windup) shift += (X * Mathf.Sin(chargeClock * 47f) + U * Mathf.Sin(chargeClock * 61f)) * (.005f * sc * cv * chargeAmt);
             hips.position += shift * w;
             hips.rotation = Quaternion.AngleAxis(hipYaw * w, U) * hips.rotation;
 
@@ -268,17 +299,34 @@ namespace TBC.Octagon
             // ---- impact point and reach: lean in a little more if the arm cannot get there
             Vector3 shoulder = ua.position;
             float armLen = Vector3.Distance(ua.position, la.position) + Vector3.Distance(la.position, ha.position);
-            float knuckle = .095f * sc;
+            float ahead = .05f * sc, ball = .045f * sc; // the fist: a ball in front of the wrist
+            if (gloves != null && gloves.Attached) gloves.Ball(side < 0 ? 0 : 1, out ahead, out ball);
             Vector3 hitDir = st.path == ArmPath.Hook ? -X : st.path == ArmPath.Uppercut ? (U * .8f + F * .2f).normalized : (strikeImpact - shoulder).normalized;
-            Vector3 wristHit = strikeImpact - hitDir * knuckle;
+            Vector3 way = st.path == ArmPath.Uppercut ? (F * .8f + U * .6f).normalized : hitDir; // an uppercut comes to rest in front of the throat, under the chin
+            if (!strikeStuck)
+            {
+                strikeSpot = OnSkin(strikeImpact, way, ball, s.move == null || s.move.Level == StrikeLevel.Head,
+                    st.path != ArmPath.Uppercut && o != null && (o.guard != GuardLevel.None || o.mode == FighterMode.Blockstun));
+                strikeStuck = strikeLive && s.moveContact;
+            }
+            Vector3 fist = strikeSpot - way * ball, wristHit = fist - hitDir * ahead;
             float rise = Mathf.Clamp(wristHit.y - shoulder.y - .10f * sc, 0, .075f * sc) * hipK;
             if (rise > 0) { hips.position += U * (rise * w); shoulder = ua.position; }
+            Vector3 pole = shoulder + (X * st.pole.x + U * st.pole.y + F * st.pole.z) * sc, to = fist - shoulder;
+            float upper = Vector3.Distance(ua.position, la.position), lower = armLen - upper;
+            wristHit = Reach(shoulder + CombatGeometry.Flat(to).normalized * Mathf.Clamp(to.magnitude - (armLen + ahead) * .97f, 0f, .32f * sc), upper, lower, ahead, fist, pole, out Vector3 elbow);
             float deficit = Vector3.Distance(wristHit, shoulder) - armLen * .97f;
+            Vector3 step = Vector3.zero;
             if (deficit > 0)
             {
-                Vector3 toward = CombatGeometry.Flat(wristHit - shoulder).normalized * Mathf.Min(deficit, .12f * sc) * e;
-                hips.position += toward * w;
+                Vector3 toward = CombatGeometry.Flat(wristHit - shoulder).normalized;
+                float into = Mathf.Min(deficit, .12f * sc);
+                step = toward * (Mathf.Min(deficit - into, .20f * sc) * strikeLands * Mathf.Max(0f, e)); // Build 007: what is still missing on a punch that lands is a step
+                hips.position += (toward * (into * e) + step) * w;
             }
+            // too close for the arm to unfold: rock back to make room
+            float crowd = (armLen + ahead) * (st.path == ArmPath.Hook || st.path == ArmPath.Uppercut ? .34f : .5f) - Vector3.Dot(to, F);
+            if (crowd > 0f) hips.position -= F * (Mathf.Min(crowd, .20f * sc) * Mathf.Max(0f, e) * w);
 
             // ---- feet: the rear foot stays planted while the punch goes out and drags back in the recovery; both pivot
             bool leftLead = strikeLeadSide < 0;
@@ -292,6 +340,9 @@ namespace TBC.Octagon
             float heel = st.heel * hipK * sc;
             // straights and hooks step in: the lead foot skims forward with the lunge
             Vector3 leadLift = windup && st.path != ArmPath.Uppercut ? U * (.028f * sc * CombatGeometry.Bell(u)) : Vector3.zero;
+            if (!windup && !active) leadLift = U * (.025f * sc * CombatGeometry.Bell(r / .78f) * Mathf.Clamp01(step.magnitude / (.04f * sc))); // and lifts off again to step back
+            leadLift += step;
+            if (leftLead) rearPos = Dragged(uLegR, lLegR, footR, rearPos, heel); else rearPos = Dragged(uLegL, lLegL, footL, rearPos, heel);
             if (leftLead)
             {
                 LegIk(uLegR, lLegR, footR, rearPos, footQR, fwdR, rearYaw, heel, w);
@@ -308,6 +359,8 @@ namespace TBC.Octagon
 
             // ---- punching arm: path from the guard to the impact point, elbow placed by the style's pole, fist turns over
             Vector3 P;
+            if (Vector3.Distance(fist, ua.position) < (armLen + ahead) * .98f) wristHit = Reach(ua.position, upper, lower, ahead, fist, pole, out elbow);
+            Vector3 bendTo = Vector3.Lerp(pole, elbow, CombatGeometry.Smooth(e));
             if (windup || active)
             {
                 switch (st.path)
@@ -329,12 +382,13 @@ namespace TBC.Octagon
                         P = Vector3.LerpUnclamped(guard, wristHit, e) + U * (.02f * sc * CombatGeometry.Bell(e));
                         break;
                 }
-                P += hitDir * (.018f * sc * snap);
+                P += hitDir * (.018f * sc * snap * (1f - strikeLands)); // a fist that hits something doesn't snap on through it
             }
             else P = Vector3.Lerp(guard, wristHit, e) - U * (.035f * sc * CombatGeometry.Bell(e)); // straight back to the guard
-            Vector3 pole = shoulder + (X * st.pole.x + U * st.pole.y + F * st.pole.z) * sc;
             float armW = w * Mathf.Max(CombatGeometry.Smooth(e / .14f), load * .5f);
-            TwoBonePole(ua, la, ha, P, pole, armW);
+            TwoBonePole(ua, la, ha, P, bendTo, armW);
+            holdAt = P; holdFist = fist; holdPole = pole; holdAhead = ahead; holdE = e;
+            holdW = windup || active ? w * CombatGeometry.Smooth((e - .4f) / .5f) : 0f;
             Vector3 palm = Vector3.Slerp(Frame(st.palmGuard, X, U, F), Frame(st.palmHit, X, U, F), CombatGeometry.Smooth(e));
             OrientFist(ha, la, palm, side < 0 ? fingerLocalL : fingerLocalR, side < 0 ? palmLocalL : palmLocalR, armW);
 
@@ -345,6 +399,88 @@ namespace TBC.Octagon
             float gW = w * .9f;
             TwoBonePole(ug, lg, hg, chin, gpole, gW);
             OrientFist(hg, lg, (X * .7f + F * .3f).normalized, side < 0 ? fingerLocalR : fingerLocalL, side < 0 ? palmLocalR : palmLocalL, gW);
+        }
+
+        /// <summary>Build 007: how sure it is that this punch lands, by the simulation's own test (1: it does, 0: it ends a hand's width short). The simulation
+        /// counts a fist that touches the ball round the head, and the glove that was drawn stopped there too, up to 14 cm before the face.</summary>
+        static float Lands(FighterState s, FighterState o)
+        {
+            if (s.moveContact) return 1f;
+            bool high = s.move.Level == StrikeLevel.Head;
+            Vector3 a = CombatGeometry.HeadCenter(o), b = a;
+            if (!high) CombatGeometry.ChestSegment(o, out a, out b);
+            float size = (high ? CombatGeometry.HeadRadius : CombatGeometry.ChestRadius) * o.Scale + s.move.radius * s.Scale, off = 9f;
+            for (int i = 0; i < 3; i++)
+                off = Mathf.Min(off, CombatGeometry.PointSegmentDistance(CombatGeometry.StrikeTip(s, Mathf.Lerp(s.Startup, Mathf.Max(0f, s.ActiveEnd - 1e-4f), i * .5f)), a, b));
+            return 1f - CombatGeometry.Smooth((off - size) / (.12f * s.Scale));
+        }
+
+        /// <summary>Build 007: the fist stops on the skin, or on the guard. A punch is aimed at the middle of the jaw or of the belly, and on a body shot the
+        /// whole glove went in.</summary>
+        Vector3 OnSkin(Vector3 at, Vector3 way, float ball, bool high, bool guard)
+        {
+            if (Opponent == null || !Opponent.Valid) return at;
+            const float Step = .02f;
+            float press = guard ? .012f : high ? -.010f : 0f, far = .42f * bodyScale, back = 0f, inside = -1f, clear = -1f;
+            Opponent.BuildTubes(guard);
+            int first = high ? Opponent.headTube : 0;
+            bool In(float m) => Opponent.Depth(at - way * (m + ball), ball, first) > press;
+            // from the target out to the skin; against a guard from the outside in, because the first thing in the way is a glove or a forearm
+            for (float m = guard ? far : 0f; m >= 0f && m <= far; m += guard ? -Step : Step)
+            {
+                bool hit = In(m);
+                if (hit) inside = m; else clear = m;
+                if (hit == guard) break;
+            }
+            if (inside >= 0f)
+            {
+                if (clear < 0f) clear = inside + Step;
+                for (int i = 0; i < 4; i++) { float m = (inside + clear) * .5f; if (In(m)) inside = m; else clear = m; }
+                back = clear;
+            }
+            strikeBack = strikeFresh ? back : Mathf.MoveTowards(strikeBack, back, strikeDt * 6f); // a guard that comes up pushes the glove back, it doesn't throw it
+            strikeFresh = false;
+            return at - way * strikeBack;
+        }
+
+        /// <summary>Where the wrist has to be for the front of the fist to reach a spot. The glove is a piece of the forearm: in a hook, or from
+        /// close up, the two don't point where the punch goes.</summary>
+        static Vector3 Reach(Vector3 shoulder, float upper, float lower, float ahead, Vector3 fist, Vector3 pole, out Vector3 elbow)
+        {
+            elbow = Elbow(shoulder, upper, lower + ahead, fist, pole);
+            return elbow + (fist - elbow).normalized * lower;
+        }
+
+        /// <summary>Whatever else still moves the body after the strike is posed, the fist arrives where the punch lands.</summary>
+        void HoldFist()
+        {
+            Transform ua = strikeSide < 0 ? uArmL : uArmR, la = strikeSide < 0 ? lArmL : lArmR, ha = strikeSide < 0 ? handL : handR;
+            float upper = Vector3.Distance(ua.position, la.position), lower = Vector3.Distance(la.position, ha.position);
+            Vector3 at = holdAt, bend = holdPole;
+            if (Vector3.Distance(holdFist, ua.position) < (upper + lower + holdAhead) * .98f)
+            {
+                Vector3 wrist = Reach(ua.position, upper, lower, holdAhead, holdFist, holdPole, out Vector3 elbow);
+                at = Vector3.Lerp(at, wrist, CombatGeometry.Smooth((holdE - .6f) / .4f)); bend = Vector3.Lerp(bend, elbow, CombatGeometry.Smooth(holdE));
+            }
+            TwoBonePole(ua, la, ha, at, bend, holdW);
+        }
+
+        /// <summary>Where <see cref="TwoBonePole"/> puts the elbow.</summary>
+        static Vector3 Elbow(Vector3 a, float upper, float lower, Vector3 target, Vector3 pole)
+        {
+            Vector3 dir = (target - a).normalized, bend = Vector3.ProjectOnPlane(pole - a, dir).normalized;
+            float d = Mathf.Clamp(Vector3.Distance(target, a), Mathf.Abs(upper - lower) + .01f, (upper + lower) * .985f);
+            float cos = Mathf.Clamp((upper * upper + d * d - lower * lower) / (2 * upper * d), -1, 1);
+            return a + dir * (upper * cos) + bend * (upper * Mathf.Sqrt(1 - cos * cos));
+        }
+
+        /// <summary>A foot that its leg can't reach any more slides along under the hip.</summary>
+        static Vector3 Dragged(Transform up, Transform low, Transform foot, Vector3 at, float heel)
+        {
+            float leg = ((low.position - up.position).magnitude + (foot.position - low.position).magnitude) * .99f, high = up.position.y - at.y - heel * .72f;
+            Vector3 apart = CombatGeometry.Flat(at - up.position);
+            float far = Mathf.Sqrt(Mathf.Max(0f, leg * leg - high * high)), d = apart.magnitude;
+            return d > far && d > 1e-4f ? at - apart * ((d - far) / d) : at;
         }
 
         static Vector3 Frame(Vector3 v, Vector3 x, Vector3 y, Vector3 z) => (x * v.x + y * v.y + z * v.z).normalized;
@@ -400,7 +536,7 @@ namespace TBC.Octagon
 
         /// <summary>Two-bone IK with a pole: the joint between a and c bends toward <paramref name="pole"/>. The full solution is
         /// blended in by rotation (w), which keeps the in-between poses on a natural arc.</summary>
-        static void TwoBonePole(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole, float w, float maxReach = .985f)
+        internal static void TwoBonePole(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole, float w, float maxReach = .985f)
         {
             if (w <= 1e-4f) return;
             Quaternion qa0 = a.rotation, qb0 = b.rotation;
@@ -432,15 +568,20 @@ namespace TBC.Octagon
         // ------------------------------------------------------------------ inertialization
         Quaternion[] inertOff, lastLocal;
         Vector3 inertHipsOff, lastHipsLocal;
-        float inertAge = 9, inertDur = .12f;
+        float inertAge = 9, inertDur = .12f, inertCap = .35f, inertSoft;
+        Vector3 lastHipsAt, lastHeadAt; // in the fighter's own frame
         bool inertPending, haveLast;
         FighterMode lastMode;
 
-        /// <summary>Carry the last rendered pose into the next one over <paramref name="duration"/> seconds.</summary>
-        void Inertialize(float duration)
+        /// <summary>Carry the last rendered pose into the next one over <paramref name="duration"/> seconds. Build 007: a change that has to
+        /// move the body a long way takes longer, up to <paramref name="cap"/>, and starts gently. (Whatever the distance, almost half of it
+        /// was gone in the first frame: a slip cut short by a block threw the head back 32 cm, and a hook straight after a kick pulled the
+        /// hips 22 cm.)</summary>
+        void Inertialize(float duration, float cap = .35f)
         {
             if (!haveLast) return;
             inertDur = inertPending ? Mathf.Min(inertDur, duration) : duration; // two triggers in one frame: the shorter wins
+            inertCap = inertPending ? Mathf.Min(inertCap, cap) : cap;
             inertPending = true;
         }
 
@@ -454,18 +595,24 @@ namespace TBC.Octagon
                 for (int i = 0; i < blendBones.Length; i++) inertOff[i] = lastLocal[i] * Quaternion.Inverse(blendBones[i].localRotation);
                 inertHipsOff = lastHipsLocal - hips.localPosition;
                 inertAge = 0;
+                const float Pace = 4.5f; // metres per second: what a body does when it moves in a hurry
+                float gap = Mathf.Max((root.InverseTransformPoint(hips.position) - lastHipsAt).magnitude, (root.InverseTransformPoint(head.position) - lastHeadAt).magnitude);
+                inertSoft = Mathf.Clamp01((gap - .10f) / .25f);
+                inertDur = Mathf.Min(Mathf.Max(inertDur, gap * 1.5f / Pace), Mathf.Max(inertDur, inertCap));
             }
             else inertAge += dt;
             if (inertAge < inertDur)
             {
                 float k = 1 - inertAge / inertDur;
-                k = k * k * k;
+                k = Mathf.Lerp(k * k * k, CombatGeometry.Smooth(k), inertSoft);
                 for (int i = 0; i < blendBones.Length; i++)
                     blendBones[i].localRotation = Quaternion.Slerp(Quaternion.identity, inertOff[i], k) * blendBones[i].localRotation;
                 hips.localPosition += inertHipsOff * k;
             }
+            if (holdW > 0f) HoldFist();
             for (int i = 0; i < blendBones.Length; i++) lastLocal[i] = blendBones[i].localRotation;
             lastHipsLocal = hips.localPosition;
+            lastHipsAt = root.InverseTransformPoint(hips.position); lastHeadAt = root.InverseTransformPoint(head.position);
             haveLast = true;
         }
     }

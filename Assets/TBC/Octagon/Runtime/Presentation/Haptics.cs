@@ -54,6 +54,8 @@ namespace TBC.Octagon
                 case FightEventType.TakedownLanded:
                 case FightEventType.Sweep: return mine || onMe ? HapticKind.Medium : HapticKind.None;
                 case FightEventType.Sprawled: return mine || onMe ? HapticKind.Light : HapticKind.None;
+                case FightEventType.Parry: return mine ? HapticKind.Medium : onMe ? HapticKind.Light : HapticKind.None; // attacker = who parried
+                case FightEventType.PowerShot: return mine ? HapticKind.Light : HapticKind.None;
                 case FightEventType.RoundStart:
                 case FightEventType.RoundEnd: return HapticKind.Bell;
                 case FightEventType.FightEnd: return attacker == player ? HapticKind.Win : HapticKind.None;

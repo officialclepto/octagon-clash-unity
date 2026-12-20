@@ -29,15 +29,40 @@ namespace TBC.Octagon.Editor
 
         public static void RunAll()
         {
+            string name = PlayerSettings.productName;
             try
             {
+                // captures need every shader variant compiled before the frame renders: with async compilation a fresh Library
+                // (or a cleared shader cache) renders the first uses with placeholder/error shaders
+                ShaderUtil.allowAsyncCompilation = false;
                 OctagonTools.GenerateAll();
-                RunTests();
+                OwnSettings();
+                report.Clear(); failures = passes = 0; clock.Restart();
+                if (Part != 2) { RunTests(); Lap("rules tests"); }
                 try { Capture(); } catch (Exception e) { Fail("capture: " + e); }
             }
             catch (Exception e) { Fail("exception: " + e); }
+            PlayerSettings.productName = name;
             Finish(Application.isBatchMode);
         }
+
+        /// <summary>The whole run takes over ten minutes, so two Unity processes can share it, each on its own copy of the project:
+        /// "-octagonPart 1" runs the rules tests and the captures of Builds 001 to 006, "-octagonPart 2" the Build 007 checks.
+        /// Without the argument everything runs in one go.</summary>
+        static int Part => int.TryParse(Arg("-octagonPart"), out int p) ? p : 0;
+        static string Arg(string name)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : "";
+        }
+        /// <summary>"-octagonSettings &lt;name&gt;": the editor files PlayerPrefs under the product name, so a second process needs its
+        /// own name or the two would overwrite each other's touch layout. The caller puts the real name back.</summary>
+        static void OwnSettings() { var n = Arg("-octagonSettings"); if (n.Length > 0) PlayerSettings.productName = n; }
+
+        static readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
+        /// <summary>Seconds since the last call, in the report.</summary>
+        static void Lap(string what) { Info($"time: {what} {clock.Elapsed.TotalSeconds:0} s"); clock.Restart(); }
 
         public static void RunTestsOnly()
         {
@@ -118,7 +143,9 @@ namespace TBC.Octagon.Editor
                     if (CombatGeometry.Flat(s.pos).magnitude > FightSim.CageApothem / Mathf.Cos(22.5f * Mathf.Deg2Rad) + .08f)
                         violations.Add($"tick {sim.tick}: fighter {i} outside the cage at {s.pos}");
                     if (s.mode == FighterMode.Attack && s.move == null) violations.Add($"tick {sim.tick}: fighter {i} Attack mode without a move");
-                    bool grappleStrike = s.move != null && ((s.mode == FighterMode.Clinch && s.move.Context == MoveContext.Clinch) || (s.mode == FighterMode.Ground && s.move.Context == MoveContext.Ground));
+                    // Build 007: strikes off the back (closed guard bottom) borrow the clinch's short punch and elbow
+                    bool offBack = s.move != null && s.mode == FighterMode.Ground && s.role == GrappleRole.Bottom && (s.move.id == "short_punch" || s.move.id == "clinch_elbow");
+                    bool grappleStrike = s.move != null && ((s.mode == FighterMode.Clinch && s.move.Context == MoveContext.Clinch) || (s.mode == FighterMode.Ground && s.move.Context == MoveContext.Ground) || offBack);
                     if (s.mode != FighterMode.Attack && s.move != null && !grappleStrike) violations.Add($"tick {sim.tick}: fighter {i} {s.mode} still holds move {s.move.id}");
                     if (s.hp < -0.01f || s.hp > 100.01f || s.stamina < -0.01f || s.stamina > s.maxStamina + .01f) violations.Add($"tick {sim.tick}: fighter {i} hp/stamina out of range {s.hp:0.0}/{s.stamina:0.0}");
                     if (sim.clinch == null && (s.mode == FighterMode.Clinch)) violations.Add($"tick {sim.tick}: fighter {i} Clinch mode with no clinch");
@@ -220,19 +247,20 @@ namespace TBC.Octagon.Editor
             }
             Pass("every standing move connects at most once per throw (close + mid range)");
 
-            // Guard reduces damage.
+            // Guard reduces damage. The guard is already up when the punch is thrown: since Build 007 a block raised during the
+            // punch's last 0.16 s is a parry (no damage at all), which is checked with the Build 007 tests.
             {
                 var open = new Rig(dist: 1.0f);
-                open.Run(40, At(0, () => new FighterCommand { cross = true }));
+                open.Run(60, At(20, () => new FighterCommand { cross = true }));
                 var guarded = new Rig(dist: 1.0f);
-                guarded.Run(40, At(0, () => new FighterCommand { cross = true }), t => new FighterCommand { block = true });
+                guarded.Run(60, At(20, () => new FighterCommand { cross = true }), t => new FighterCommand { block = true });
                 float dOpen = 100 - open.sim.f[1].hp, dGuard = 100 - guarded.sim.f[1].hp;
                 Check(open.Landed(0) > 0 && guarded.Any(FightEventType.Blocked, 0) && dGuard < dOpen * .5f, $"high guard blocks a cross (open {dOpen:0.0} dmg, guarded {dGuard:0.0})");
                 var body = new Rig(dist: 1.0f);
-                body.Run(40, At(0, () => new FighterCommand { cross = true, level = true }), t => new FighterCommand { block = true });
+                body.Run(60, At(20, () => new FighterCommand { cross = true, level = true }), t => new FighterCommand { block = true });
                 Check(body.Landed(0) > 0, "high guard does not stop a body shot");
                 var lowG = new Rig(dist: 1.0f);
-                lowG.Run(40, At(0, () => new FighterCommand { cross = true, level = true }), t => new FighterCommand { block = true, level = true });
+                lowG.Run(60, At(20, () => new FighterCommand { cross = true, level = true }), t => new FighterCommand { block = true, level = true });
                 Check(lowG.Any(FightEventType.Blocked, 0), "body guard (block + level) blocks a body shot");
             }
 
@@ -493,13 +521,40 @@ namespace TBC.Octagon.Editor
             {
                 BroadcastLook.CaptureStills = true;
                 var dir = go.AddComponent<OctagonFightDirector>();
-                dir.Boot();
+                dir.Boot(); OneCrowd(dir);
                 dir.DebugAttachHud();
                 var cam = dir.FightCam;
                 var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
                 cam.targetTexture = rt;
                 hudRef = dir.DebugHud;
+                Lap("start of the game");
 
+                if (Part != 2) CaptureClassic(dir, cam, rt);
+                if (Part != 1)
+                {
+                    dir.DebugSetQuality(QualityPreset.Quality);
+                    dir.DebugStartFight(0, 0, 1); dir.DebugAttachHud(); Settle(dir, 2f);
+                    for (int k = 0; k < 60; k++) dir.DebugRender(1f / 30); // the arena lights and the broadcast camera settle
+                    ReadScene(cam, rt); ReadScene(cam, rt); // the first pictures of a fresh Unity come out dark
+                    CaptureBuild007(dir, cam, rt);
+                    KickBuild007(dir, cam, rt, false); Lap("kicks");
+                    PunchBuild007(dir, cam, rt, false); Lap("punches");
+                }
+                if (Part != 2)
+                {
+                    dir.DebugSetQuality(QualityPreset.Quality);
+                    Lineup(dir, cam, rt, OctagonAnimLibrary.Load());
+                }
+                cam.targetTexture = null;
+                rt.Release();
+                Pass("captures written to " + Path.GetFullPath(OutDir));
+            }
+            finally { BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        /// <summary>The screens and moments of Builds 001 to 006.</summary>
+        static void CaptureClassic(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
                 // Build 004 presentation stack
                 var ucd = cam.GetUniversalAdditionalCameraData();
                 Check(ucd != null && ucd.renderPostProcessing, "broadcast camera renders post-processing (ACES grade, bloom, depth of field, lens)");
@@ -569,6 +624,9 @@ namespace TBC.Octagon.Editor
                 dir.DebugStartFight(0, 0, 1, true);
                 dir.DebugAttachHud();
                 Check(dir.DebugInWalkout && dir.DebugHud.TaleVisible, "fight night opens with the walkout and tale of the tape");
+                if (dir.DebugWalkPart >= 0) RampWalkoutLab(dir, cam, rt, "02_walkout_"); // Build 007: the owner's arena is in
+                else
+                {
                 for (int k = 0; k <= 36; k++) dir.DebugWalkout(.2f + k / 30f, 1f / 30);
                 var walkRig = dir.Views[0].rig;
                 Check(walkRig == null || walkRig.OverrideClip == "Taunt", "walkout: red corner plays the owner Taunt clip (" + (walkRig != null ? walkRig.OverrideClip : "procedural") + ")");
@@ -582,6 +640,7 @@ namespace TBC.Octagon.Editor
                 Shot(cam, rt, "02c_walkout_vs");
                 int cuts2 = dir.DebugFightCamera.Cuts;
                 Check(cuts1 - cuts0 == 1 && cuts2 - cuts1 == 1, $"walkout: one hard cut into each shot at 30 fps, no swoop across the cage ({cuts1 - cuts0} into blue, {cuts2 - cuts1} into the crane)");
+                }
 
                 dir.DebugStartFight(0, 0, 1);
                 dir.DebugAttachHud();
@@ -658,15 +717,22 @@ namespace TBC.Octagon.Editor
                 Check(dir.DebugBelt != null, "title fight: belt prop attached to the winner");
                 for (int k = 0; k < 40; k++) { sim.Tick(default, default); dir.DebugRender(FightSim.Dt); }
                 Shot(cam, rt, "10b_title_belt");
-                dir.DebugCeremony(true, false, 2.0f);
-                Check(dir.DebugCardGirl != null && dir.DebugCardGirl.Valid, "round break: ring card girl walks the canvas");
-                dir.DebugRender(1f / 30); Shot(cam, rt, "10c_ring_card_girl");
-                dir.DebugBreak();
-                dir.DebugRender(1f / 30); Shot(cam, rt, "10e_round_break_stats");
                 dir.DebugClearCeremony();
-                for (int k = 0; k < 16; k++) dir.DebugReplay(70 - k * .4f, 1f / 30);
-                Check(dir.DebugReplayActive && dir.DebugHud.LetterboxAmount > .9f, "KO replay: letterboxed slow-motion replay with REPLAY tag");
-                Shot(cam, rt, "10f_replay");
+                ReplayBuild007(dir, cam, rt, "10f_replay", "10g_replay_second_camera");
+                ReversalBuild007(dir, cam, rt, false);
+                StoppageBuild007(dir, cam, rt, false);
+                BreakBuild007(dir, cam, rt, false);
+                FallsBuild007(dir, cam, rt, false);
+                WipeBuild007(dir, cam, rt, false); KoCameraBuild007(dir, cam, rt, false);
+                LateReplayBuild007(dir);
+                LandingBuild007(dir);
+                TakedownBuild007(dir, cam, rt, false);
+                RockedBuild007(dir, cam, rt, false); PopsBuild007(dir, 2, 1800, false); Lap("pops");
+                MatBuild007(dir, false); Lap("on the mat");
+                FeetBuild007(dir, false); hudRef = null; KneeBuild007(dir, cam, rt, false); Lap("feet and knees");
+                BeltBuild007(dir, cam, rt, false); hudRef = null; Lap("title belt");
+                FramingBuild007(dir, cam, rt, false);
+                FightScene(dir, sim2 => { sim2.f[1].hp = 1; Drive(dir, 70, t => t == 0 ? new FighterCommand { cross = true } : default, null); });
 
                 dir.DebugShowResults();
                 for (int k = 0; k < 16; k++) dir.DebugRender(1f / 30);
@@ -694,15 +760,10 @@ namespace TBC.Octagon.Editor
                     StepBrains(dir, 600, null);
                     dir.DebugRender(1f / 30); Shot(cam, rt, "13_cpu_vs_cpu_" + q.ToString().ToLowerInvariant());
                 }
-                CaptureBuild005(dir, cam, rt);
-                CaptureBuild006(dir, cam, rt);
-                dir.DebugSetQuality(QualityPreset.Quality);
-                Lineup(dir, cam, rt, lib);
-                cam.targetTexture = null;
-                rt.Release();
-                Pass("captures written to " + Path.GetFullPath(OutDir));
-            }
-            finally { BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
+                PhoneBuild007(dir, cam, rt); StainBuild007(dir, cam, rt, false);
+                Lap("captures of Builds 001 to 004");
+                CaptureBuild005(dir, cam, rt); Lap("Build 005");
+                CaptureBuild006(dir, cam, rt); Lap("Build 006");
         }
 
         /// <summary>Every imported fighter model side by side in its fight idle, two shots of up to eight.</summary>
@@ -875,6 +936,10 @@ namespace TBC.Octagon.Editor
         /// <summary>The graded 3D frame without the HUD (the overlay canvas is not drawn by the camera).</summary>
         static Color32[] ReadScene(Camera cam, RenderTexture rt)
         {
+            // Batch mode never advances a frame and Unity skins each mesh once per frame, so without this every capture after
+            // the first would show the fighters' skin in a stale pose while their bones move (Build 006 found it in the labs;
+            // Build 007 found the main captures still had it: a guard drawn with the bottom fighter's legs straight out)
+            foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None)) smr.forceMatrixRecalculationPerRender = true;
             var canvas = hudRef != null ? hudRef.RootCanvas : null;
             if (canvas != null) canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             Canvas.ForceUpdateCanvases();
@@ -889,6 +954,39 @@ namespace TBC.Octagon.Editor
         static float[] BuildToLinear() { var l = new float[256]; for (int i = 0; i < 256; i++) l[i] = Mathf.GammaToLinearSpace(i / 255f); return l; }
         static byte ToGamma(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.LinearToGammaSpace(Mathf.Clamp01(v)) * 255f), 0, 255);
 
+        /// <summary>The HUD alone, over black and over white (false when it is off).</summary>
+        static bool ReadHud(Camera cam, RenderTexture rt, out Color32[] uiB, out Color32[] uiW)
+        {
+            uiB = uiW = null;
+            var canvas = hudRef != null ? hudRef.RootCanvas : null;
+            if (canvas == null || !canvas.gameObject.activeInHierarchy) return false;
+            hudRef.AttachToCamera(cam);
+            SetLayer(canvas.transform, 5);
+            var ucd = cam.GetUniversalAdditionalCameraData();
+            bool post = ucd != null && ucd.renderPostProcessing;
+            int mask = cam.cullingMask; var flags = cam.clearFlags; var bg = cam.backgroundColor;
+            if (ucd != null) ucd.renderPostProcessing = false;
+            cam.cullingMask = 1 << 5; cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black; Canvas.ForceUpdateCanvases(); cam.Render(); uiB = Read(rt);
+            cam.backgroundColor = Color.white; cam.Render(); uiW = Read(rt);
+            if (ucd != null) ucd.renderPostProcessing = post;
+            cam.cullingMask = mask; cam.clearFlags = flags; cam.backgroundColor = bg;
+            return true;
+        }
+
+        static void Overlay(Color32[] scene, Color32[] uiB, Color32[] uiW)
+        {
+            for (int i = 0; i < scene.Length; i++)
+            {
+                Color32 s = scene[i], b = uiB[i], w = uiW[i];
+                if (b.r == 0 && b.g == 0 && b.b == 0 && w.r == 255 && w.g == 255 && w.b == 255) continue; // no HUD here
+                scene[i] = new Color32(
+                    ToGamma(toLinear[b.r] + toLinear[s.r] * (toLinear[w.r] - toLinear[b.r])),
+                    ToGamma(toLinear[b.g] + toLinear[s.g] * (toLinear[w.g] - toLinear[b.g])),
+                    ToGamma(toLinear[b.b] + toLinear[s.b] * (toLinear[w.b] - toLinear[b.b])), 255);
+            }
+        }
+
         /// <summary>
         /// Scene with post-processing, then the HUD drawn over black and over white with post-processing off, composited in
         /// linear space (ui_black + scene x (ui_white - ui_black)). This matches the overlay canvas in the game, where depth of
@@ -897,29 +995,7 @@ namespace TBC.Octagon.Editor
         static void Shot(Camera cam, RenderTexture rt, string name)
         {
             var scene = ReadScene(cam, rt);
-            var canvas = hudRef != null ? hudRef.RootCanvas : null;
-            if (canvas != null && canvas.gameObject.activeInHierarchy)
-            {
-                hudRef.AttachToCamera(cam);
-                SetLayer(canvas.transform, 5);
-                var ucd = cam.GetUniversalAdditionalCameraData();
-                bool post = ucd != null && ucd.renderPostProcessing;
-                int mask = cam.cullingMask; var flags = cam.clearFlags; var bg = cam.backgroundColor;
-                if (ucd != null) ucd.renderPostProcessing = false;
-                cam.cullingMask = 1 << 5; cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = Color.black; Canvas.ForceUpdateCanvases(); cam.Render(); var uiB = Read(rt);
-                cam.backgroundColor = Color.white; cam.Render(); var uiW = Read(rt);
-                if (ucd != null) ucd.renderPostProcessing = post;
-                cam.cullingMask = mask; cam.clearFlags = flags; cam.backgroundColor = bg;
-                for (int i = 0; i < scene.Length; i++)
-                {
-                    Color32 s = scene[i], b = uiB[i], w = uiW[i];
-                    scene[i] = new Color32(
-                        ToGamma(toLinear[b.r] + toLinear[s.r] * (toLinear[w.r] - toLinear[b.r])),
-                        ToGamma(toLinear[b.g] + toLinear[s.g] * (toLinear[w.g] - toLinear[b.g])),
-                        ToGamma(toLinear[b.b] + toLinear[s.b] * (toLinear[w.b] - toLinear[b.b])), 255);
-                }
-            }
+            if (ReadHud(cam, rt, out var uiB, out var uiW)) Overlay(scene, uiB, uiW);
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             tex.SetPixels32(scene); tex.Apply();
             File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), tex.EncodeToPNG());

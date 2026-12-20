@@ -24,6 +24,7 @@ MonoBehaviour:
     end: 1.7166667
     reach: 0.13578911
     leftLead: 1
+    groundPace: 0
   - name: Boxing
     clip: {fileID: -203655887218126122, guid: 2734737687cae7c4db817cc3c977fb56, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 2734737687cae7c4db817cc3c977fb56, type: 3}
@@ -35,6 +36,7 @@ MonoBehaviour:
     end: 2.2
     reach: 0
     leftLead: 1
+    groundPace: 0.000000005771073
   - name: Breathing_Idle
     clip: {fileID: -203655887218126122, guid: ce5f42ccb72963047bb8e6a8433f93a4, type: 3}
     mirror: {fileID: 4061839508520268033, guid: ce5f42ccb72963047bb8e6a8433f93a4, type: 3}
@@ -46,6 +48,7 @@ MonoBehaviour:
     end: 4.7833333
     reach: 0.27673632
     leftLead: 0
+    groundPace: 0
   - name: Center_Block
     clip: {fileID: -203655887218126122, guid: 734097499ee39264ca6ad0fdee9dd682, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 734097499ee39264ca6ad0fdee9dd682, type: 3}
@@ -57,6 +60,7 @@ MonoBehaviour:
     end: 0.98333335
     reach: 0.4991056
     leftLead: 1
+    groundPace: 0
   - name: Cheering
     clip: {fileID: -203655887218126122, guid: d10aee3f548cf50478ac3bf8af25b4d0, type: 3}
     mirror: {fileID: 4061839508520268033, guid: d10aee3f548cf50478ac3bf8af25b4d0, type: 3}
@@ -68,6 +72,7 @@ MonoBehaviour:
     end: 1.6333333
     reach: 0.12107044
     leftLead: 1
+    groundPace: 0
   - name: Clinch_Elbow
     clip: {fileID: -203655887218126122, guid: d6073d6a24556784fa3bf7421cc36e46, type: 3}
     mirror: {fileID: 4061839508520268033, guid: d6073d6a24556784fa3bf7421cc36e46, type: 3}
@@ -79,6 +84,7 @@ MonoBehaviour:
     end: 1.25
     reach: 0.33236983
     leftLead: 1
+    groundPace: 0
   - name: Clinch_Knee
     clip: {fileID: -203655887218126122, guid: c1f732a8649ef9d4082f3bfcad173a64, type: 3}
     mirror: {fileID: 4061839508520268033, guid: c1f732a8649ef9d4082f3bfcad173a64, type: 3}
@@ -90,6 +96,7 @@ MonoBehaviour:
     end: 1.15
     reach: 0.64486116
     leftLead: 1
+    groundPace: 0
   - name: Cross_Punch
     clip: {fileID: -203655887218126122, guid: 06848c203d50e8c48860f7e7d946f310, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 06848c203d50e8c48860f7e7d946f310, type: 3}
@@ -101,6 +108,7 @@ MonoBehaviour:
     end: 1.3833333
     reach: 0.6472029
     leftLead: 1
+    groundPace: 0
   - name: Crouch_To_Stand
     clip: {fileID: -203655887218126122, guid: af496ab7bcd1e6748bd1bed41040b8b5, type: 3}
     mirror: {fileID: 4061839508520268033, guid: af496ab7bcd1e6748bd1bed41040b8b5, type: 3}
@@ -112,6 +120,7 @@ MonoBehaviour:
     end: 3.3333335
     reach: 0.06322058
     leftLead: 1
+    groundPace: 0
   - name: Dizzy_Idle
     clip: {fileID: -203655887218126122, guid: 4b79be7d9d1f9ab4eaf4fe0d8ce4429d, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 4b79be7d9d1f9ab4eaf4fe0d8ce4429d, type: 3}
@@ -123,6 +132,7 @@ MonoBehaviour:
     end: 3.8666666
     reach: 0.18097906
     leftLead: 1
+    groundPace: 0.0000000036133616
   - name: Elbow_Punch
     clip: {fileID: -203655887218126122, guid: 1568c482b07332b41812d53774ef41bb, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 1568c482b07332b41812d53774ef41bb, type: 3}
@@ -134,6 +144,7 @@ MonoBehaviour:
     end: 1.2833333
     reach: 0.12744504
     leftLead: 1
+    groundPace: 0
   - name: Elbow_Punching
     clip: {fileID: -203655887218126122, guid: 76af0360a12d7a84f9d215ac75d24840, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 76af0360a12d7a84f9d215ac75d24840, type: 3}
@@ -145,6 +156,7 @@ MonoBehaviour:
     end: 1.45
     reach: 0.19165188
     leftLead: 1
+    groundPace: 0.000000004848681
   - name: Fight_Idle
     clip: {fileID: -203655887218126122, guid: 6a19983a7d2e7f94c889bd55e601a32c, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 6a19983a7d2e7f94c889bd55e601a32c, type: 3}
@@ -156,6 +168,7 @@ MonoBehaviour:
     end: 2.3666668
     reach: 0
     leftLead: 1
+    groundPace: -0.000004976871
   - name: Getting_Up
     clip: {fileID: -203655887218126122, guid: 04b782f05f7a0f5409a2b33da5dd5f0b, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 04b782f05f7a0f5409a2b33da5dd5f0b, type: 3}
@@ -167,6 +180,7 @@ MonoBehaviour:
     end: 2.7
     reach: 0.38635737
     leftLead: 0
+    groundPace: 0
   - name: Head_Hit
     clip: {fileID: -203655887218126122, guid: 32860cebf3c757b4ba04dd90d93c3799, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 32860cebf3c757b4ba04dd90d93c3799, type: 3}
@@ -178,6 +192,7 @@ MonoBehaviour:
     end: 1.2166667
     reach: 0.41654533
     leftLead: 1
+    groundPace: 0
   - name: Hit_To_Body
     clip: {fileID: -203655887218126122, guid: aa081dab67295c44db799704f458fddb, type: 3}
     mirror: {fileID: 4061839508520268033, guid: aa081dab67295c44db799704f458fddb, type: 3}
@@ -189,6 +204,7 @@ MonoBehaviour:
     end: 1.1666666
     reach: 0.44877192
     leftLead: 1
+    groundPace: 0
   - name: Hook
     clip: {fileID: -203655887218126122, guid: c7ba915c6990fa24f941af55c311310f, type: 3}
     mirror: {fileID: 4061839508520268033, guid: c7ba915c6990fa24f941af55c311310f, type: 3}
@@ -200,6 +216,7 @@ MonoBehaviour:
     end: 1.3
     reach: 0.36004284
     leftLead: 1
+    groundPace: 0
   - name: Jab_Cross
     clip: {fileID: -203655887218126122, guid: 344a693f02cda9b428e7ad4c1e4e8cce, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 344a693f02cda9b428e7ad4c1e4e8cce, type: 3}
@@ -211,6 +228,7 @@ MonoBehaviour:
     end: 1.1
     reach: 0.57968694
     leftLead: 1
+    groundPace: 0
   - name: Knee_Kick_Lead
     clip: {fileID: -203655887218126122, guid: ba95d937e44fe224b9f730d69ad36420, type: 3}
     mirror: {fileID: 4061839508520268033, guid: ba95d937e44fe224b9f730d69ad36420, type: 3}
@@ -222,6 +240,7 @@ MonoBehaviour:
     end: 1.3833333
     reach: 0.59809923
     leftLead: 1
+    groundPace: 0
   - name: Knocked_Down
     clip: {fileID: -203655887218126122, guid: 634a8453ac9d0014ab53237317fcbc4d, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 634a8453ac9d0014ab53237317fcbc4d, type: 3}
@@ -233,6 +252,7 @@ MonoBehaviour:
     end: 2.8000002
     reach: 0.88509727
     leftLead: 1
+    groundPace: 0
   - name: Knocked_Out
     clip: {fileID: -203655887218126122, guid: 1fb35c4730e6020439a1563878078f9c, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 1fb35c4730e6020439a1563878078f9c, type: 3}
@@ -244,6 +264,7 @@ MonoBehaviour:
     end: 4.9333334
     reach: 0.9991967
     leftLead: 1
+    groundPace: 0
   - name: Lead_Jab
     clip: {fileID: -203655887218126122, guid: 7dcaf22a3204e994bb00ba11853ae306, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 7dcaf22a3204e994bb00ba11853ae306, type: 3}
@@ -255,6 +276,7 @@ MonoBehaviour:
     end: 0.98333335
     reach: 0.7525444
     leftLead: 1
+    groundPace: 0
   - name: Left_Block
     clip: {fileID: -203655887218126122, guid: 4999772efdeb6db4887fe63b97dfb867, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 4999772efdeb6db4887fe63b97dfb867, type: 3}
@@ -266,6 +288,7 @@ MonoBehaviour:
     end: 1.1666666
     reach: 0.17162155
     leftLead: 1
+    groundPace: 0
   - name: Leg_Sweep
     clip: {fileID: -203655887218126122, guid: b68da6e29c9ce5f47b59e129f2a182f0, type: 3}
     mirror: {fileID: 4061839508520268033, guid: b68da6e29c9ce5f47b59e129f2a182f0, type: 3}
@@ -277,6 +300,7 @@ MonoBehaviour:
     end: 1.3
     reach: 0.63086325
     leftLead: 1
+    groundPace: 0
   - name: Livershot_Knockdown
     clip: {fileID: -203655887218126122, guid: df5647052654aa844892acfc829d3693, type: 3}
     mirror: {fileID: 4061839508520268033, guid: df5647052654aa844892acfc829d3693, type: 3}
@@ -288,6 +312,7 @@ MonoBehaviour:
     end: 2.3166666
     reach: 0.74860877
     leftLead: 1
+    groundPace: 0
   - name: Mma_Idle
     clip: {fileID: -203655887218126122, guid: bda52338c6dd58a4089a5c973fbdfefc, type: 3}
     mirror: {fileID: 4061839508520268033, guid: bda52338c6dd58a4089a5c973fbdfefc, type: 3}
@@ -299,6 +324,7 @@ MonoBehaviour:
     end: 5.0000005
     reach: 0
     leftLead: 1
+    groundPace: -7.2309597e-10
   - name: Mma_Kick
     clip: {fileID: -203655887218126122, guid: f0862b89033114a4bb1e621b983d9e86, type: 3}
     mirror: {fileID: 4061839508520268033, guid: f0862b89033114a4bb1e621b983d9e86, type: 3}
@@ -310,6 +336,7 @@ MonoBehaviour:
     end: 1.0333333
     reach: 1.0123193
     leftLead: 1
+    groundPace: 0
   - name: Mma_Kick_2
     clip: {fileID: -203655887218126122, guid: 5c73e4b01e22f424ab4dbeb4d538fd3f, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 5c73e4b01e22f424ab4dbeb4d538fd3f, type: 3}
@@ -321,6 +348,7 @@ MonoBehaviour:
     end: 1.0833334
     reach: 0.85747236
     leftLead: 1
+    groundPace: 0
   - name: Roundhouse_Kick
     clip: {fileID: -203655887218126122, guid: 648c2bbb61fb1da47806edcd6cf84ef1, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 648c2bbb61fb1da47806edcd6cf84ef1, type: 3}
@@ -332,6 +360,7 @@ MonoBehaviour:
     end: 1.4
     reach: 1.0075204
     leftLead: 1
+    groundPace: 0
   - name: Standing
     clip: {fileID: -203655887218126122, guid: a2baa1690fea72340bcdac129a58974f, type: 3}
     mirror: {fileID: 4061839508520268033, guid: a2baa1690fea72340bcdac129a58974f, type: 3}
@@ -343,6 +372,7 @@ MonoBehaviour:
     end: 3.8333335
     reach: 0.28490102
     leftLead: 1
+    groundPace: -0.0816867
   - name: Step_Backward
     clip: {fileID: -203655887218126122, guid: 41b2bf2d169ffbb419a825da22b0284e, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 41b2bf2d169ffbb419a825da22b0284e, type: 3}
@@ -354,6 +384,7 @@ MonoBehaviour:
     end: 0.78333336
     reach: 0.6744873
     leftLead: 1
+    groundPace: -0.41280755
   - name: Step_Forward
     clip: {fileID: -203655887218126122, guid: 9edc10df23733094aa3de6037221b04f, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 9edc10df23733094aa3de6037221b04f, type: 3}
@@ -365,6 +396,7 @@ MonoBehaviour:
     end: 0.95
     reach: 0.6399661
     leftLead: 1
+    groundPace: 0.38330007
   - name: Step_Left
     clip: {fileID: -203655887218126122, guid: bc6c1a8d0d222364e9111f0cd5e8e26a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: bc6c1a8d0d222364e9111f0cd5e8e26a, type: 3}
@@ -376,6 +408,7 @@ MonoBehaviour:
     end: 0.75
     reach: 0.4835056
     leftLead: 1
+    groundPace: 0.033827618
   - name: Step_Right
     clip: {fileID: -203655887218126122, guid: d73d85a7c5d7a164da459ed1d0a11cd2, type: 3}
     mirror: {fileID: 4061839508520268033, guid: d73d85a7c5d7a164da459ed1d0a11cd2, type: 3}
@@ -387,6 +420,7 @@ MonoBehaviour:
     end: 0.81666666
     reach: 0.45973906
     leftLead: 1
+    groundPace: -0.005507496
   - name: Stunned
     clip: {fileID: -203655887218126122, guid: 8742b7b32461bc84ca0a4e2741ac175a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 8742b7b32461bc84ca0a4e2741ac175a, type: 3}
@@ -398,6 +432,7 @@ MonoBehaviour:
     end: 2.1333334
     reach: 0.7419603
     leftLead: 1
+    groundPace: -0.208183
   - name: Sweep_Fall
     clip: {fileID: -203655887218126122, guid: 6d812d5c834042d4f92d8c3f19c740f7, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 6d812d5c834042d4f92d8c3f19c740f7, type: 3}
@@ -409,6 +444,7 @@ MonoBehaviour:
     end: 2.5000002
     reach: 0.05133778
     leftLead: 1
+    groundPace: 0
   - name: Takedown_Attacker
     clip: {fileID: -203655887218126122, guid: efc8761040c916e4a8a250bfce2f35ce, type: 3}
     mirror: {fileID: 4061839508520268033, guid: efc8761040c916e4a8a250bfce2f35ce, type: 3}
@@ -420,6 +456,7 @@ MonoBehaviour:
     end: 7.2333336
     reach: 0.96827656
     leftLead: 1
+    groundPace: 0
   - name: Takedown_Victim
     clip: {fileID: -203655887218126122, guid: f9429ba37de1a3a47a21104420f90274, type: 3}
     mirror: {fileID: 4061839508520268033, guid: f9429ba37de1a3a47a21104420f90274, type: 3}
@@ -431,6 +468,7 @@ MonoBehaviour:
     end: 3.5000002
     reach: 0.6091348
     leftLead: 1
+    groundPace: 0
   - name: Taunt
     clip: {fileID: -203655887218126122, guid: b7758415647e8d244b1b52fdbf44c3e6, type: 3}
     mirror: {fileID: 4061839508520268033, guid: b7758415647e8d244b1b52fdbf44c3e6, type: 3}
@@ -442,6 +480,7 @@ MonoBehaviour:
     end: 2.3666666
     reach: 0.29282972
     leftLead: 1
+    groundPace: 0
   - name: Taunt_2
     clip: {fileID: -203655887218126122, guid: cfc901889fd07e946bb099f451d7f2b4, type: 3}
     mirror: {fileID: 4061839508520268033, guid: cfc901889fd07e946bb099f451d7f2b4, type: 3}
@@ -453,6 +492,7 @@ MonoBehaviour:
     end: 2.7666667
     reach: 0.5591703
     leftLead: 1
+    groundPace: 0
   - name: Uppercut
     clip: {fileID: -203655887218126122, guid: 3f7eedb3550d3cb438fc81c600954b42, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 3f7eedb3550d3cb438fc81c600954b42, type: 3}
@@ -464,6 +504,7 @@ MonoBehaviour:
     end: 1.1666666
     reach: 0.10105455
     leftLead: 1
+    groundPace: 0
   - name: Victory
     clip: {fileID: -203655887218126122, guid: 0a3f2d0d20163634db7244104230fdec, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 0a3f2d0d20163634db7244104230fdec, type: 3}
@@ -475,6 +516,19 @@ MonoBehaviour:
     end: 3.5166667
     reach: 0.15043007
     leftLead: 0
+    groundPace: 0
+  - name: Walk_Forward
+    clip: {fileID: -623603649343465320, guid: d8b38587a6f607844a8afe639e3a69f6, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: d8b38587a6f607844a8afe639e3a69f6, type: 3}
+    length: 1.0333334
+    loop: 1
+    effector: 3
+    start: 0.033333335
+    impact: 0.78333336
+    end: 1.0333334
+    reach: 0.5333723
+    leftLead: 0
+    groundPace: 1.6319681
   - name: Walking
     clip: {fileID: -203655887218126122, guid: 1d02b0f0ad913db4280926f81220ae15, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 1d02b0f0ad913db4280926f81220ae15, type: 3}
@@ -486,6 +540,7 @@ MonoBehaviour:
     end: 0.93333334
     reach: 0.2813986
     leftLead: 1
+    groundPace: -0.0022020726
   - name: Walking_Backwards
     clip: {fileID: -203655887218126122, guid: 0829668a30863f547aee38a7881eec1a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 0829668a30863f547aee38a7881eec1a, type: 3}
@@ -497,6 +552,7 @@ MonoBehaviour:
     end: 0.78333336
     reach: 0.5212897
     leftLead: 1
+    groundPace: -0.5221443
   - name: Waving
     clip: {fileID: -203655887218126122, guid: ed294d55dfb929e45afdad0fd6ebfd01, type: 3}
     mirror: {fileID: 4061839508520268033, guid: ed294d55dfb929e45afdad0fd6ebfd01, type: 3}
@@ -508,6 +564,7 @@ MonoBehaviour:
     end: 2.6
     reach: 0.2957749
     leftLead: 0
+    groundPace: 4.295761e-10
   characters:
   - key: ben
     prefab: {fileID: 4780690479729199945, guid: e16078b595924da4981dc7b597842676, type: 3}
@@ -558,4 +615,4 @@ MonoBehaviour:
     prefab: {fileID: 1067277492474384484, guid: 34ef87e9f5acb874bb3850b462c4e3e2, type: 3}
     height: 1.9000006
   belt: {fileID: 7914147974551736783, guid: ab551fb6aea639c4287b5e2e01cb2a6b, type: 3}
-  buildNote: "Built 2026-12-17 14:36 \xB7 16 fighters \xB7 45 clips"
+  buildNote: "Built 2026-12-18 04:57 \xB7 16 fighters \xB7 46 clips"

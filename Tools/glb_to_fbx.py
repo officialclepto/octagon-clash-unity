@@ -1,7 +1,14 @@
 # Blender (background) script: GLB -> FBX for Unity Humanoid import. Geometry + skin + armature only; textures are extracted separately.
-import bpy, sys, pathlib
+import bpy, sys, os, pathlib
 
 from mathutils import Vector, Matrix
+
+def forget_folder(path):
+    """Blender writes the full path of the export folder (with the Windows user name) into the FBX's texture nodes, even with
+    path_mode STRIP. Overwrite it with the same number of bytes, so the binary file's string lengths stay right."""
+    folder = os.path.dirname(os.path.abspath(path)).encode("utf-8")
+    with open(path, "rb") as f: data = f.read()
+    with open(path, "wb") as f: f.write(data.replace(folder, b"_" * len(folder)))
 
 def clean_arm_weights(arm, meshes):
     """Build 005 fix: the rigs in the Babylon GLBs gave hundreds of thigh/shorts vertices on some bodies (cf_lean, cf_mid, cf_ath,
@@ -140,6 +147,7 @@ for f in sorted(src.glob("*.glb")):
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y",
                              add_leaf_bones=False, primary_bone_axis="Y", secondary_bone_axis="X", bake_anim=False,
                              path_mode="STRIP", embed_textures=False, mesh_smooth_type="FACE", use_armature_deform_only=False)
+    forget_folder(str(d / (key + ".fbx")))
     dims = max((m.dimensions.z for m in meshes), default=0)
     print("OCTAGON-FBX", key, "armature" if arm else "static", "verts", sum(len(m.data.vertices) for m in meshes), "height %.3f" % dims,
           "bones", len(arm[0].data.bones) if arm else 0)

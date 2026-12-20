@@ -38,6 +38,8 @@ namespace TBC.Octagon
         public readonly FighterPoser poser;
         public ViewMode Mode { get; private set; }
         public string ModelNote { get; private set; } = "";
+        /// <summary>Which of the fighter models this is ("" for the mannequin).</summary>
+        public string ModelKey { get; private set; } = "";
         readonly MannequinRig mannequin;
         readonly HumanoidBinding binding;
         public readonly AnimatedFighterRig rig;
@@ -56,7 +58,9 @@ namespace TBC.Octagon
                 if (rig.Valid)
                 {
                     rig.PutOnGloves(def.gloves, def.shorts);
+                    rig.ApplyLook(def); // Build 007: created-fighter hair and shorts
                     Mode = ViewMode.Animated;
+                    ModelKey = key;
                     ModelNote = rig.Note;
                     poser = new FighterPoser(rig.Measured);
                     return;
@@ -99,12 +103,44 @@ namespace TBC.Octagon
             else mannequin.Apply(poser.pose);
         }
 
+        /// <summary>Jump to a state: runs the pose blends out before the next frame is drawn, so a cut back in time doesn't show the
+        /// fighters sliding from one pose into the other.</summary>
+        public void Settle(FighterState view, FighterState other, GroundState ground)
+        {
+            poser.Snap();
+            for (int k = 0; k < 10; k++) Render(view, other, ground, .04f);
+        }
+
         public void SetVisible(bool v) => root.gameObject.SetActive(v);
 
-        /// <summary>Physical hit/block reaction. Owner models get the spring layer; the fallback poser gets an impulse.</summary>
-        public void React(Vector3 dir, float strength, float twist, float fold, float chin)
+        Renderer[] hideable;
+        bool[] hideWasOn;
+        bool hidden;
+        public bool Hidden => hidden;
+        /// <summary>Build 007: hide the fighter's renderers but keep the rig running (the blue corner waits backstage while
+        /// the red corner walks out; deactivating the object would stop its animation graph). Showing again restores each
+        /// renderer as it was (some are off on purpose).</summary>
+        public void SetHidden(bool h)
         {
-            if (rig != null) rig.React(dir, strength, twist, fold, chin);
+            if (h == hidden) return;
+            hidden = h;
+            if (h)
+            {
+                hideable = root.GetComponentsInChildren<Renderer>(true);
+                hideWasOn = new bool[hideable.Length];
+                for (int i = 0; i < hideable.Length; i++) { hideWasOn[i] = hideable[i].enabled; hideable[i].enabled = false; }
+            }
+            else if (hideable != null)
+            {
+                for (int i = 0; i < hideable.Length; i++) if (hideable[i] != null) hideable[i].enabled = hideWasOn[i];
+                hideable = null;
+            }
+        }
+
+        /// <summary>Physical hit/block reaction. Owner models get the spring layer; the fallback poser gets an impulse.</summary>
+        public void React(Vector3 dir, float strength, float twist, float fold, float chin, Vector3 bend = default, Vector3 buckle = default)
+        {
+            if (rig != null) rig.React(dir, strength, twist, fold, chin, bend, buckle);
             poser?.AddImpulse(dir.normalized * strength * 1.4f + Vector3.up * chin * .3f);
         }
 
@@ -112,6 +148,23 @@ namespace TBC.Octagon
 
         /// <summary>Walkout / celebration clip override (null clears). Only owner models with the clip respond.</summary>
         public void Override(string clip, float time) { if (rig != null) { rig.OverrideClip = clip; rig.OverrideTime = time; } }
+        /// <summary>Build 007: plays the walk at this time with these arms. snap = already walking on the first frame of the shot.</summary>
+        public void Walk(float time, AnimatedFighterRig.WalkAct act, bool snap)
+        {
+            if (rig == null) return;
+            Override(AnimatedFighterRig.WalkClip, time);
+            rig.Act = act;
+            if (snap) rig.SnapOverride();
+        }
+        /// <summary>Build 007: stands relaxed, arms down. snap = already standing on the first frame.</summary>
+        public void Stand(float time, bool snap)
+        {
+            if (rig == null) return;
+            Override(AnimatedFighterRig.StandClip, time);
+            if (snap) rig.SnapOverride();
+        }
+        /// <summary>How fast this fighter has to move for the feet of a walk clip to grip the ground (0 = no clip body).</summary>
+        public float WalkPace(OctagonAnimLibrary.ClipInfo walk) => rig != null && rig.Valid && walk != null ? walk.groundPace * rig.PaceScale : 0f;
         public void Destroy() { rig?.Destroy(); binding?.Destroy(); OctagonUtil.Kill(root.gameObject); }
         public Transform Bone(HumanBodyBones b) => rig?.Bone(b);
     }
@@ -329,7 +382,9 @@ namespace TBC.Octagon
                 pelvisHeight = hips.position.y - root.position.y,
                 spine = ((uArmL.position + uArmR.position) * .5f).y - hips.position.y,
                 neck = Mathf.Max(.06f, head.position.y - ((uArmL.position + uArmR.position) * .5f).y),
-                footLength = .24f
+                footLength = .24f,
+                hipDrop = Mathf.Max(0f, hips.position.y - (uLegL.position.y + uLegR.position.y) * .5f),
+                ankle = Mathf.Clamp((footL.position.y + footR.position.y) * .5f - root.position.y, .02f, .16f)
             };
             if (Measured.pelvisHeight < .5f || Measured.pelvisHeight > 1.4f)
                 Note = "model scale looks wrong (hips at " + Measured.pelvisHeight.ToString("0.00") + " m); calibrate to 1 unit = 1 m";

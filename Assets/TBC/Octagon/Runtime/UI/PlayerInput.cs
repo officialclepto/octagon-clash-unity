@@ -15,6 +15,8 @@ namespace TBC.Octagon
         public bool UsingTouch { get; private set; }
         /// <summary>Last device the player touched, so on-screen prompts name the right buttons.</summary>
         public PromptDevice Device { get; private set; } = PromptDevice.Keyboard;
+        /// <summary>CI and films: show the prompts of this device.</summary>
+        public void DebugSetDevice(PromptDevice d) => Device = d;
         public bool PausePressed, ResetPressed, DebugPressed, ConfirmPressed, BackPressed, MutePressed;
         public Vector2 NavPressed;
         /// <summary>Any key or gamepad button pressed this frame (title screen "press any button").</summary>
@@ -36,10 +38,12 @@ namespace TBC.Octagon
                 c.level = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
                 c.jab = k.jKey.wasPressedThisFrame; c.cross = k.kKey.wasPressedThisFrame;
                 c.hook = k.uKey.wasPressedThisFrame; c.uppercut = k.iKey.wasPressedThisFrame;
+                c.jabHeld = k.jKey.isPressed; c.crossHeld = k.kKey.isPressed; c.hookHeld = k.uKey.isPressed; c.uppercutHeld = k.iKey.isPressed;
                 c.kick = k.oKey.wasPressedThisFrame; c.lowKick = k.lKey.wasPressedThisFrame;
                 c.grapple = k.gKey.wasPressedThisFrame; c.switchStance = k.xKey.wasPressedThisFrame;
-                if (k.qKey.wasPressedThisFrame) { c.slip = true; c.slipSide = -1; }
-                if (k.eKey.wasPressedThisFrame) { c.slip = true; c.slipSide = 1; }
+                bool back = local.y < -.5f; // S held: pull straight back instead
+                if (k.qKey.wasPressedThisFrame) { c.slip = true; c.slipSide = back ? 2 : -1; }
+                if (k.eKey.wasPressedThisFrame) { c.slip = true; c.slipSide = back ? 2 : 1; }
                 PausePressed |= k.escapeKey.wasPressedThisFrame || k.pKey.wasPressedThisFrame;
                 ResetPressed |= k.rKey.wasPressedThisFrame;
                 DebugPressed |= k.f1Key.wasPressedThisFrame;
@@ -58,12 +62,14 @@ namespace TBC.Octagon
                 c.level |= g.leftShoulder.isPressed;
                 c.jab |= g.buttonWest.wasPressedThisFrame; c.cross |= g.buttonNorth.wasPressedThisFrame;
                 c.hook |= g.buttonEast.wasPressedThisFrame; c.uppercut |= g.rightShoulder.wasPressedThisFrame;
+                c.jabHeld |= g.buttonWest.isPressed; c.crossHeld |= g.buttonNorth.isPressed;
+                c.hookHeld |= g.buttonEast.isPressed; c.uppercutHeld |= g.rightShoulder.isPressed;
                 c.kick |= g.buttonSouth.wasPressedThisFrame; c.lowKick |= g.rightTrigger.wasPressedThisFrame;
                 c.grapple |= g.dpad.down.wasPressedThisFrame || g.leftStickButton.wasPressedThisFrame;
                 c.switchStance |= g.dpad.up.wasPressedThisFrame;
                 float rx = g.rightStick.ReadValue().x, ry = g.rightStick.ReadValue().y;
                 bool slipNow = Mathf.Abs(rx) > .7f || ry < -.7f;
-                if (slipNow && !padSlipPrev) { c.slip = true; c.slipSide = ry < -.7f ? 0 : (rx > 0 ? 1 : -1); }
+                if (slipNow && !padSlipPrev) { c.slip = true; c.slipSide = ry < -.7f ? 2 : (rx > 0 ? 1 : -1); } // right stick down = pull back
                 padSlipPrev = slipNow;
                 PausePressed |= g.startButton.wasPressedThisFrame;
                 ResetPressed |= g.selectButton.wasPressedThisFrame;
@@ -84,8 +90,11 @@ namespace TBC.Octagon
                 stick += t.stick;
                 c.block |= t.block; c.level |= t.level;
                 c.jab |= t.jab; c.cross |= t.cross; c.hook |= t.hook; c.uppercut |= t.uppercut;
+                c.jabHeld |= t.jabHeld; c.crossHeld |= t.crossHeld; c.hookHeld |= t.hookHeld; c.uppercutHeld |= t.uppercutHeld;
                 c.kick |= t.kick; c.lowKick |= t.lowKick; c.grapple |= t.grapple;
-                if (t.slip) { c.slip = true; c.slipSide = Mathf.Abs(t.stick.x) > .35f ? (t.stick.x > 0 ? 1 : -1) : 0; }
+                // a slip flicked on the button (sway pad) picks its own side; a tap slips toward the stick (or the lead side)
+                if (t.slip) { c.slip = true; c.slipSide = t.slipSide != 0 ? t.slipSide : Mathf.Abs(t.stick.x) > .35f ? (t.stick.x > 0 ? 1 : -1) : 0; }
+                if (t.slipSteer != 0) c.slipSteer = t.slipSteer;
                 PausePressed |= t.pause;
             }
 

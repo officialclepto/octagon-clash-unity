@@ -121,7 +121,7 @@ namespace TBC.Octagon.Editor
                     h.DebugSetLefty(false);
                     h.ShowTouchControls = true; h.Device = PromptDevice.Touch;
                     h.ShowScreen("fight");
-                    Check(h.StyledTouchButtons == OctagonHud.TouchIds.Length && OctagonHud.CurrentTouchLayoutVersion == 2,
+                    Check(h.StyledTouchButtons == OctagonHud.TouchIds.Length && OctagonHud.CurrentTouchLayoutVersion >= 2,
                         $"controls: all {h.StyledTouchButtons} touch buttons wear the Build 006 art (family colour, gloss, ring, glow); layout v{OctagonHud.CurrentTouchLayoutVersion}");
                     for (int k = 0; k < 10; k++) h.UpdateFight(dir.Sim, dt, false, "");
                     for (int k = 0; k < 4; k++) dir.DebugRender(1f / 30);

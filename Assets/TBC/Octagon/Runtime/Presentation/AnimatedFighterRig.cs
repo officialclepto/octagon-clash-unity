@@ -70,6 +70,20 @@ namespace TBC.Octagon
         /// <summary>The model's current facing from its legs (for tests).</summary>
         public Vector3 BodyForward => Vector3.ProjectOnPlane(Vector3.Cross(uLegR.position - uLegL.position, Vector3.up), Vector3.up).normalized;
         float procW;
+        string pinnedClip;
+        bool wasPouncing;
+        GrappleRole lastRole;
+        int heldInstance;
+        float pinW, kneltAt = -1f;
+        bool pouncing;
+        // Build 007: the takedown is one recording of two people. The one taken down stands 1.7 m away and their clip runs .6 s behind. In seconds
+        // of the attacker's clip: the level change, the grip, both on the mat.
+        const float ShotFrom = .35f, ShotGrip = 1.03f, ShotEnd = 2.30f, VictimLag = .60f;
+        float shotT;
+        Vector3 shotFrom;
+        /// <summary>Build 007, seconds into the clips: flat on the back at the end of a knockdown; the part of "Getting Up" that gets up; the
+        /// part of "Crouch To Stand" that stands up. (The clips go on standing about, and that used to be most of what was shown.)</summary>
+        const float OnTheBack = 1.40f, RiseFrom = .42f, RiseTo = 1.80f, KneesFrom = .75f, KneesTo = 2.0f, FoldedUp = 2.35f;
         Vector3 lastPos;
         bool hasLast;
 
@@ -78,15 +92,33 @@ namespace TBC.Octagon
         float twistOff, twistVel;     // head/torso yaw snap from hooks and round kicks (radians, + = turn right)
         float foldOff, foldVel;       // body-shot crunch (radians)
         float chinOff, chinVel;       // head thrown back by uppercuts (radians)
+        Vector3 bendOff, bendVel;     // Build 007, a body kick: the shoulders fold down over it, the hips are knocked the other way (radians)
+        Vector3 buckleOff, buckleVel; // Build 007, a low kick: the lead leg gives in the direction of the kick
         float breathPhase, wobbleT;
         readonly List<Material> skinMats = new List<Material>();
         readonly List<float> skinBase = new List<float>();
         /// <summary>Current size of the additive reaction (radians), for tests.</summary>
-        public float ReactionAmount => reactOff.magnitude + Mathf.Abs(twistOff) + Mathf.Abs(foldOff) + Mathf.Abs(chinOff);
+        public float ReactionAmount => reactOff.magnitude + Mathf.Abs(twistOff) + Mathf.Abs(foldOff) + Mathf.Abs(chinOff) + bendOff.magnitude + buckleOff.magnitude;
         public float Wetness { get; private set; }
         /// <summary>Presentation override (walkout taunts, celebrations): plays this clip at OverrideTime instead of the sim's choice.</summary>
         public string OverrideClip;
         public float OverrideTime;
+
+        // ---- Build 007: the walk (ramp walkouts, ring card girl)
+        /// <summary>A full stride on the spot, from the owner's Clepto model (its Meshy "Walking" animation). The Mixamo clip
+        /// called "Walking" is a weave with both feet planted: a fighter moved along under it glides in his stance.</summary>
+        public const string WalkClip = "Walk_Forward";
+        /// <summary>What a walker does on top of the walk: gloves knocked together, fists raised to the crowd (0..1), and the
+        /// head turned to the stands (degrees, + right).</summary>
+        public struct WalkAct { public float tap, tapGap, fistL, fistR, glance; }
+        public WalkAct Act;
+        bool walkingNow, standingNow;
+        /// <summary>Relaxed: arms down, weight shifting (create-a-fighter, career pictures).</summary>
+        public const string StandClip = "Breathing_Idle";
+        /// <summary>Size of this body against the avatar's unit scale: the pace of a walk clip times this is metres per second.</summary>
+        public float PaceScale => animator != null ? animator.humanScale * instance.transform.lossyScale.y : 1f;
+        /// <summary>The next frame shows the override at full weight: a cut to a fighter who is already walking.</summary>
+        public void SnapOverride() { cur = (null, false); prev = (null, false); fade = 1; actionW = 1; haveLast = false; inertAge = 9; }
 
         public AnimatedFighterRig(OctagonAnimLibrary library, OctagonAnimLibrary.CharacterInfo character, Transform parent, float height)
         {
@@ -98,6 +130,7 @@ namespace TBC.Octagon
             instance.transform.localRotation = Quaternion.identity;
             float scale = height / Mathf.Max(.5f, character.height);
             instance.transform.localScale = Vector3.one * scale;
+            bodyScale = height / 1.80f;
             animator = instance.GetComponentInChildren<Animator>();
             if (animator == null || animator.avatar == null || !animator.avatar.isHuman) { Note = "model has no humanoid avatar"; return; }
             animator.applyRootMotion = false;
@@ -138,6 +171,10 @@ namespace TBC.Octagon
             BindFacingDegrees = Vector3.SignedAngle(root.forward, bindFwd, root.up);
             Quaternion inv = Quaternion.Inverse(root.rotation) * facing;
             hipsRest = inv * hips.rotation; headRest = inv * head.rotation;
+            // Build 007: bind-pose frames for the created-fighter look (hair is fitted in this pose, then rides the head bone)
+            charKey = character.key;
+            bindHeadPos = head.position; bindHeadRot = head.rotation; bindHeadScale = head.lossyScale; bindHipsPos = hips.position;
+            bindFwdW = bindFwd.sqrMagnitude > 1e-6f ? bindFwd.normalized : root.forward; bindUpW = root.up;
             footRestL = inv * footL.rotation; footRestR = inv * footR.rotation;
             InitStrikes(); // reads the hand frames from the bind (T) pose, before any clip is evaluated
             Material skin = null;
@@ -145,6 +182,7 @@ namespace TBC.Octagon
             gloves = new FighterGloves(animator, character.key, bindFwd, skin); // measured in the bind pose too
             Measure();
             if (!BuildGraph()) return;
+            MeasureStance();
             Valid = true;
             Note = "owner model + Mixamo clips (" + character.key + ")";
         }
@@ -164,8 +202,77 @@ namespace TBC.Octagon
                 pelvisHeight = hips.position.y - rp.y,
                 spine = ((uArmL.position + uArmR.position) * .5f).y - hips.position.y,
                 neck = Mathf.Max(.06f, head.position.y - ((uArmL.position + uArmR.position) * .5f).y),
-                footLength = .24f
+                footLength = .24f,
+                hipDrop = Mathf.Max(0f, hips.position.y - (uLegL.position.y + uLegR.position.y) * .5f),
+                ankle = Mathf.Clamp((footL.position.y + footR.position.y) * .5f - rp.y, .02f, .16f)
             };
+            soleL = SoleOf(footL, toesL); soleR = SoleOf(footR, toesR);
+        }
+
+        // ------------------------------------------------------------------ Build 007: feet on the mat
+        /// <summary>Three points of a sole, taken in the bind pose: heel and ball ride the foot bone, the tip rides the toes.</summary>
+        struct Sole { public Transform foot, toes; public Vector3 heel, ball, tip; }
+        Sole soleL, soleR;
+        /// <summary>How far the soles of this body are under the mat in the stance clip (the clips were made on another skeleton).</summary>
+        public float StanceSink { get; private set; }
+
+        Sole SoleOf(Transform foot, Transform toes)
+        {
+            float floor = root.position.y;
+            Vector3 under = foot.position, ball = toes != null ? toes.position : foot.position + root.forward * (.13f * Measured.pelvisHeight);
+            under.y = ball.y = floor;
+            Vector3 along = ball - under;
+            if (toes == null) toes = foot;
+            return new Sole { foot = foot, toes = toes, heel = foot.InverseTransformPoint(under - along * .35f), ball = foot.InverseTransformPoint(ball), tip = toes.InverseTransformPoint(ball + along * .4f) };
+        }
+
+        static float Lowest(in Sole s) =>
+            Mathf.Min(Mathf.Min(s.foot.TransformPoint(s.heel).y, s.foot.TransformPoint(s.ball).y), s.toes.TransformPoint(s.tip).y);
+
+        /// <summary>Reads the stance clip once, before the first frame, and puts the bind pose back.</summary>
+        void MeasureStance()
+        {
+            var bones = instance.GetComponentsInChildren<Transform>();
+            var at = new Vector3[bones.Length]; var turn = new Quaternion[bones.Length];
+            for (int i = 0; i < bones.Length; i++) { at[i] = bones[i].localPosition; turn[i] = bones[i].localRotation; }
+            loco.SetInputWeight(0, 1); top.SetInputWeight(0, 1); top.SetInputWeight(1, 0);
+            layers.SetInputWeight(1, 0); layers.SetInputWeight(2, 0);
+            locoP[0].SetTime(0); graph.Evaluate(0);
+            StanceSink = Mathf.Clamp(root.position.y - Mathf.Min(Lowest(soleL), Lowest(soleR)), 0f, .07f);
+            for (int i = 0; i < bones.Length; i++) { bones[i].localPosition = at[i]; bones[i].localRotation = turn[i]; }
+        }
+
+        /// <summary>How upright the body is: feet are only put on the mat while somebody stands on them.</summary>
+        float Upright() => CombatGeometry.Smooth(((hips.position.y - root.position.y) / Measured.pelvisHeight - .55f) / .20f);
+
+        float bearsL, bearsR, standsW = 1f; // bears: this foot carries a kick; stands: not down on the mat with the other one
+
+        /// <summary>Puts the soles on the mat. lift: how far the hips have been raised for the stance; a foot that was on or under the mat before that
+        /// goes exactly onto it, one that steps keeps its height, one in the air (a kick) is left alone, and the one under a kick stays down.</summary>
+        void GroundFeet(FighterState s, float lift, float dt)
+        {
+            float kicks = s.mode == FighterMode.Attack && s.move != null && s.move.IsKick ? CombatGeometry.LimbSide(s, s.move.Limb) : 0f;
+            bearsL = Mathf.MoveTowards(bearsL, kicks > 0f ? 1f : 0f, dt / .12f); bearsR = Mathf.MoveTowards(bearsR, kicks < 0f ? 1f : 0f, dt / .12f);
+            standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown ? 0f : 1f, dt / .12f);
+            float k = Upright() * standsW;
+            if (k <= 0f) return;
+            GroundFoot(soleL, uLegL, lLegL, lift, k, bearsL); GroundFoot(soleR, uLegR, lLegR, lift, k, bearsR);
+        }
+
+        void GroundFoot(in Sole sole, Transform upper, Transform lower, float lift, float k, float bears)
+        {
+            float high = Lowest(sole) - root.position.y, before = high - lift;
+            float by = before <= 0f ? -high : Mathf.Lerp(-lift * (1f - CombatGeometry.Smooth((before - .02f) / .10f)), -high, bears);
+            by = Mathf.Clamp(by, -.08f, .12f) * k;
+            if (Mathf.Abs(by) < .0005f) return;
+            Vector3 hip = upper.position, knee = lower.position, ankle = sole.foot.position, to = ankle + Vector3.up * by;
+            Quaternion flat = sole.foot.rotation;
+            float a = (knee - hip).magnitude, b = (ankle - knee).magnitude;
+            Vector3 bend = Vector3.ProjectOnPlane(knee - (hip + ankle) * .5f, ankle - hip);
+            if (bend.magnitude < .01f) bend = root.forward; // a straight leg bends forwards
+            Vector3 at = FighterPoser.SolveIK(hip, ref to, a, b, bend);
+            Aim(upper, lower, at); Aim(lower, sole.foot, to);
+            sole.foot.rotation = flat;
         }
 
         // ------------------------------------------------------------------ graph
@@ -203,7 +310,7 @@ namespace TBC.Octagon
                     var clip = m == 1 ? info.mirror : info.clip;
                     if (clip == null) continue;
                     var p = AnimationClipPlayable.Create(graph, clip);
-                    p.SetApplyFootIK(false);
+                    p.SetApplyFootIK(info.name == WalkClip); // a walker's feet follow the clip's footprints
                     int idx = act.AddInput(p, 0, 0f);
                     actIndex[(info.name, m == 1)] = idx;
                     actP.Add(p);
@@ -299,13 +406,15 @@ namespace TBC.Octagon
             return new Choice { name = name, time = Mathf.Clamp(t, 0, c.length - .001f), mirror = m, fade = fadeTime, valid = true };
         }
 
-        /// <summary>Windup maps onto [start, impact], the active frames hold the impact pose, recovery maps onto [impact, end].</summary>
+        /// <summary>Windup maps onto [start, impact], the active frames hold the impact pose, recovery maps onto [impact, end]. Build 007: a kick that hits
+        /// something comes back the way it went; only one that misses swings on through (the clips kick the air).</summary>
         static float StrikeTime(FighterState s, OctagonAnimLibrary.ClipInfo c)
         {
             float su = Mathf.Max(.001f, s.Startup), ae = s.ActiveEnd, tot = Mathf.Max(ae + .001f, s.TotalTime);
             if (s.moveTime < su) return Mathf.Lerp(c.start, c.impact, s.moveTime / su);
             if (s.moveTime < ae) return c.impact;
-            return Mathf.Lerp(c.impact, c.end, (s.moveTime - ae) / (tot - ae));
+            float back = (s.moveTime - ae) / (tot - ae);
+            return s.moveContact && IsStandingKick(s) ? Mathf.Lerp(c.impact, c.start, CombatGeometry.Smooth(back)) : Mathf.Lerp(c.impact, c.end, back);
         }
 
         static string StrikeClip(MoveDef m)
@@ -331,10 +440,13 @@ namespace TBC.Octagon
         Choice Pick(FighterState s, out float wantProc)
         {
             wantProc = 0;
-            if (s.mode != variantMode) { variantMode = s.mode; variantSeq++; }
-            if (!string.IsNullOrEmpty(OverrideClip) && lib.Clip(OverrideClip) != null)
+            walkingNow = standingNow = false;
+            if (s.mode != variantMode) { variantMode = s.mode; variantSeq++; kneltAt = cur.Item1 == "Livershot_Knockdown" ? curTime : -1f; }
+            // an override needs its clip in the action mixer (an empty slot would play the zero pose: hips on the floor)
+            if (!string.IsNullOrEmpty(OverrideClip) && lib.Clip(OverrideClip) != null && actIndex.ContainsKey((lib.Clip(OverrideClip).name, false)))
             {
                 var oc = lib.Clip(OverrideClip);
+                walkingNow = oc.name == WalkClip; standingNow = oc.name == StandClip;
                 return Hold(s, oc.name, oc.loop ? OverrideTime % Mathf.Max(.1f, oc.length) : Mathf.Min(OverrideTime, oc.length - .01f), .3f);
             }
             // rocked and standing still: the dizzy idle (hands low, unsteady) replaces the fight stance
@@ -356,17 +468,19 @@ namespace TBC.Octagon
                     var ch = Hold(s, c.name, StrikeTime(s, c), .07f, s.move.Limb);
                     return ch;
                 }
-                case FighterMode.Check:
-                {
-                    var c = lib.Clip("Knee_Kick_Lead");
-                    if (c == null) return default;
-                    float t = Mathf.Lerp(c.start, c.impact * .85f, Mathf.Clamp01(s.modeTime / .12f));
-                    return Hold(s, "Knee_Kick_Lead", t, .06f, Limb.LeadLeg);
-                }
+                case FighterMode.Check: return default; // the stance, with the shin up (LiftShin)
                 case FighterMode.Hitstun:
                 {
                     bool body = s.lastHitLevel != StrikeLevel.Head;
-                    if (s.daze > 70 && s.modeDuration > .5f) return Hold(s, "Stunned", s.modeTime + .2f, .12f);
+                    // Build 007: a low kick takes the leg from under them (the buckle in the springs), the guard stays where it is (it threw the head back)
+                    if (s.lastHitLevel == StrikeLevel.Leg) return default;
+                    if (s.daze > 70 && s.modeDuration > .5f)
+                    {
+                        // Build 007: rocked: the whole body takes it. The head snaps back, the knees give, they fold over and come up again.
+                        // ("Stunned", played here before, ends flat on the back: a hurt fighter who was still on his feet sank almost to the mat
+                        // and then popped upright to throw a punch.)
+                        return Hold(s, "Head_Hit", Mathf.Lerp(.13f, 1.02f, Mathf.Clamp01(s.modeTime / s.modeDuration)), .08f);
+                    }
                     // head and arms take the recoil clip on the upper-body layer; the legs stay in the stance and step
                     // back with the knockback, and the spine bend comes from the reaction springs
                     var hc = lib.Variant(body ? "Hit_To_Body" : "Head_Hit", variantSeq);
@@ -382,13 +496,21 @@ namespace TBC.Octagon
                 case FighterMode.Knockdown:
                 {
                     // start where the motion starts (the Mixamo clips open with ~0.5 s of standing still)
-                    var kc = lib.Variant(s.lastHitLevel == StrikeLevel.Body ? "Livershot_Knockdown" : "Knocked_Down", variantSeq);
+                    bool body = s.lastHitLevel == StrikeLevel.Body;
+                    var kc = lib.Variant(body ? "Livershot_Knockdown" : "Knocked_Down", variantSeq);
                     if (kc == null) return default;
-                    float t0 = Mathf.Max(0, kc.start - .1f);
-                    return Hold(s, kc.name, t0 + s.modeTime * 1.1f, .08f);
+                    float t0 = Mathf.Max(0, kc.start - .1f), t = s.modeTime;
+                    // Build 007: a body shot folds them onto their knees until they get up (the clip stood up by itself, sat down and got up again)
+                    if (body) return Hold(s, kc.name, t < 1f ? t0 + t * 1.1f : t0 + 1.1f + (t - 1f) * .25f, .08f);
+                    // a shot to the head puts them on their back, and they prop themselves up on their hands (the clip rolled over face down,
+                    // and to get up they flipped round in the air)
+                    var prop = kc.name == "Knocked_Down" ? lib.Clip("Getting_Up") : null;
+                    if (prop != null && t0 + t * 1.1f > OnTheBack) return Hold(s, prop.name, Mathf.Lerp(0, RiseFrom, (t - .95f) / 1.6f), .6f);
+                    return Hold(s, kc.name, t0 + t * 1.1f, .08f);
                 }
                 case FighterMode.KO:
                 {
+                    if (s.offMat != GrappleRole.None) { wantProc = 1; return default; } // stopped on the mat: limp where they are (PoseSolver.Ground)
                     var kc = lib.Variant("Knocked_Out", variantSeq);
                     if (kc == null) return default;
                     float t0 = Mathf.Max(0, kc.start - .1f); // the clip stands for 1.2 s before the fall
@@ -396,26 +518,36 @@ namespace TBC.Octagon
                 }
                 case FighterMode.GetUp:
                 {
-                    if (s.role == GrappleRole.Top) { var c = lib.Clip("Crouch_To_Stand"); return c == null ? default : Hold(s, c.name, Mathf.Lerp(c.length * .2f, c.length, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .2f); }
-                    var g = lib.Clip("Getting_Up");
+                    // Build 007: the whole way up from where the body is: off the knees, unfolding from a body shot, or off the back.
+                    // (It began half way up and then stood about, so every knockdown ended with a pop.)
+                    bool knees = s.offMat == GrappleRole.Top, folded = !knees && s.offMat == GrappleRole.None && kneltAt >= 0;
+                    var g = lib.Clip(knees ? "Crouch_To_Stand" : folded ? "Livershot_Knockdown" : "Getting_Up");
                     if (g == null) return default;
-                    return Hold(s, g.name, Mathf.Lerp(g.length * .45f, g.length, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .2f);
+                    float k = s.modeTime / Mathf.Max(.01f, s.modeDuration);
+                    return Hold(s, g.name, Mathf.Lerp(knees ? KneesFrom : folded ? kneltAt : RiseFrom, knees ? KneesTo : folded ? FoldedUp : RiseTo, k), .2f);
                 }
                 case FighterMode.Shoot:
                 {
                     var c = lib.Clip("Takedown_Attacker");
                     if (c == null) { wantProc = 1; return default; }
-                    return Hold(s, c.name, Mathf.Lerp(0, c.length * .42f, s.modeTime / Mathf.Max(.01f, s.modeDuration)), .1f);
+                    return Hold(s, c.name, shotT, .1f);
                 }
                 case FighterMode.Takedown:
                 {
+                    if (s.downed || s.rolling) { wantProc = 1; return default; } // Build 007: already lying there (the other one comes to them), or turning over on the mat
                     bool topRole = s.role == GrappleRole.Top;
                     var c = lib.Clip(topRole ? "Takedown_Attacker" : "Takedown_Victim");
                     if (c == null) { wantProc = 1; return default; }
                     float k = s.modeTime / Mathf.Max(.01f, s.modeDuration);
-                    // tail of the takedown blends into the procedural ground pose
-                    wantProc = Mathf.Clamp01((k - .7f) / .3f);
-                    return Hold(s, c.name, Mathf.Lerp(c.length * (topRole ? .42f : .30f), c.length, k), .1f);
+                    if (pouncing)
+                    {
+                        // onto a body that is already down: the dive, then they drop into the guard
+                        wantProc = Mathf.Clamp01((k - .55f) / .25f);
+                        return Hold(s, c.name, Mathf.Lerp(1.15f, ShotEnd, k), .2f);
+                    }
+                    // once both are on the mat it blends into the procedural ground pose
+                    wantProc = Mathf.Clamp01((k - .74f) / .2f);
+                    return Hold(s, c.name, topRole ? shotT : shotT - VictimLag, .1f);
                 }
                 case FighterMode.Victory:
                 {
@@ -437,16 +569,38 @@ namespace TBC.Octagon
             return default; // Neutral, Slip, Blockstun: locomotion (+ guard overlay, + spine lean)
         }
 
+        /// <summary>Where the two are in the recording of the takedown: in the shot as far as the ground they have covered, then from the grip
+        /// to the mat. (It plays in place: the simulation moves the fighters along the same paths.)</summary>
+        void UpdateShot(FighterState s, float dt)
+        {
+            bool shoot = s.mode == FighterMode.Shoot;
+            if (!shoot && (s.mode != FighterMode.Takedown || s.rolling)) { shotT = 0; return; }
+            float want;
+            if (shoot)
+            {
+                if (shotT <= 0) shotFrom = s.pos;
+                float gone = CombatGeometry.Flat(s.pos - shotFrom).magnitude / Mathf.Max(.5f, s.Scale);
+                want = Mathf.Max(Mathf.Lerp(ShotFrom, .62f, s.modeTime / .22f), Mathf.Min(ShotGrip, ShotFrom + .72f * Mathf.Pow(gone, .6f)));
+            }
+            else want = Mathf.Lerp(ShotGrip, ShotEnd, s.modeTime / Mathf.Max(.01f, s.modeDuration));
+            shotT = shotT <= 0 ? want : Mathf.MoveTowards(shotT, want, dt * 3.5f);
+        }
+
         // ------------------------------------------------------------------ per frame
         public void Render(FighterState s, FighterState other, Pose proc, FighterPoser poser, float dt)
         {
             if (!Valid) return;
+            pouncing = s.mode == FighterMode.Takedown && s.role == GrappleRole.Top && other.downed;
+            UpdateShot(s, dt);
             Vector3 v = Vector3.zero;
             if (hasLast && dt > 1e-4f) v = (s.pos - lastPos) / dt;
             lastPos = s.pos; hasLast = true;
             if (v.magnitude > 8f) { v = Vector3.zero; haveLast = false; inertAge = 9; } // teleports (round reset, replay jumps)
             UpdateStrikeState(s, other, dt);
             if (s.mode != lastMode) { Inertialize(s.mode == FighterMode.Hitstun || s.mode == FighterMode.Blockstun ? .09f : .14f); lastMode = s.mode; }
+            // Build 007: in the clinch and on the mat a strike or a swap of who is in control changes the pose without a new mode
+            else if ((s.mode == FighterMode.Clinch || s.mode == FighterMode.Ground) && (s.role != lastRole || s.moveInstance != heldInstance)) Inertialize(.10f, s.move != null ? Mathf.Max(.10f, s.Startup * .7f) : .30f);
+            lastRole = s.role; heldInstance = s.moveInstance;
             v *= 1 - strikeW; // a punch keeps the stance under it: the rear foot plants, the lead foot rides the lunge
 
             // ---- locomotion weights from velocity in the fighter's frame
@@ -476,6 +630,7 @@ namespace TBC.Octagon
 
             // ---- action choice and cross-fade
             hitWant = 0;
+            bool grows = false;
             var ch = Pick(s, out float wantProc);
             if (ch.valid)
             {
@@ -488,9 +643,17 @@ namespace TBC.Octagon
                 }
                 curTime = ch.time;
                 actionW = Mathf.MoveTowards(actionW, 1, dt / Mathf.Max(.02f, ch.fade));
+                // Build 007: a kick grows out of the pose that was drawn last (a four-frame cross-fade out of a slip jerked the body 10 cm a frame), and
+                // so does the dive onto a fallen fighter (the fade ended at full speed: the head stopped dead from 14 m/s)
+                grows = restart || pouncing && !wasPouncing;
+                if (grows) { actionW = 1; fade = 1; Inertialize(.14f, restart ? Mathf.Max(.14f, s.Startup * .8f) : .35f); }
+                // out of a procedural pose straight into the clip: the fight stance showed through and lifted the body for a moment
+                if (procW > .95f) { actionW = 1; fade = 1; }
             }
+            else if (wantProc > .5f && procW < .95f) { } // and the last clip stays under the pose that fades in
             else actionW = Mathf.MoveTowards(actionW, 0, dt / .14f);
             if (s.mode == FighterMode.Attack) lastMoveInstance = s.moveInstance;
+            wasPouncing = pouncing;
             fade = Mathf.MoveTowards(fade, 1, dt / fadeDur);
             for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, 0);
             if (cur.Item1 != null && actIndex.TryGetValue(cur, out int ci))
@@ -517,7 +680,7 @@ namespace TBC.Octagon
                 stanceT = (stanceT + dt) % stanceGuard.length;
                 for (int m = 0; m < 2; m++) if (overIdx[4 + m] >= 0) over.GetInput(overIdx[4 + m]).SetTime(stanceT);
             }
-            bool tight = s.mode == FighterMode.Neutral || s.mode == FighterMode.Blockstun || s.mode == FighterMode.Slip || strikeW > 0;
+            bool tight = s.mode == FighterMode.Neutral || s.mode == FighterMode.Blockstun || s.mode == FighterMode.Slip || s.mode == FighterMode.Check || strikeW > 0;
             for (int k = 0; k < 6; k++)
             {
                 if (overIdx[k] < 0) continue;
@@ -539,6 +702,18 @@ namespace TBC.Octagon
 
             graph.Evaluate(0);
 
+            // ---- Build 007: falls, get-ups and takedowns play in place (the clips carry the hips up to 3 m away; the simulation moves the fighter instead)
+            bool inPlace = s.mode == FighterMode.GetUp || s.mode == FighterMode.Shoot || s.mode == FighterMode.Takedown || s.IsDown && s.offMat == GrappleRole.None;
+            // and they stay in place for as long as the clip still shows: a punch straight after a get-up pulled the hips 85 cm in five frames
+            if (inPlace) pinnedClip = cur.Item1;
+            bool shows = pinnedClip != null && actionW > .01f && (cur.Item1 == pinnedClip || fade < 1 && prev.Item1 == pinnedClip);
+            pinW = grows && inPlace ? 1 : Mathf.MoveTowards(pinW, inPlace || shows ? 1 : 0, dt / (inPlace ? .12f : .25f));
+            if (pinW > 0) { Vector3 off = hips.position - root.position; off.y = 0; hips.position -= off * pinW; }
+
+            // ---- Build 007: the stance stands on the mat, not in it (the hips come up here, so that everything after this aims from the right height)
+            float raised = StanceSink * Upright();
+            if (raised > 0f) hips.position += Vector3.up * raised;
+
             // ---- procedural blend (clinch, ground, sprawl)
             procW = Mathf.MoveTowards(procW, wantProc, dt / .18f);
             if (procW > .001f && proc != null)
@@ -554,27 +729,35 @@ namespace TBC.Octagon
             }
 
             float clipW = 1 - procW;
+            holdW = 0f;
             if (clipW > .01f && Standing(s))
             {
-                if (strikeW < 1) AimHead(s, clipW * (1 - strikeW));
+                if (strikeW < 1 && !walkingNow && !standingNow) AimHead(s, clipW * (1 - strikeW)); // a walker's head rides the walk
                 if (strikeW > 0) ApplyStrike(s, other, strikeW * clipW);
                 StrikeIk(s, other, clipW);
+                KickIk(s, other, clipW, dt);
+                LiftShin(s, clipW, dt);
                 Condition(s, dt, clipW);
+                if (walkingNow) ApplyWalkAct();
             }
             ApplyReactions(dt);
+            if (Standing(s)) KeepChinDown(s, dt, clipW);
             ApplyInertialization(dt);
+            GroundFeet(s, raised * clipW, dt);
         }
 
         // ------------------------------------------------------------------ Build 004: reactions and condition
         /// <summary>Physical reaction to a hit or a block, layered over whatever clip is playing.
         /// dir: world direction the head is thrown; strength: peak bend (radians); twist: yaw snap (signed radians);
-        /// fold: body-shot crunch; chin: head thrown back.</summary>
-        public void React(Vector3 dir, float strength, float twist = 0, float fold = 0, float chin = 0)
+        /// fold: body-shot crunch; chin: head thrown back; bend: the side the shoulders fold to over a body kick;
+        /// buckle: the way a low kick takes the lead leg.</summary>
+        public void React(Vector3 dir, float strength, float twist = 0, float fold = 0, float chin = 0, Vector3 bend = default, Vector3 buckle = default)
         {
             const float Kick = 20f; // impulse → peak ≈ 0.05·v for the springs below
             dir = Vector3.ProjectOnPlane(dir, Vector3.up);
             if (dir.sqrMagnitude > 1e-6f) reactVel += dir.normalized * strength * Kick;
             twistVel += twist * Kick; foldVel += fold * Kick; chinVel += chin * Kick;
+            bendVel += bend * Kick; buckleVel += buckle * Kick;
         }
 
         static void Spring(ref float x, ref float v, float k, float c, float h) { v += (-k * x - c * v) * h; x += v * h; }
@@ -592,6 +775,8 @@ namespace TBC.Octagon
                 Spring(ref twistOff, ref twistVel, 110f, 11f, h);
                 Spring(ref foldOff, ref foldVel, 85f, 10f, h);
                 Spring(ref chinOff, ref chinVel, 120f, 12f, h);
+                Spring(ref bendOff, ref bendVel, 80f, 10f, h);
+                Spring(ref buckleOff, ref buckleVel, 95f, 11f, h);
             }
             reactOff = Vector3.ClampMagnitude(reactOff, .75f);
             twistOff = Mathf.Clamp(twistOff, -.85f, .85f);
@@ -628,6 +813,56 @@ namespace TBC.Octagon
                 if (neck != null) Rot(neck, root.right, deg * .38f);
                 Rot(head, root.right, deg * .55f);
             }
+            bendOff = Vector3.ClampMagnitude(bendOff, .6f); buckleOff = Vector3.ClampMagnitude(buckleOff, 1f);
+            float bent = bendOff.magnitude, gives = buckleOff.magnitude;
+            if (bent > 1e-3f)
+            {
+                Vector3 axis = Vector3.Cross(Vector3.up, bendOff / bent); float deg = bent * Mathf.Rad2Deg;
+                Rot(spine, axis, deg * .45f); if (chest != spine) Rot(chest, axis, deg * .40f);
+                if (neck != null) Rot(neck, axis, -deg * .25f);
+                Rot(head, axis, -deg * .30f); // the eyes stay on the other one
+            }
+            if (bent > 1e-3f || gives > 1e-3f) OffTheirFeet(bendOff * -.14f + buckleOff * .05f + Vector3.down * (gives * .06f), buckleOff);
+        }
+
+        /// <summary>Knocks the hips over while the feet stay where they are. push: the way the knee of the lead leg is kicked.</summary>
+        void OffTheirFeet(Vector3 by, Vector3 push)
+        {
+            Vector3 l = footL.position, r = footR.position; Quaternion lq = footL.rotation, rq = footR.rotation;
+            bool leadLeft = leadSide < 0;
+            hips.position += by * bodyScale;
+            StandOn(uLegL, lLegL, footL, l + push * (leadLeft ? .05f : 0f), lq, leadLeft ? push : Vector3.zero);
+            StandOn(uLegR, lLegR, footR, r + push * (leadLeft ? 0f : .05f), rq, leadLeft ? Vector3.zero : push);
+        }
+
+        void StandOn(Transform upper, Transform lower, Transform foot, Vector3 at, Quaternion flat, Vector3 push)
+        {
+            Vector3 hip = upper.position, knee = lower.position, ankle = foot.position;
+            float a = (knee - hip).magnitude, b = (ankle - knee).magnitude;
+            Vector3 bend = Vector3.ProjectOnPlane(knee - (hip + ankle) * .5f, ankle - hip);
+            if (bend.magnitude < .01f) bend = root.forward * .01f;
+            Vector3 mid = FighterPoser.SolveIK(hip, ref at, a, b, bend.normalized * Mathf.Max(bend.magnitude, .06f) + push * .12f);
+            Aim(upper, lower, mid); Aim(lower, foot, at);
+            foot.rotation = flat;
+        }
+
+        float chinDown, leadSide = -1f;
+
+        /// <summary>Build 007: a blow to the body or the leg doesn't throw the head back. (The recoil clip bends at the hips and looks up out of it. Played on the
+        /// upper body alone it left them staring at the ceiling.) They keep their eyes on the other one, chin down.</summary>
+        void KeepChinDown(FighterState s, float dt, float weight)
+        {
+            leadSide = s.LeadSide;
+            bool low = (s.mode == FighterMode.Hitstun || s.mode == FighterMode.Blockstun) && s.lastHitLevel != StrikeLevel.Head;
+            chinDown = Mathf.MoveTowards(chinDown, low ? 1f : 0f, dt / (low ? .05f : .25f));
+            if (chinDown <= 0f || weight <= 0f) return;
+            Vector3 face = (head.rotation * Quaternion.Inverse(headRest)) * Vector3.forward;
+            float over = Mathf.Asin(Mathf.Clamp(face.y, -1f, 1f)) * Mathf.Rad2Deg + 6f;
+            Vector3 axis = Vector3.Cross(face, Vector3.down);
+            if (over <= 0f || axis.sqrMagnitude < 1e-4f) return;
+            axis.Normalize(); over *= chinDown * weight;
+            if (neck != null) Rot(neck, axis, over * .4f);
+            Rot(head, axis, neck != null ? over * .6f : over);
         }
 
         /// <summary>Breathing (faster and deeper when tired), hands dropping as the gas tank empties, and an unsteady
@@ -698,7 +933,7 @@ namespace TBC.Octagon
         /// <summary>Pull the striking limb onto the sim's strike path around the impact frames.</summary>
         void StrikeIk(FighterState s, FighterState o, float weight)
         {
-            if (s.mode != FighterMode.Attack || s.move == null || s.move.Context != MoveContext.Stand || IsProceduralPunch(s.move)) return;
+            if (s.mode != FighterMode.Attack || s.move == null || s.move.Context != MoveContext.Stand || s.move.IsKick || IsProceduralPunch(s.move)) return;
             float su = Mathf.Max(.001f, s.Startup), ae = s.ActiveEnd, rc = Mathf.Max(.001f, s.TotalTime - ae);
             float k;
             if (s.moveTime < su) k = CombatGeometry.Smooth((s.moveTime / su - .45f) / .55f);
@@ -707,12 +942,40 @@ namespace TBC.Octagon
             if (k <= .001f) return;
             Vector3 tip = VisualStrikePoint(s, o, CombatGeometry.StrikeTip(s, s.moveTime));
             bool left = CombatGeometry.LimbSide(s, s.move.Limb) < 0;
-            if (s.move.IsKick)
+            TwoBone(left ? uArmL : uArmR, left ? lArmL : lArmR, left ? handL : handR, tip, k * .85f * weight);
+        }
+
+        /// <summary>Build 007: the walker's arms and head over the walk clip (see <see cref="WalkAct"/>).</summary>
+        void ApplyWalkAct()
+        {
+            Vector3 f = root.forward, r = root.right, u = Vector3.up;
+            float arm = Measured.upperArm + Measured.foreArm;
+            if (Act.tap > .001f)
             {
-                if (s.move.Path == StrikePath.Knee) return;
-                TwoBone(left ? uLegL : uLegR, left ? lLegL : lLegR, left ? footL : footR, tip, k * .55f * weight);
+                Vector3 mid = (uArmL.position + uArmR.position) * .5f + f * (.50f * arm) - u * (.20f * arm);
+                TwoBone(uArmL, lArmL, handL, mid - r * Act.tapGap, Act.tap);
+                TwoBone(uArmR, lArmR, handR, mid + r * Act.tapGap, Act.tap);
             }
-            else TwoBone(left ? uArmL : uArmR, left ? lArmL : lArmR, left ? handL : handR, tip, k * .85f * weight);
+            RaiseFist(uArmL, lArmL, handL, -r, f, arm, Act.fistL);
+            RaiseFist(uArmR, lArmR, handR, r, f, arm, Act.fistR);
+            if (Mathf.Abs(Act.glance) > .1f)
+            {
+                if (neck != null) Rot(neck, u, Act.glance * .4f);
+                Rot(head, u, Act.glance * (neck != null ? .6f : 1f));
+            }
+        }
+
+        /// <summary>Swings a hanging arm up in two quarter turns, out in front and then overhead. One half turn from down to
+        /// up has no defined axis, and the elbow would flip.</summary>
+        static void RaiseFist(Transform upper, Transform lower, Transform hand, Vector3 side, Vector3 f, float arm, float w)
+        {
+            if (w <= .001f) return;
+            Vector3 s = upper.position;
+            Vector3 front = s + f * (.62f * arm) + side * (.14f * arm) + Vector3.up * (.05f * arm);
+            Vector3 over = s + Vector3.up * (.80f * arm) + side * (.16f * arm) + f * (.10f * arm);
+            float a = Mathf.Clamp01(w * 2f), b = Mathf.Clamp01(w * 2f - 1f);
+            TwoBone(upper, lower, hand, Vector3.Lerp(hand.position, front, a), 1);
+            if (b > 0) TwoBone(upper, lower, hand, Vector3.Lerp(front, over, b) + f * (.20f * arm * Mathf.Sin(b * Mathf.PI)), 1);
         }
 
         static void TwoBone(Transform a, Transform b, Transform c, Vector3 target, float w)
@@ -742,10 +1005,18 @@ namespace TBC.Octagon
 
         void ApplyProcedural(Pose p)
         {
-            Quaternion r = root.rotation;
             hips.position = p.pelvis;
             hips.rotation = p.pelvisRot * hipsRest;
-            Aim(spine, neck != null ? neck : head, p.neck);
+            // Build 007: spread the bend over the spine (half) and the chest (the rest) so a lean reads as a curved back, not a plank
+            Transform topBone = neck != null ? neck : head;
+            if (chest != null && chest != spine)
+            {
+                Vector3 cur = topBone.position - spine.position, want = p.neck - spine.position;
+                if (cur.sqrMagnitude > 1e-8f && want.sqrMagnitude > 1e-8f)
+                    spine.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(cur, want), .55f) * spine.rotation;
+                Aim(chest, topBone, p.neck);
+            }
+            else Aim(spine, topBone, p.neck);
             if (chest != null)
             {
                 Vector3 c = uArmR.position - uArmL.position, want = p.shoulderR - p.shoulderL;
@@ -753,12 +1024,38 @@ namespace TBC.Octagon
             }
             if (neck != null) Aim(neck, head, p.head - (p.headRot * Vector3.up) * .06f);
             head.rotation = p.headRot * headRest;
-            Aim(uArmL, lArmL, p.elbowL); Aim(lArmL, handL, p.handL);
-            Aim(uArmR, lArmR, p.elbowR); Aim(lArmR, handR, p.handR);
-            Aim(uLegL, lLegL, p.kneeL); Aim(lLegL, footL, p.ankleL);
-            Aim(uLegR, lLegR, p.kneeR); Aim(lLegR, footR, p.ankleR);
-            footL.rotation = Quaternion.LookRotation(p.footFwdL, Vector3.up) * footRestL;
-            footR.rotation = Quaternion.LookRotation(p.footFwdR, Vector3.up) * footRestR;
+            AimLimb(uArmL, lArmL, handL, p.elbowL, p.handL);
+            AimLimb(uArmR, lArmR, handR, p.elbowR, p.handR);
+            AimLimb(uLegL, lLegL, footL, p.kneeL, p.ankleL);
+            AimLimb(uLegR, lLegR, footR, p.kneeR, p.ankleR);
+            footL.rotation = FootLook(p.footFwdL, p.footUpL) * footRestL;
+            footR.rotation = FootLook(p.footFwdR, p.footUpR) * footRestR;
+        }
+
+        /// <summary>Point the upper bone at the solved elbow/knee, roll it so the joint bends as a hinge in the plane of the
+        /// solved triangle (a plain aim can leave the forearm or shin bent sideways), then point the lower bone at the end.</summary>
+        static void AimLimb(Transform upper, Transform lower, Transform end, Vector3 mid, Vector3 tip)
+        {
+            Aim(upper, lower, mid);
+            Vector3 axis = lower.position - upper.position;
+            if (axis.sqrMagnitude > 1e-8f)
+            {
+                axis.Normalize();
+                Vector3 curBend = Vector3.ProjectOnPlane(end.position - lower.position, axis);
+                Vector3 wantBend = Vector3.ProjectOnPlane(tip - lower.position, axis);
+                float curLen = (end.position - lower.position).magnitude, wantLen = (tip - lower.position).magnitude;
+                // only when both the clip's joint and the solved joint are clearly bent (a straight limb has no hinge plane)
+                if (curBend.magnitude > curLen * .14f && wantBend.magnitude > wantLen * .14f)
+                    upper.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(curBend, wantBend, axis), axis) * upper.rotation;
+            }
+            Aim(lower, end, tip);
+        }
+
+        static Quaternion FootLook(Vector3 fwd, Vector3 up)
+        {
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+            if (up.sqrMagnitude < 1e-6f || Vector3.Cross(fwd, up).sqrMagnitude < 1e-4f) up = Mathf.Abs(fwd.y) > .9f ? Vector3.forward : Vector3.up;
+            return Quaternion.LookRotation(fwd, up);
         }
 
         public Transform Bone(HumanBodyBones b) => animator != null ? animator.GetBoneTransform(b) : null;
@@ -767,12 +1064,47 @@ namespace TBC.Octagon
 
         /// <summary>Build 006: folds the open hands into gloved fists (leather and strap colours from the roster).</summary>
         public void PutOnGloves(Color leather, Color strap) => gloves?.Attach(leather, strap);
+
+        // ---- Build 007 created-fighter look
+        string charKey = "";
+        Vector3 bindHeadPos, bindHeadScale = Vector3.one, bindHipsPos, bindFwdW = Vector3.forward, bindUpW = Vector3.up;
+        Quaternion bindHeadRot = Quaternion.identity;
+        readonly List<Object> lookOwned = new List<Object>();
+        public GameObject Hair { get; private set; }
+        public bool ShortsPainted { get; private set; }
+
+        /// <summary>Hair and shorts for created and career fighters (bodies with a measured scalp and a shorts mask).</summary>
+        public void ApplyLook(FighterDef def)
+        {
+            if (!Valid || def == null) return;
+            Material skin = null;
+            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                foreach (var m in r.materials)
+                    if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) { skin ??= m; }
+            if (skin != null && (def.paintShorts || def.hairStyle > 0))
+            {
+                var bare = skin.GetTexture("_BaseMap");
+                var tex = FighterLook.PaintBody(bare, charKey, def, out bool shorts);
+                if (tex != null)
+                {
+                    lookOwned.Add(tex);
+                    foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        foreach (var m in r.materials)
+                            if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == bare) m.SetTexture("_BaseMap", tex);
+                    ShortsPainted = shorts;
+                }
+            }
+            if (def.hairStyle > 0 && Hair == null)
+                Hair = FighterHair.Attach(charKey, def.hairStyle, def.hair, head, bindHeadPos, bindHeadRot, bindHeadScale, bindHipsPos, bindFwdW, bindUpW, skin, lookOwned);
+        }
         public bool WearingGloves => gloves != null && gloves.Attached;
 
         public void Destroy()
         {
             if (graph.IsValid()) graph.Destroy();
             gloves?.Destroy();
+            foreach (var o in lookOwned) OctagonUtil.Kill(o);
+            lookOwned.Clear();
             foreach (var m in skinMats) OctagonUtil.Kill(m);
             skinMats.Clear();
             if (instance != null) OctagonUtil.Kill(instance);
@@ -801,7 +1133,10 @@ namespace TBC.Octagon
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
         }
 
-        public void Play(AnimationClip clip, double time)
+        /// <summary>Metres per second for a clip's ground pace of 1 (see <see cref="OctagonAnimLibrary.ClipInfo.groundPace"/>).</summary>
+        public float PaceScale => animator != null ? animator.humanScale * instance.transform.lossyScale.y : 1f;
+
+        public void Play(AnimationClip clip, double time, bool footIk = false)
         {
             if (!graph.IsValid() || clip == null) return;
             if (!p.IsValid() || p.GetAnimationClip() != clip)
@@ -810,9 +1145,29 @@ namespace TBC.Octagon
                 p = AnimationClipPlayable.Create(graph, clip);
                 var output = graph.GetOutputCount() > 0 ? (AnimationPlayableOutput)graph.GetOutput(0) : AnimationPlayableOutput.Create(graph, "Clip", animator);
                 output.SetSourcePlayable(p);
+                p.SetApplyFootIK(footIk);
             }
             p.SetTime(time);
             graph.Evaluate(0);
+        }
+
+        /// <summary>Build 007: over the clip, both hands hold a card up by its lower edge above the head, turned as far toward a point (the
+        /// camera) as the arms go.</summary>
+        public void HoldUp(Transform card, float width, float height, Vector3 toward)
+        {
+            if (animator == null || card == null) return;
+            Transform B(HumanBodyBones b) => animator.GetBoneTransform(b);
+            Transform head = B(HumanBodyBones.Head), armL = B(HumanBodyBones.LeftUpperArm), armR = B(HumanBodyBones.RightUpperArm);
+            Transform foreL = B(HumanBodyBones.LeftLowerArm), foreR = B(HumanBodyBones.RightLowerArm), handL = B(HumanBodyBones.LeftHand), handR = B(HumanBodyBones.RightHand);
+            if (head == null || armL == null || armR == null || foreL == null || foreR == null || handL == null || handR == null) return;
+            float s = animator.humanScale * instance.transform.lossyScale.y;
+            Vector3 up = Vector3.up, f = instance.transform.forward, r = instance.transform.right, to = CombatGeometry.Flat(toward - head.position);
+            float turn = to.sqrMagnitude > .01f ? Mathf.Clamp(Vector3.SignedAngle(f, to, up), -62f, 62f) : 0f;
+            Vector3 face = Quaternion.AngleAxis(turn, up) * f, across = CombatGeometry.RightOf(face);
+            Vector3 edge = head.position + up * (.27f * s) + f * (.03f * s); // the lower edge of the card, just over the hair
+            AnimatedFighterRig.TwoBonePole(armL, foreL, handL, edge - across * (width * .40f) - up * (.06f * s), armL.position - r * .6f + f * .2f, 1);
+            AnimatedFighterRig.TwoBonePole(armR, foreR, handR, edge + across * (width * .40f) - up * (.06f * s), armR.position + r * .6f + f * .2f, 1);
+            card.SetPositionAndRotation(edge + up * (height * .5f), Quaternion.LookRotation(-face, up));
         }
 
         public void Destroy()

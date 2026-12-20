@@ -25,6 +25,7 @@ namespace TBC.Octagon
             public float start, impact, end;     // seconds: windup start, peak extension, back to guard
             public float reach;                  // effector distance from the hips at impact (m, reference fighter)
             public bool leftLead;                // first frame has the left foot forward (orthodox)
+            public float groundPace;             // loops on the spot: how fast the planted foot slides back, per unit of Animator.humanScale
         }
 
         [Serializable]

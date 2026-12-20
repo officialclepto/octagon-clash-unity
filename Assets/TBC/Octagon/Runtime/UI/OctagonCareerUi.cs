@@ -8,6 +8,8 @@ namespace TBC.Octagon
     /// Career screens. One broadcast-style layout serves create-a-fighter, the weekly hub, training, fight offers, rankings,
     /// story events and fight reports: a header with the fighter's money, fans, hype and sessions; a menu column on the
     /// left (touch, keyboard and gamepad); a detail panel on the right with portrait, text and the eleven skill bars.
+    /// Build 007: a stage view (create-a-fighter) leaves the middle of the screen open for the 3D fighter: no backdrop, a narrow
+    /// card on the right (a strip along the bottom on 4:3 tablets), and dragging in the open part turns the fighter.
     /// </summary>
     public sealed partial class OctagonHud
     {
@@ -34,6 +36,7 @@ namespace TBC.Octagon
             public Color accent = new Color(.84f, .11f, .16f);
             public string footer = "";
             public bool editing;                          // the focused item is being typed (caret shown)
+            public bool stage;                            // the 3D fighter stands between the menu and a narrow card
 
             public CareerItem Add(string label, string value = "", string hint = "", bool enabled = true, bool adjust = false)
             {
@@ -53,6 +56,9 @@ namespace TBC.Octagon
         readonly Btn[] cRows = new Btn[CareerRows], cDec = new Btn[CareerRows], cInc = new Btn[CareerRows];
         readonly Text[] cRowValue = new Text[CareerRows];
         Btn cUp, cDown;
+        GameObject cShade;
+        Text cStageHint;
+        bool cSkillsNarrow;
         int cFirst, cVisible = CareerRows;
         CareerView cView;
         readonly RectTransform[] cAttrFill = new RectTransform[CareerData.AttrCount], cAttrGain = new RectTransform[CareerData.AttrCount], cAttrXp = new RectTransform[CareerData.AttrCount];
@@ -65,6 +71,7 @@ namespace TBC.Octagon
             careerRoot = R(safe, "Career", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             var root = careerRoot.transform as RectTransform;
             var shade = Img(root, "Shade", new Color(0, 0, 0, .5f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
+            cShade = shade.gameObject;
 
             // ---- header: who you are and what you have
             cHeader = R(root, "Header", new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -94), new Vector2(-16, -10));
@@ -178,8 +185,11 @@ namespace TBC.Octagon
                 cAttrVal[i].rectTransform.offsetMin = cAttrVal[i].rectTransform.offsetMax = Vector2.zero;
             }
 
+            cStageHint = Label(root, "", 15, TextAnchor.LowerCenter, new Color(1, 1, 1, .62f), FontStyle.Normal);
+            cStageHint.gameObject.SetActive(false);
+
             // ---- toast (training gains, bookings, story results)
-            cToastRt = Anchored(root, "Toast", new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(700, 60));
+            cToastRt = Anchored(root, "Toast", new Vector2(.5f, 1), new Vector2(0, -52), new Vector2(700, 60)); // over the header, not over the page's heading
             cToastBg = Img(cToastRt, "Plate", new Color(.02f, .03f, .05f, .95f), rounded); Stretch(cToastBg.rectTransform, 0, 0, 0, 0);
             var tEdge = Img(cToastRt, "Edge", BroadcastGold, null); tEdge.rectTransform.anchorMin = Vector2.zero; tEdge.rectTransform.anchorMax = new Vector2(0, 1);
             tEdge.rectTransform.offsetMin = Vector2.zero; tEdge.rectTransform.offsetMax = new Vector2(5, 0);
@@ -245,7 +255,7 @@ namespace TBC.Octagon
             }
             float top = v.header ? -104 : -12;
             cList.offsetMax = new Vector2(456, top);
-            cPanel.offsetMax = new Vector2(-16, top);
+            LayoutStage(v, top, out bool card, out bool strip);
 
             // list
             cTitle.text = v.title; cSubtitle.text = v.subtitle;
@@ -271,9 +281,17 @@ namespace TBC.Octagon
             cHeading.text = v.heading; cHeadingSub.text = v.headingSub; cBody.text = v.body;
             TopBand(cHeading.rectTransform, left, 14, 18, 50);
             TopBand(cHeadingSub.rectTransform, left + 2, 64, 18, 28);
-            bool attrs = v.attrs != null && v.attrs.Length >= CareerData.AttrCount;
+            bool attrs = v.attrs != null && v.attrs.Length >= CareerData.AttrCount && !strip;
             cAttrBlock.gameObject.SetActive(attrs);
-            Stretch(cBody.rectTransform, left + 2, string.IsNullOrEmpty(v.headingSub) ? 70 : 100, 20, attrs ? 236 : 16);
+            cBody.gameObject.SetActive(!strip);
+            // the card is a third as wide as the panel: the name shrinks to fit, the line under it may wrap, smaller text
+            cHeading.resizeTextForBestFit = card || strip; cHeading.resizeTextMinSize = 20; cHeading.resizeTextMaxSize = 36;
+            cHeading.horizontalOverflow = card || strip ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+            cHeading.verticalOverflow = card || strip ? VerticalWrapMode.Truncate : VerticalWrapMode.Overflow;
+            cHeadingSub.fontSize = card ? 15 : 18; cBody.fontSize = card ? 16 : 18;
+            Stretch(cBody.rectTransform, left + 2, string.IsNullOrEmpty(v.headingSub) ? 70 : card ? 106 : 100, 20, attrs ? (card ? 306 : 236) : 16);
+            if (card) { TopBand(cHeading.rectTransform, 18, 12, 14, 46); TopBand(cHeadingSub.rectTransform, 20, 60, 14, 40); Stretch(cBody.rectTransform, 20, 106, 16, attrs ? 306 : 16); }
+            LayoutSkills(card);
             if (attrs)
             {
                 cAttrTitle.text = v.attrsTitle;
@@ -293,6 +311,110 @@ namespace TBC.Octagon
                     cAttrVal[i].color = val > ghost ? BroadcastGold : Color.white;
                 }
             }
+        }
+
+        // ---- Build 007: the stage layout (create-a-fighter)
+        const float StageLeft = 472f, StageMargin = 16f;
+
+        /// <summary>How the space right of the menu is shared: a card on the right when the fighter still gets about 400 units
+        /// of it, else (4:3 tablets) a strip along the bottom.</summary>
+        static void StageSplit(float safeWidth, out float cardWidth, out bool strip)
+        {
+            float free = safeWidth - StageLeft - StageMargin;
+            strip = free < 700f;
+            cardWidth = strip ? 0f : Mathf.Clamp(free * .4f, 300f, 372f);
+        }
+
+        float stageLaidWidth;
+        /// <summary>Every frame: a window that was resized, a phone that unfolded or an iPad in split view gets the other layout.</summary>
+        void KeepStageLayout()
+        {
+            if (CareerStageOn && Mathf.Abs((careerRoot.transform as RectTransform).rect.width - stageLaidWidth) > 1f) SetCareer(cView);
+        }
+        /// <summary>Tests: the detail panel on the screen (viewport 0..1).</summary>
+        public Rect DebugCareerPanel
+        {
+            get
+            {
+                var c = RootCanvas.transform as RectTransform; var r = c.rect;
+                var w = new Vector3[4]; cPanel.GetWorldCorners(w);
+                Vector3 a = c.InverseTransformPoint(w[0]), b = c.InverseTransformPoint(w[2]);
+                return Rect.MinMaxRect((a.x - r.xMin) / r.width, (a.y - r.yMin) / r.height, (b.x - r.xMin) / r.width, (b.y - r.yMin) / r.height);
+            }
+        }
+
+        void LayoutStage(CareerView v, float top, out bool card, out bool strip)
+        {
+            stageLaidWidth = (careerRoot.transform as RectTransform).rect.width;
+            StageSplit(stageLaidWidth, out float cardW, out strip);
+            strip &= v.stage;
+            card = v.stage && !strip;
+            cPanel.anchorMin = new Vector2(card ? 1 : 0, 0);
+            cPanel.anchorMax = new Vector2(1, strip ? 0 : 1);
+            cPanel.offsetMin = new Vector2(card ? -StageMargin - cardW : StageLeft, 12);
+            cPanel.offsetMax = new Vector2(-StageMargin, strip ? 12 + 100 : top);
+            cShade.SetActive(!v.stage);
+            if (screen == "career") bgSelect.SetActive(!v.stage);
+            cStageHint.gameObject.SetActive(v.stage);
+            if (!v.stage) return;
+            cStageHint.text = Device == PromptDevice.Gamepad ? "RIGHT STICK TURNS YOUR FIGHTER" : "DRAG TO TURN YOUR FIGHTER";
+            var h = cStageHint.rectTransform;
+            h.anchorMin = Vector2.zero; h.anchorMax = new Vector2(1, 0);
+            h.offsetMin = new Vector2(StageLeft, strip ? 118 : 16); h.offsetMax = new Vector2(card ? -StageMargin * 2 - cardW : -StageMargin, strip ? 140 : 38);
+        }
+
+        /// <summary>The eleven skill bars: two columns in the wide panel, one in the stage card.</summary>
+        void LayoutSkills(bool narrow)
+        {
+            if (narrow == cSkillsNarrow) return;
+            cSkillsNarrow = narrow;
+            cAttrBlock.offsetMax = new Vector2(-16, 12 + (narrow ? 284 : 214));
+            for (int i = 0; i < CareerData.AttrCount; i++)
+            {
+                var cell = cAttrName[i].rectTransform.parent as RectTransform;
+                int col = narrow || i < 6 ? 0 : 1, row = narrow || i < 6 ? i : i - 6;
+                float step = narrow ? 23.4f : 30f, height = narrow ? 23f : 28f;
+                cell.anchorMin = new Vector2(narrow ? 0 : col * .5f, 1); cell.anchorMax = new Vector2(narrow ? 1 : col * .5f + .5f, 1);
+                cell.offsetMin = new Vector2(col == 0 ? 0 : 12, -26 - height - row * step);
+                cell.offsetMax = new Vector2(narrow || col == 1 ? 0 : -12, -26 - row * step);
+            }
+        }
+
+        /// <summary>The part of the screen (viewport 0..1) a stage view leaves open for the fighter.</summary>
+        public Rect CareerStageArea(float aspect)
+        {
+            float w = RefHeight * aspect; // the canvas is RefHeight units high at any aspect ratio
+            float x0 = safe.anchorMin.x * w, x1 = safe.anchorMax.x * w, y0 = safe.anchorMin.y * RefHeight, y1 = safe.anchorMax.y * RefHeight;
+            StageSplit(x1 - x0, out float cardW, out bool strip);
+            return Rect.MinMaxRect((x0 + StageLeft) / w, (y0 + (strip ? 140 : 38)) / RefHeight,
+                                   (x1 - StageMargin - (strip ? 0 : cardW + StageMargin)) / w, (y1 - 8) / RefHeight);
+        }
+
+        public bool CareerStageOn => screen == "career" && cView != null && cView.stage;
+
+        int stagePointer = int.MinValue;
+        float stageLastX, stageTurn;
+        /// <summary>Degrees the player has turned the fighter by dragging since the last call.</summary>
+        public float TakeStageTurn() { float t = stageTurn; stageTurn = 0; return t; }
+
+        /// <summary>From ProcessPointers: a drag that starts in the open part of the stage (not on a button) turns the fighter.</summary>
+        void StagePointers()
+        {
+            bool held = false;
+            if (CareerStageOn)
+            {
+                float sw = Mathf.Max(1f, UnityEngine.Screen.width), sh = Mathf.Max(1f, UnityEngine.Screen.height);
+                foreach (var p in pointers)
+                {
+                    if (p.began && stagePointer == int.MinValue && CareerStageArea(sw / sh).Contains(new Vector2(p.pos.x / sw, p.pos.y / sh)))
+                    { stagePointer = p.id; stageLastX = p.pos.x; }
+                    if (p.id != stagePointer || !p.held) continue;
+                    stageTurn -= (p.pos.x - stageLastX) / CanvasScale * .5f; // to the right: the near side of the body goes right
+                    stageLastX = p.pos.x;
+                    held = true;
+                }
+            }
+            if (!held) stagePointer = int.MinValue;
         }
 
         static void TopBand(RectTransform rt, float left, float top, float right, float height)

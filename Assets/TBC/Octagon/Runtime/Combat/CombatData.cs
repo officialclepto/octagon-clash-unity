@@ -75,6 +75,10 @@ namespace TBC.Octagon
         public string model = "", altModel = "", portrait = "";
         public string fullName = "", hometown = "Port Huron, MI", record = "", weightClass = "", heightText = "", weightText = "";
         public bool champion, trainingPartner;
+        // Build 007 create-a-fighter look (created and career bodies): hair style and colour, shorts trim and pattern
+        public int hairStyle, shortsStyle;
+        public Color hair = new Color(.035f, .03f, .028f), shortsTrim = new Color(.93f, .93f, .92f);
+        public bool paintShorts;
         [NonSerialized] public Stance Stance;
         [NonSerialized] public StyleDef Style;
     }
@@ -87,6 +91,9 @@ namespace TBC.Octagon
         public float breakSeconds = 6f;
         public float knockdownSeconds = 2.6f;
         public int knockdownsForTko = 3;
+        public float lightsOutHp = 86f;      // Build 007: below this health a big clean shot on a rocked fighter is a knockout, not a knockdown
+        public float lightsOutDaze = 45f;    // how badly hurt they must be when that shot lands (a knockdown comes at 100)
+        public float lightsOutCounter = 6f;  // the damage a counter needs to count as a big shot (loaded punches and head kicks always do)
         public float clinchRefBreak = 12f;
         public float groundRefStandUp = 9f;
         public float damageScale = .19f;     // health lost per point of move damage (daze/knockdowns are separate)

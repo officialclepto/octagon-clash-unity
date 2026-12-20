@@ -12,14 +12,14 @@ namespace TBC.Octagon
     /// </summary>
     public sealed partial class OctagonFightDirector
     {
-        enum CScreen { Start, Create, Attributes, Hub, Train, TrainMode, Offers, NextFight, FightNight, Rankings, Skills, News, Event, Message, Retire, Retired }
+        enum CScreen { Start, Create, Attributes, Hub, Train, TrainMode, Offers, NextFight, FightNight, Rankings, Skills, News, Event, Message, Retire, Retired, Look }
 
         public const string CareerMeId = "career_me", CareerOppId = "career_opp";
         public const float DrillSeconds = 45f;
 
         CareerEngine career;
         CScreen cs;
-        readonly int[] cFocus = new int[16];
+        readonly int[] cFocus = new int[20];
         readonly List<string> cIds = new List<string>();
         OctagonHud.CareerView cv;
         CareerCreateSpec spec;
@@ -44,6 +44,7 @@ namespace TBC.Octagon
         void OpenCareer()
         {
             career = CareerEngine.Load();
+            LoadMyPicture();
             if (career != null) { cFocus[(int)CScreen.Start] = 0; EnterCareer(CScreen.Start); }
             else BeginCreate();
         }
@@ -54,6 +55,8 @@ namespace TBC.Octagon
             homeIdx = 0; bodyIdx = 0; classIdx = 3; styleIdx = 0;
             RandomName();
             ApplySpecChoices();
+            spec.hair = 2; spec.hairColor = 0; spec.shorts = 1; spec.trim = 3; spec.shortsStyle = 2; // a crew cut and red trunks with white trim
+            PreviewCreated();
             cFocus[(int)CScreen.Create] = 0;
             EnterCareer(CScreen.Create);
         }
@@ -110,7 +113,7 @@ namespace TBC.Octagon
             v.hMoney = CareerData.Money(S.money);
             v.hFans = CareerData.Followers(S.followers) + " FOLLOWERS  ·  " + career.Stardom;
             v.hDate = career.Date + "  ·  AGE " + me.age;
-            v.hPortrait = me.model;
+            v.hPortrait = MePortrait;
             v.hHype = S.hype; v.hEnergy = career.Retired ? -1 : S.energy; v.hEnergyMax = 3;
             return v;
         }
@@ -146,7 +149,7 @@ namespace TBC.Octagon
 
                 case CScreen.Create:
                 {
-                    v.header = false;
+                    v.header = false; v.stage = StageOn;
                     v.title = "CREATE A FIGHTER"; v.subtitle = "STEP 1 OF 2  ·  WHO ARE YOU?";
                     bool women = CareerData.IsWomen(spec.model);
                     Item(v, "first", "FIRST NAME", Field(0, spec.first), "Confirm to type a first name");
@@ -158,10 +161,11 @@ namespace TBC.Octagon
                     Item(v, "class", "DIVISION", spec.weightClass.ToUpperInvariant() + " · " + CareerData.LimitLbs(spec.weightClass, women) + " LB", "Your weight class for the whole career", true, true);
                     Item(v, "style", "STYLE", CareerData.StyleNames[styleIdx], "Sets your starting skills and how you fight", true, true);
                     Item(v, "stance", "STANCE", spec.stance.ToUpperInvariant(), "Orthodox leads with the left, southpaw with the right", true, true);
+                    LookItems(v);
                     Item(v, "next", "NEXT: SKILLS", "", "Spend 15 points on your skills");
                     Item(v, "back", "BACK", "", "Back to the main menu");
                     var st = Data.Style(spec.style);
-                    v.portrait = spec.model;
+                    v.portrait = v.stage ? "" : spec.model; // the stage shows the fighter
                     v.heading = (spec.first + " " + spec.last).Trim().ToUpperInvariant();
                     v.headingSub = (string.IsNullOrEmpty(spec.nickname) ? "" : "“" + spec.nickname + "”  ·  ") + CareerData.StyleNames[styleIdx] + "  ·  " + spec.stance.ToUpperInvariant();
                     v.body = $"<b>{CareerData.DivisionName(spec.weightClass, women)}</b> · {CareerData.LimitLbs(spec.weightClass, women)} lb limit\nFrom {spec.hometown}\n\n{st.desc}\n\n" +
@@ -174,7 +178,7 @@ namespace TBC.Octagon
 
                 case CScreen.Attributes:
                 {
-                    v.header = false;
+                    v.header = false; v.stage = StageOn;
                     int left = CareerData.CreatePoints - spec.Spent;
                     v.title = "BUILD YOUR FIGHTER"; v.subtitle = "STEP 2 OF 2  ·  " + left + " POINT" + (left == 1 ? "" : "S") + " LEFT  ·  MAX +10 PER SKILL";
                     var t = CareerData.Template(spec.style);
@@ -186,7 +190,7 @@ namespace TBC.Octagon
                     }
                     Item(v, "start", "START CAREER", left > 0 ? left + " UNSPENT" : "", "Create the fighter and start the career (unspent points are kept as skill points)");
                     Item(v, "back", "BACK", "", "Back to step 1");
-                    v.portrait = spec.model;
+                    v.portrait = v.stage ? "" : spec.model; // the stage shows the fighter
                     v.heading = (spec.first + " " + spec.last).Trim().ToUpperInvariant();
                     v.headingSub = CareerData.StyleNames[styleIdx] + "  ·  " + spec.weightClass.ToUpperInvariant() + "  ·  OVERALL " + CareerData.Overall(total);
                     int f = Mathf.Clamp(cFocus[(int)cs], 0, CareerData.AttrCount - 1);
@@ -196,6 +200,20 @@ namespace TBC.Octagon
                     v.attrsTitle = "SKILLS · GOLD = YOUR POINTS";
                     break;
                 }
+
+                case CScreen.Look:
+                    v.header = false; v.stage = StageOn;
+                    v.title = "CHANGE LOOK"; v.subtitle = career.PhaseLabel;
+                    LookItems(v);
+                    Item(v, "save", "SAVE THIS LOOK", "", "Saves the look and takes new pictures for the career screens and the tale of the tape");
+                    Item(v, "back", "BACK", "", "Keep the old look");
+                    v.portrait = v.stage ? "" : spec.model; // the stage shows the fighter
+                    v.heading = me.FullName.ToUpperInvariant();
+                    v.headingSub = (string.IsNullOrEmpty(me.nickname) ? "" : "“" + me.nickname + "”  ·  ") + me.Record + "  ·  OVERALL " + me.Overall;
+                    v.body = "A fresh cut and new shorts between fights. Your skills, record and rankings stay as they are.";
+                    v.attrs = me.a;
+                    v.attrsTitle = "SKILLS";
+                    break;
 
                 case CScreen.Hub:
                     BuildHub(v);
@@ -217,7 +235,7 @@ namespace TBC.Octagon
                     if (f < sessions.Length) SessionDetail(v, sessions[f]);
                     else { v.heading = "TRAINING"; v.body = "Pick a session. Each one uses one of this week's sessions."; }
                     SkillBars(v, trainGhost);
-                    v.portrait = me.model;
+                    v.portrait = MePortrait;
                     break;
                 }
 
@@ -231,7 +249,7 @@ namespace TBC.Octagon
                     SessionDetail(v, d);
                     v.body += "\n\n<b>THE DRILL</b>\n" + DrillHelp(d.drill);
                     SkillBars(v, trainGhost);
-                    v.portrait = me.model;
+                    v.portrait = MePortrait;
                     break;
                 }
 
@@ -288,7 +306,7 @@ namespace TBC.Octagon
                     v.headingSub = f < CareerData.AttrCount ? CareerData.AttrHelp[f] : "";
                     v.body = "Fights earn skill points: 4 for a win, +2 for a finish, +2 for a title, 2 for a loss, 3 for a draw.\n\nEach point raises a skill by 1. Skills of 80 and above cost 2 points.";
                     SkillBars(v, skillsGhost);
-                    v.portrait = me.model;
+                    v.portrait = MePortrait;
                     break;
                 }
 
@@ -318,7 +336,7 @@ namespace TBC.Octagon
                         sb.Append("<b>").Append(c.label).Append("</b>").Append(string.IsNullOrEmpty(fx) ? "" : "\n<size=16><color=#9fb0c8>" + fx + "</color></size>").Append("\n\n");
                     }
                     v.heading = e.title; v.body = sb.ToString();
-                    v.portrait = me.model;
+                    v.portrait = MePortrait;
                     break;
                 }
 
@@ -342,7 +360,7 @@ namespace TBC.Octagon
                     Item(v, "new", "NEW CAREER", "", "Create a new fighter");
                     Item(v, "exit", "MAIN MENU", "", "Back to the main menu");
                     v.heading = me.FullName.ToUpperInvariant(); v.headingSub = "RETIRED AT " + me.age + "  ·  " + me.Record;
-                    v.portrait = me.model;
+                    v.portrait = MePortrait;
                     v.body = $"<b>{me.wins}</b> wins · <b>{me.losses}</b> losses · <b>{me.draws}</b> draws · <b>{me.finishes}</b> finishes\n" +
                              $"Title wins {S.titleWins} · defences {S.defenses}\nPeak fame {CareerData.Followers(S.followers)} followers ({career.Stardom})\nCareer earnings banked {CareerData.Money(S.money)}\n\n" +
                              $"<size=26><color=#ffd27a>LEGACY SCORE {S.legacy}</color></size>";
@@ -398,6 +416,7 @@ namespace TBC.Octagon
             if (S.hasFight && S.xpBoost <= 0 && !career.FightWeek)
                 Item(v, "elite", "ELITE CAMP", CareerData.Money(career.EliteCampCost), "Hire specialist coaches: +25% training XP until fight night", S.money >= career.EliteCampCost);
             Item(v, "news", "NEWS FEED", "", "Results, rankings moves and your story");
+            Item(v, "look", "CHANGE LOOK", FighterLook.Name(FighterLook.HairStyles, me.hair), "New hair, hair color and shorts");
             Item(v, "endweek", "END WEEK", career.FightWeek ? "FIGHT FIRST" : "", career.FightWeek ? "It's fight week: go to FIGHT NIGHT" : "Rest and move on. Unused sessions are lost.", !career.FightWeek);
             Item(v, "exit", "SAVE & EXIT", "", "Your career saves after every action");
             if (S.phase == CareerPhase.Pro) Item(v, "retire", "RETIRE", "", "End the career and see your legacy");
@@ -407,7 +426,7 @@ namespace TBC.Octagon
         void FighterCard(OctagonHud.CareerView v, CareerFighter me, bool mine)
         {
             var S = career.S;
-            v.portrait = me.model;
+            v.portrait = mine ? MePortrait : me.model;
             v.heading = me.FullName.ToUpperInvariant();
             v.headingSub = (string.IsNullOrEmpty(me.nickname) ? "" : "“" + me.nickname + "”  ·  ") + CareerData.StyleNames[Mathf.Max(0, System.Array.IndexOf(CareerData.Styles, me.style))] + "  ·  " + me.stance.ToUpperInvariant() + "  ·  " + me.hometown.ToUpperInvariant();
             var sb = new StringBuilder();
@@ -590,9 +609,14 @@ namespace TBC.Octagon
                         }
                         case "style": styleIdx = (styleIdx + dir + CareerData.Styles.Length) % CareerData.Styles.Length; break;
                         case "stance": spec.stance = spec.stance == "Orthodox" ? "Southpaw" : "Orthodox"; break;
-                        default: return;
+                        default: if (!AdjustLook(id, dir)) return; break;
                     }
                     ApplySpecChoices();
+                    if (id != "home" && id != "class" && id != "style") PreviewCreated();
+                    break;
+                case CScreen.Look:
+                    if (!AdjustLook(id, dir)) return;
+                    PreviewCreated();
                     break;
                 case CScreen.Attributes:
                     if (id.StartsWith("attr-") && int.TryParse(id.Substring(5), out int a))
@@ -604,6 +628,57 @@ namespace TBC.Octagon
                     break;
             }
             RefreshCareer();
+        }
+
+        static int Wrap(int v, int dir, int n) => ((v + dir) % n + n) % n;
+
+        // ---- hair and shorts: rows of the create screen and of CHANGE LOOK
+        void LookItems(OctagonHud.CareerView v)
+        {
+            Item(v, "hair", "HAIR", FighterLook.Name(FighterLook.HairStyles, spec.hair), "Hair style, from clippers to an afro", true, true);
+            Item(v, "haircolor", "HAIR COLOR", FighterLook.Name(FighterLook.HairColorNames, spec.hairColor), "Hair color", spec.hair > 0, true);
+            Item(v, "shorts", "SHORTS", FighterLook.Name(FighterLook.ShortsColorNames, spec.shorts), "Fight shorts color (your glove straps match)", true, true);
+            Item(v, "shortsstyle", "SHORTS STYLE", FighterLook.Name(FighterLook.ShortsStyles, spec.shortsStyle), "Solid, side stripe, waistband and hem trim, or two-tone", true, true);
+            Item(v, "trim", "TRIM COLOR", FighterLook.Name(FighterLook.ShortsColorNames, spec.trim), "Second color for the stripe, trim or two-tone", spec.shortsStyle > 0, true);
+        }
+
+        /// <summary>One step through a hair or shorts choice; false for any other row.</summary>
+        bool AdjustLook(string id, int dir)
+        {
+            switch (id)
+            {
+                case "hair": spec.hair = Wrap(spec.hair, dir, FighterLook.HairStyles.Length); break;
+                case "haircolor": spec.hairColor = Wrap(spec.hairColor, dir, FighterLook.HairColors.Length); break;
+                case "shorts": spec.shorts = Wrap(spec.shorts, dir, FighterLook.ShortsColors.Length); if (spec.trim == spec.shorts) spec.trim = Wrap(spec.trim, dir, FighterLook.ShortsColors.Length); break;
+                case "shortsstyle": spec.shortsStyle = Wrap(spec.shortsStyle, dir, FighterLook.ShortsStyles.Length); break;
+                case "trim": spec.trim = Wrap(spec.trim, dir, FighterLook.ShortsColors.Length); if (spec.trim == spec.shorts) spec.trim = Wrap(spec.trim, dir, FighterLook.ShortsColors.Length); break;
+                default: return false;
+            }
+            return true;
+        }
+
+        /// <summary>CHANGE LOOK: new hair or shorts in a running career. Careers from before Build 007 have a shaved head and plain shorts;
+        /// this way nobody has to start over for a haircut.</summary>
+        void BeginLook()
+        {
+            var me = career.Me;
+            spec = new CareerCreateSpec
+            {
+                first = me.first, last = me.last, nickname = me.nickname, hometown = me.hometown, model = me.model, style = me.style, stance = me.stance,
+                hair = me.hair, hairColor = me.hairColor, shorts = me.shorts, trim = me.trim, shortsStyle = me.shortsStyle,
+            };
+            PreviewCreated();
+            cFocus[(int)CScreen.Look] = 0;
+            EnterCareer(CScreen.Look);
+        }
+
+        void SaveLook()
+        {
+            career.SetLook(spec);
+            career.Save();
+            PhotographMe();
+            hud.CareerToast("NEW LOOK SAVED");
+            GoHub();
         }
 
         void CareerActivate(int index)
@@ -635,6 +710,10 @@ namespace TBC.Octagon
                     if (id == "start") CreateCareer();
                     else CareerAdjust(index, 1);
                     break;
+                case CScreen.Look:
+                    if (id == "save") SaveLook();
+                    else CareerAdjust(index, 1);
+                    break;
                 case CScreen.Hub:
                     switch (id)
                     {
@@ -645,6 +724,7 @@ namespace TBC.Octagon
                         case "skills": cFocus[(int)CScreen.Skills] = 0; EnterCareer(CScreen.Skills); break;
                         case "rankings": EnterCareer(CScreen.Rankings); break;
                         case "news": EnterCareer(CScreen.News); break;
+                        case "look": BeginLook(); break;
                         case "elite":
                             if (career.BuyEliteCamp()) { career.Save(); hud.CareerToast("ELITE CAMP HIRED · +25% TRAINING XP UNTIL FIGHT NIGHT"); }
                             RefreshCareer(); break;
@@ -796,6 +876,7 @@ namespace TBC.Octagon
             career = CareerEngine.Create(spec, Random.Range(1, int.MaxValue), Data.fighters);
             career.S.points += unspent;
             career.Save();
+            PhotographMe(); // Build 007: career mode shows this fighter, not the stock picture of the body
             var opp = career.Opponent;
             msgTitle = "WELCOME TO THE FIGHT HOUSE";
             msgSub = CareerEngine.HouseShow + "  ·  SEASON 1 CASTING";
@@ -804,7 +885,7 @@ namespace TBC.Octagon
                       (opp != null ? " (" + opp.Record + ")" : "") + ".\n\n" +
                       "<b>EVERY WEEK</b> you get 3 training sessions. Play the drills for bigger gains, watch your fatigue, and cut weight before fight week.\n" +
                       "<b>WIN</b> and you move into the house. <b>LOSE</b> and you rebuild on the " + CareerEngine.Regional + ".";
-            msgPortrait = career.Me.model;
+            msgPortrait = MePortrait;
             msgNext = CScreen.Hub;
             cFocus[(int)CScreen.Hub] = 0;
             EnterCareer(CScreen.Message);
@@ -835,7 +916,7 @@ namespace TBC.Octagon
             var sb = new StringBuilder();
             foreach (var l in lines) sb.Append(l).Append("\n\n");
             msgBody = sb.ToString().TrimEnd();
-            msgPortrait = career.Me.model;
+            msgPortrait = MePortrait;
             msgNext = CScreen.Hub;
             cFocus[(int)CScreen.Hub] = 0;
             EnterCareer(CScreen.Message);
@@ -871,7 +952,11 @@ namespace TBC.Octagon
             }
         }
 
-        void RegisterCareerMe() => Data.SetRuntimeFighter(career.ToDef(career.Me, CareerMeId, Data, true), career.ToStyle(career.Me, CareerMeId + "_style", Data));
+        void RegisterCareerMe()
+        {
+            Data.SetRuntimeFighter(career.ToDef(career.Me, CareerMeId, Data, true), career.ToStyle(career.Me, CareerMeId + "_style", Data));
+            UseMyPicture();
+        }
 
         void StartCareerDrill(CareerSession sid)
         {
@@ -925,7 +1010,7 @@ namespace TBC.Octagon
             sb.Append($"Blocked {me.blocked}  ·  slipped {me.evaded}  ·  checked {me.checks}  ·  took {them.landed} clean\n\n<b>GAINS</b>\n");
             foreach (var l in lines) sb.Append(l).Append('\n');
             msgBody = sb.ToString();
-            msgPortrait = career.Me.model;
+            msgPortrait = MePortrait;
             msgNext = CScreen.Train;
             EnterCareer(CScreen.Message);
         }
@@ -943,6 +1028,7 @@ namespace TBC.Octagon
             };
             altLook = false;
             BuildFight(config, false);
+            CareerFightPictures();
             careerFight = true; careerApplied = false; careerDrill = false;
             titleFight = o.title;
             attractP = attractC = -1;
@@ -983,7 +1069,7 @@ namespace TBC.Octagon
             if (S.hasFight) { var opp = career.Opponent; sb.Append("<b>NEXT</b>: ").Append(S.fight.billing).Append(opp != null ? " vs " + opp.FullName : "").Append(" in ").Append(S.campLeft).Append(" weeks"); }
             else if (S.phase == CareerPhase.Pro && S.offers.Count > 0) sb.Append("<b>NEXT</b>: ").Append(S.offers.Count).Append(" fight offers are waiting");
             msgBody = sb.ToString();
-            msgPortrait = career.Me.model;
+            msgPortrait = MePortrait;
             msgNext = CScreen.Hub;
             cFocus[(int)CScreen.Hub] = 0;
             careerWeigh = "";

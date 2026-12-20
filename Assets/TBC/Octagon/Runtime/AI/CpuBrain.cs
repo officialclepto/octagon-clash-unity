@@ -40,7 +40,9 @@ namespace TBC.Octagon
         readonly List<(ActionRequest req, bool level)> plan = new List<(ActionRequest, bool)>();
         int reactedInstance = -1;
         bool reactedShoot;
-        float decisionTimer = .8f, blockTimer, strafeTimer, strafeDir = 1, tapTimer, drillTimer = 1.5f;
+        float decisionTimer = .8f, blockTimer, strafeTimer, strafeDir = 1, strafeSpeed = .6f, tapTimer, drillTimer = 1.5f;
+        // Build 007: a loaded punch is held for holdTimer seconds; a charging opponent gets jabbed (a punch in its windup is a counter)
+        float holdTimer, holdCharge; ActionRequest holdReq; int holdInstance, chargeSeen = -1;
         bool blockLevel, tapState;
         float slipCooldown;
         public TrainingDrill drill;
@@ -84,6 +86,19 @@ namespace TBC.Octagon
             if (sim.phase != FightPhase.Fighting) return cmd;
             float dt = FightSim.Dt;
             decisionTimer -= dt; blockTimer -= dt; strafeTimer -= dt; tapTimer -= dt; slipCooldown -= dt; drillTimer -= dt;
+            if (holdTimer > 0f)
+            {
+                holdTimer -= dt;
+                // the loaded punch is the next move he starts; once it is hit out of him (or thrown) the button is let go
+                bool started = me.moveInstance >= holdInstance;
+                bool stillLoading = !started || (me.moveInstance == holdInstance && me.mode == FighterMode.Attack && me.move != null);
+                // let it go when it is loaded enough, or the moment the opponent commits (the power shot becomes the counter)
+                var commit = Perceived(t.guardReaction);
+                bool opCommits = commit.mode == FighterMode.Attack && commit.move != null && commit.moveTime < commit.startup;
+                if (!stillLoading) holdTimer = 0f;
+                else if (me.Charging && (opCommits || me.chargeHold >= holdCharge)) { holdTimer = 0f; if (opCommits) LastIntent = "power counter"; }
+                else Hold(ref cmd, holdReq);
+            }
 
             if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
             if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);
@@ -108,6 +123,14 @@ namespace TBC.Octagon
             }
             if (seen.mode != FighterMode.Shoot) reactedShoot = false;
 
+            // Build 007: the opponent is loading a power shot (standing still in a cocked windup): beat it with a jab, or get out
+            if (op.Charging && op.moveInstance != chargeSeen && me.mode == FighterMode.Neutral && Perceived(t.guardReaction).moveInstance == op.moveInstance)
+            {
+                chargeSeen = op.moveInstance;
+                if (dist < 1.45f && Rand < t.punish) { Press(ref cmd, ActionRequest.Jab, false); LastIntent = "jab the windup"; }
+                else if (Rand < t.defense) { blockTimer = .5f; blockLevel = false; LastIntent = "guard vs power shot"; }
+            }
+
             if (guardAfterExchange && me.mode == FighterMode.Neutral && plan.Count == 0)
             {
                 guardAfterExchange = false;
@@ -116,7 +139,7 @@ namespace TBC.Octagon
             if (blockTimer > 0 && me.mode == FighterMode.Neutral) { cmd.block = true; cmd.level = blockLevel; }
 
             // --- pounce on a knockdown
-            if (op.mode == FighterMode.Knockdown && dist < 1.8f && me.mode == FighterMode.Neutral && Rand < .02f + me.style.grappleBias * .05f)
+            if (op.mode == FighterMode.Knockdown && dist < FightSim.PounceRange - .15f && me.mode == FighterMode.Neutral && Rand < .02f + me.style.grappleBias * .05f)
             { cmd.grapple = true; LastIntent = "pounce"; }
 
             // --- combo continuation on contact
@@ -191,6 +214,17 @@ namespace TBC.Octagon
             }
         }
 
+        static void Hold(ref FighterCommand c, ActionRequest r)
+        {
+            switch (r)
+            {
+                case ActionRequest.Jab: c.jabHeld = true; break;
+                case ActionRequest.Cross: c.crossHeld = true; break;
+                case ActionRequest.Hook: c.hookHeld = true; break;
+                case ActionRequest.Uppercut: c.uppercutHeld = true; break;
+            }
+        }
+
         float Reach(FightSim sim, ActionRequest r, bool level, FighterState me)
         {
             var m = sim.ResolveMove(r, level);
@@ -259,6 +293,21 @@ namespace TBC.Octagon
                 Press(ref cmd, o.r, o.lvl);
                 LastIntent = o.why;
                 plan.Clear();
+                // Build 007: load up a power shot now and then. In the open the load is quick (power just past the threshold),
+                // because a sharp opponent jabs a cocked windup; on a man who can't answer (rocked, recovering from a miss, or
+                // shelled up behind his guard) it is held for a full, guard-smashing shot.
+                bool punchReq = o.r == ActionRequest.Cross || o.r == ActionRequest.Hook || o.r == ActionRequest.Uppercut || o.r == ActionRequest.Jab;
+                bool safe = op.daze > 45f || opRecover || op.blockHeld;
+                float loadChance = (safe ? .28f : .06f) + st.aggression * .04f;
+                if (punchReq && me.stamina > 35f && Rand < loadChance)
+                {
+                    holdReq = o.r; holdTimer = 1.2f; holdInstance = me.moveInstance + 1;
+                    holdCharge = FightSim.PowerThreshold + (safe ? .18f + Rand * .30f : .02f + Rand * .04f);
+                    Hold(ref cmd, holdReq);
+                    LastIntent = "power " + o.why;
+                    decisionTimer += .4f;
+                    return; // a loaded shot is a single, not the start of a combo
+                }
                 decisionTimer += 1.1f + Rand * 1.3f; // reset between exchanges (pace ~30–40 strikes/min, not a flurry machine)
                 guardAfterExchange = true;
                 if (o.r != ActionRequest.Grapple && Rand < t.combo)
@@ -322,8 +371,13 @@ namespace TBC.Octagon
             if (drill == TrainingDrill.Defense) want = 1.25f;
             float fwd = Mathf.Clamp((dist - want) * 2.2f, -1f, 1f);
             if (Mathf.Abs(dist - want) < .12f) fwd = 0;
-            if (strafeTimer <= 0) { strafeTimer = .8f + Rand * 1.6f; strafeDir = Rand < .5f ? -1 : 1; }
-            float lat = strafeDir * .55f;
+            // Build 007: fighters circle each other (long arcs that swap sides, not a shuffle on the spot)
+            if (strafeTimer <= 0)
+            {
+                strafeTimer = 1.0f + Rand * 2.0f; strafeDir = Rand < .5f ? -1 : 1;
+                strafeSpeed = Rand < .25f + .2f * me.style.footSpeed ? .95f : .6f;
+            }
+            float lat = strafeDir * strafeSpeed;
 
             // Cage cutting: when the opponent is near the fence, step to the side that blocks their escape lane.
             if (FightSim.WallDistance(op.pos) < 1.1f)
@@ -401,30 +455,64 @@ namespace TBC.Octagon
             return cmd;
         }
 
+        // Build 007 ground game: strikes come in bursts that alternate hands, then the top fighter postures up and resets.
+        int gnpBurst, coverInstance = -1;
+        float gnpGap;
+        bool gnpRight, covering;
+
         FighterCommand Ground(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
         {
             bool top = me.role == GrappleRole.Top;
+            var g = sim.ground;
+            gnpGap -= FightSim.Dt;
             if (top)
             {
-                if (decisionTimer <= 0 && me.move == null)
+                if (me.move == null && gnpBurst > 0 && gnpGap <= 0)
                 {
-                    decisionTimer = t.decision * (1.2f + Rand * .9f); // posture up between shots
-                    float r = Rand;
-                    if (r < .12f * me.style.ground) { cmd.grapple = true; LastIntent = "pass"; }
-                    else if (r < .55f) { cmd.jab = true; LastIntent = "ground punch"; }
-                    else { cmd.hook = true; LastIntent = "ground elbow"; }
+                    gnpBurst--; gnpGap = .10f + Rand * .16f;
+                    gnpRight = !gnpRight;
+                    if (Rand < .28f) { if (gnpRight) cmd.uppercut = true; else cmd.hook = true; LastIntent = "ground elbow"; }
+                    else
+                    {
+                        if (gnpRight) cmd.cross = true; else cmd.jab = true;
+                        cmd.level = op.blockHeld && Rand < .55f; // the shell covers the head: go to the body
+                        LastIntent = cmd.level ? "ground body shot" : "ground punch";
+                    }
+                }
+                else if (me.move == null && gnpBurst == 0 && decisionTimer <= 0)
+                {
+                    // posture up between bursts: a burst is 1-3 shots, then he resets his base and looks for the next opening
+                    // (Build 007's first cut threw 2-4 shots every half second: 110-200 ground strikes a fight, three times
+                    // Build 006, and nearly every CPU fight ended inside the distance)
+                    decisionTimer = t.decision * (1.8f + Rand * 1.4f);
+                    if (g != null && g.position == GroundPosition.Guard && Rand < .14f * me.style.ground) { cmd.grapple = true; LastIntent = "pass"; }
+                    else gnpBurst = 1 + (Rand < t.combo ? 2 : Rand < .5f ? 1 : 0);
                 }
             }
             else
             {
-                var seen = Perceived();
-                cmd.block = seen.move != null && Rand < .2f + t.defense;
-                if (tapTimer <= 0) { tapTimer = 1f / t.escapeRate; cmd.slip = true; }
+                // cover once per strike it sees coming (not a coin flip every tick), and hold the shell until it lands
+                var seen = Perceived(t.guardReaction);
+                if (seen.move != null && seen.moveInstance != coverInstance)
+                {
+                    coverInstance = seen.moveInstance;
+                    covering = Rand < .2f + t.defense;
+                }
+                if (op.move == null && seen.move == null) covering = false;
+                cmd.block = covering;
+                // keep working to escape: an attempt that comes due while covered waits for the shell to open
+                if (tapTimer <= 0 && !covering) { tapTimer = 1f / t.escapeRate; cmd.slip = true; }
                 cmd.move = new Vector2(0, -1);
                 if (decisionTimer <= 0)
                 {
                     decisionTimer = t.decision * 2f;
-                    if (Rand < .25f) { cmd.grapple = true; LastIntent = "sweep"; }
+                    float r = Rand;
+                    if (r < .25f) { cmd.grapple = true; LastIntent = "sweep"; }
+                    else if (g != null && g.position == GroundPosition.Guard && !covering && r < .45f)
+                    {
+                        if (Rand < .5f) cmd.hook = true; else cmd.jab = true;
+                        LastIntent = "strikes off the back";
+                    }
                 }
             }
             return cmd;

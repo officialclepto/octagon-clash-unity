@@ -5,7 +5,8 @@ namespace TBC.Octagon
 {
     /// <summary>
     /// Arena and impact effects: sweat spray off the head on clean shots, blood mist and canvas stains on heavy ones,
-    /// crowd camera flashes that build with the action, haze shafts under the lighting rig and dust drifting in them.
+    /// crowd camera flashes that build with the action, haze shafts under the lighting rig and dust drifting in them, and (Build 007) the soft shade
+    /// where a body touches the mat.
     /// Particle systems are stepped by the director (so slow motion slows them too) and every texture is generated
     /// here: original, tiny, no licensed assets.
     /// </summary>
@@ -15,9 +16,12 @@ namespace TBC.Octagon
         readonly MaterialLibrary mats;
         readonly ParticleSystem sweat, blood, flashes, dust, puff;
         readonly Texture2D dot, soft, splat, shaft;
-        readonly Material decalMat, beamMat;
+        readonly Material decalMat, beamMat, showMat, showWhite;
         readonly List<Transform> decals = new List<Transform>();
-        readonly List<Transform> beams = new List<Transform>();
+        readonly List<Transform> beams = new List<Transform>(), show = new List<Transform>();
+        const int Fans = 8, PerFan = 3;
+        const float ShowLength = 12f;
+        float showK, showT; bool showOn; Color showColour = Color.white;
         readonly List<Object> owned = new List<Object>();
         int nextDecal, decalsUsed;
         float excite, flashAcc;
@@ -27,6 +31,22 @@ namespace TBC.Octagon
         /// <summary>Canvas blood stains (owner setting; on by default, mild).</summary>
         public bool Blood = true;
         public int DecalsUsed => decalsUsed;
+        /// <summary>The stands: camera flashes go off in the seats.</summary>
+        public CrowdRenderer Crowd;
+
+        /// <summary>Build 007: the light show behind a finish. Fans of three beams rise from the floor around the cage and open and close,
+        /// a white one between two in the winner's colour.</summary>
+        public void Show(bool on, Color colour) { showOn = on; if (on) { showColour = colour; onStage = false; } }
+        /// <summary>The same lamps on both sides of a screen stage, behind a fighter who walks out (a camera cut: on at once).</summary>
+        public void Stage(Color colour, Vector3 at, Vector3 way) { showOn = onStage = true; showK = 1f; showColour = colour; stageAt = at; stageWay = way; }
+        bool onStage; Vector3 stageAt, stageWay;
+        /// <summary>How bright and how wide the lamps on the stage are: the walkout cameras stand close to them and see them without the finish's dark grade.</summary>
+        public float stageGain = .85f, stageWide = 3.4f;
+        /// <summary>Off at once (a camera cut: the replay shows the moments before the finish).</summary>
+        public void CutShow() { showOn = false; showK = 0; foreach (var b in show) b.gameObject.SetActive(false); }
+        public float ShowLevel => showK;
+        public static Color RedLight => new Color(1f, .10f, .07f);
+        public static Color BlueLight => new Color(.09f, .28f, 1f);
         public int LiveParticles => (sweat ? sweat.particleCount : 0) + (blood ? blood.particleCount : 0) + (flashes ? flashes.particleCount : 0) + (puff ? puff.particleCount : 0);
 
         public FightFx(Transform parent, MaterialLibrary library, QualityPreset q)
@@ -50,6 +70,7 @@ namespace TBC.Octagon
             flashes = System("Crowd camera flashes", addMat, 200, ParticleSystemRenderMode.Billboard, 0f);
             dust = System("Rig dust", softMat, 160, ParticleSystemRenderMode.Billboard, -.004f);
             puff = System("Canvas dust", puffMat, 80, ParticleSystemRenderMode.Billboard, -.05f);
+            dust.GetComponent<ParticleSystemRenderer>().maxParticleSize = .0035f; // a mote right in front of the lens looked like a glowing ball
             var dm = dust.main;
             dm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 9f);
             dm.startSpeed = new ParticleSystem.MinMaxCurve(.02f, .08f);
@@ -65,9 +86,10 @@ namespace TBC.Octagon
             var bc = blood.colorOverLifetime; bc.enabled = true; bc.color = Fade(0f, .05f, .8f);
             var fs = flashes.sizeOverLifetime; fs.enabled = true; fs.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1, 1, .2f));
 
-            // canvas stains (pooled quads, lit transparent so they pick up the rig's specular)
-            decalMat = Own(new Material(mats.Get(MaterialLibrary.Kind.LitTransparent, Color.white, .78f, splat)));
-            decalMat.name = "Canvas stain";
+            // canvas stains (pooled quads): a thin coat of dark red, the same on every colour of the print. Unlit on purpose: lit quads
+            // added their own reflections over the whole square (a pale square in every shadow, and the blood looked purple)
+            decalMat = Own(new Material(mats.Get(MaterialLibrary.Kind.ParticleAlpha, Color.white, 0, splat)));
+            decalMat.name = "Canvas stain"; decalMat.renderQueue = 2940; // on the canvas, under the contact shade and the haze
             for (int i = 0; i < 28; i++)
             {
                 var stain = OctagonUtil.Primitive(PrimitiveType.Quad, "Canvas stain " + i, root, decalMat, false);
@@ -93,6 +115,24 @@ namespace TBC.Octagon
                 r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 beams.Add(go.transform);
+            }
+            // the light show: long cards from the floor behind the fence up into the dark
+            showMat = Own(new Material(mats.Get(MaterialLibrary.Kind.Additive, Color.white, 0, shaft))); showMat.name = "Show beam";
+            showWhite = Own(new Material(showMat)); showWhite.name = "Show beam white";
+            var showMesh = Own(Trapezoid(.28f, 2.1f, ShowLength));
+            for (int i = 0; i < Fans * PerFan; i++)
+            {
+                var go = new GameObject("Show beam " + i);
+                go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = showMesh;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = i % PerFan == 1 ? showWhite : showMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                go.SetActive(false);
+                show.Add(go.transform);
             }
             ApplyQuality(q);
             dust.Simulate(8f, true, true, false); // pre-warm the haze
@@ -234,14 +274,14 @@ namespace TBC.Octagon
             excite = Mathf.MoveTowards(excite, 0, dt * .25f);
             // camera flashes: a trickle always, a storm on knockdowns
             float rate = (quality == QualityPreset.Performance ? 1.5f : 3f) + excite * excite * (quality == QualityPreset.Performance ? 25f : 60f);
-            flashAcc += rate * dt;
+            flashAcc += rate * (1f + showK) * dt;
             var ep = new ParticleSystem.EmitParams();
             while (flashAcc >= 1f)
             {
                 flashAcc -= 1f;
                 float ang = R(0, Mathf.PI * 2), tier = R(0, 1);
                 float rad = Arena.VertexRadius(7.4f + tier * 5.4f) * Mathf.Lerp(.93f, 1f, (float)rnd.NextDouble());
-                ep.position = new Vector3(Mathf.Sin(ang) * rad, -.4f + tier * 2.9f + R(.6f, 1.1f), Mathf.Cos(ang) * rad);
+                ep.position = Crowd != null && Crowd.AnySeat(rnd, out var seat) ? seat + Vector3.up * R(-.1f, .35f) : new Vector3(Mathf.Sin(ang) * rad, -.4f + tier * 2.9f + R(.6f, 1.1f), Mathf.Cos(ang) * rad);
                 ep.velocity = Vector3.zero;
                 ep.startSize = R(.10f, .22f);
                 ep.startLifetime = R(.05f, .11f);
@@ -260,6 +300,152 @@ namespace TBC.Octagon
                     var to = CombatGeometry.Flat(cam.transform.position - b.position);
                     if (to.sqrMagnitude > 1e-4f) b.rotation = Quaternion.LookRotation(-to.normalized, Vector3.up);
                 }
+            UpdateShow(dt, cam);
+            UpdateContact();
+        }
+
+        // ------------------------------------------------------------------ contact shade
+        /// <summary>The two fighters as drawn (the director hands its list over once).</summary>
+        public FighterView[] Bodies;
+        const int Limbs = 12, PerLimb = 8;
+        const float ShadeReach = .25f;
+        /// <summary>The canvas is lit far brighter than white, so the shade has to be strong to show; without shadows (Performance) it does all the work.</summary>
+        float ShadeDark => quality == QualityPreset.Performance ? .92f : .80f;
+        readonly FighterView[] shaded = new FighterView[2];
+        readonly Transform[] limbFrom = new Transform[2 * Limbs], limbTo = new Transform[2 * Limbs];
+        readonly Vector3[] shadePos = new Vector3[2 * Limbs * PerLimb];
+        readonly Color32[] shadeCol = new Color32[2 * Limbs * PerLimb];
+        Mesh shadeMesh;
+        public Renderer ContactShade { get; private set; }
+
+        /// <summary>Build 007: a body that touches the mat darkens it. Without that, a fighter on their back seemed to float over the bright canvas, most of all
+        /// on phones (no ambient occlusion there). One soft capsule per limb, all of them one mesh and one draw call; each end fades with its own height.</summary>
+        void UpdateContact()
+        {
+            if (Bodies == null) return;
+            if (shadeMesh == null) BuildContact();
+            for (int i = 0; i < 2; i++)
+            {
+                var view = Bodies[i];
+                if (shaded[i] != view) FindLimbs(i, view);
+                bool on = view != null && !view.Hidden && view.root != null && view.root.gameObject.activeInHierarchy;
+                for (int k = 0; k < Limbs; k++)
+                {
+                    int n = i * Limbs + k;
+                    if (on && limbFrom[n] != null && limbTo[n] != null) Capsule(n * PerLimb, k, limbFrom[n].position, limbTo[n].position);
+                    else Fold(n * PerLimb);
+                }
+            }
+            shadeMesh.vertices = shadePos;
+            shadeMesh.colors32 = shadeCol;
+        }
+
+        /// <summary>The darkest point of a fighter's shade on the mat, 0 to 255 (for the tests).</summary>
+        public int ShadeOf(int who)
+        {
+            int most = 0;
+            for (int i = who * Limbs * PerLimb; i < (who + 1) * Limbs * PerLimb; i++) most = Mathf.Max(most, shadeCol[i].a);
+            return most;
+        }
+
+        /// <summary>Half the thickness of a limb (metres).</summary>
+        static float LimbRadius(int k) => k == 0 ? .13f : k == 1 ? .10f : k < 4 ? .085f : k < 6 ? .055f : k < 8 ? .045f : k < 10 ? .05f : .06f;
+
+        void FindLimbs(int i, FighterView view)
+        {
+            shaded[i] = view;
+            Transform B(HumanBodyBones b) => view?.Bone(b);
+            void Set(int k, Transform from, Transform to) { limbFrom[i * Limbs + k] = from; limbTo[i * Limbs + k] = to != null ? to : from; }
+            Set(0, B(HumanBodyBones.Hips), B(HumanBodyBones.Neck) ?? B(HumanBodyBones.Head));
+            Set(1, B(HumanBodyBones.Head), null);
+            Set(2, B(HumanBodyBones.LeftUpperLeg), B(HumanBodyBones.LeftLowerLeg)); Set(3, B(HumanBodyBones.RightUpperLeg), B(HumanBodyBones.RightLowerLeg));
+            Set(4, B(HumanBodyBones.LeftLowerLeg), B(HumanBodyBones.LeftFoot)); Set(5, B(HumanBodyBones.RightLowerLeg), B(HumanBodyBones.RightFoot));
+            Set(6, B(HumanBodyBones.LeftFoot), B(HumanBodyBones.LeftToes)); Set(7, B(HumanBodyBones.RightFoot), B(HumanBodyBones.RightToes));
+            Set(8, B(HumanBodyBones.LeftUpperArm), B(HumanBodyBones.LeftLowerArm)); Set(9, B(HumanBodyBones.RightUpperArm), B(HumanBodyBones.RightLowerArm));
+            Set(10, B(HumanBodyBones.LeftLowerArm), B(HumanBodyBones.LeftHand)); Set(11, B(HumanBodyBones.RightLowerArm), B(HumanBodyBones.RightHand));
+        }
+
+        void Fold(int v) { for (int j = 0; j < PerLimb; j++) { shadePos[v + j] = Vector3.zero; shadeCol[v + j] = default; } }
+
+        void Capsule(int v, int k, Vector3 a, Vector3 b)
+        {
+            float r = LimbRadius(k);
+            if (k == 1) b = a + (a - (limbTo[v / PerLimb - 1] != null ? limbTo[v / PerLimb - 1].position : a)).normalized * .11f; // the skull goes on past its bone
+            float ka = Mathf.Clamp01(1f - Mathf.Max(0f, a.y - r) / ShadeReach), kb = Mathf.Clamp01(1f - Mathf.Max(0f, b.y - r) / ShadeReach);
+            float edge = Arena.FenceApothem + .1f, dark = 255f * ShadeDark;
+            if (ka + kb < .02f || CombatGeometry.Flat(a).sqrMagnitude > edge * edge) { Fold(v); return; } // in the air, or on the way to the cage
+            var ca = new Color32(12, 9, 8, (byte)(dark * ka * ka)); var cb = new Color32(12, 9, 8, (byte)(dark * kb * kb));
+            a.y = b.y = .003f;
+            Vector3 d = b - a; float len = d.magnitude;
+            d = len > .01f ? d / len : Vector3.forward;
+            float w = r * 2.5f;
+            Vector3 side = new Vector3(d.z, 0, -d.x) * w, cap = d * w;
+            shadePos[v] = a - cap - side; shadePos[v + 1] = a - cap + side; shadePos[v + 2] = a - side; shadePos[v + 3] = a + side;
+            shadePos[v + 4] = b - side; shadePos[v + 5] = b + side; shadePos[v + 6] = b + cap - side; shadePos[v + 7] = b + cap + side;
+            for (int j = 0; j < 4; j++) { shadeCol[v + j] = ca; shadeCol[v + 4 + j] = cb; }
+        }
+
+        void BuildContact()
+        {
+            var uv = new Vector2[shadePos.Length]; var tri = new int[2 * Limbs * 18];
+            for (int n = 0; n < 2 * Limbs; n++)
+            {
+                for (int j = 0; j < PerLimb; j++) uv[n * PerLimb + j] = new Vector2(j < 2 ? 0f : j < 6 ? .5f : 1f, j % 2);
+                for (int q = 0; q < 3; q++)
+                {
+                    int t = n * 18 + q * 6, o = n * PerLimb + q * 2;
+                    tri[t] = o; tri[t + 1] = o + 2; tri[t + 2] = o + 1; tri[t + 3] = o + 1; tri[t + 4] = o + 2; tri[t + 5] = o + 3;
+                }
+            }
+            shadeMesh = Own(new Mesh { name = "Contact shade" });
+            shadeMesh.MarkDynamic();
+            shadeMesh.vertices = shadePos; shadeMesh.uv = uv; shadeMesh.colors32 = shadeCol; shadeMesh.triangles = tri;
+            shadeMesh.bounds = new Bounds(Vector3.zero, new Vector3(14f, 1f, 14f)); // always around the whole mat
+            var mat = Own(new Material(mats.Get(MaterialLibrary.Kind.ParticleAlpha, Color.white, 0, soft)));
+            mat.name = "Contact shade"; mat.renderQueue = 2950; // under the stains and the haze
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            var go = new GameObject("Contact shade");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = shadeMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat; mr.receiveShadows = false;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ContactShade = mr;
+        }
+
+        void UpdateShow(float dt, Camera cam)
+        {
+            showK = Mathf.MoveTowards(showK, showOn ? 1f : 0f, dt * (showOn ? 3f : 1.5f));
+            showT += dt;
+            for (int i = 0; i < show.Count; i++)
+            {
+                var b = show[i];
+                int fan = i / PerFan;
+                bool on = showK > .01f && (onStage ? fan < (quality == QualityPreset.Performance ? 2 : 4) : quality != QualityPreset.Performance || fan % 2 == 0);
+                if (b.gameObject.activeSelf != on) b.gameObject.SetActive(on);
+                if (!on || cam == null) continue;
+                float round = (fan + .5f) * Mathf.PI * 2f / Fans;
+                Vector3 outward = new Vector3(Mathf.Sin(round), 0, Mathf.Cos(round)), along = new Vector3(outward.z, 0, -outward.x);
+                float open = .34f + .24f * Mathf.Sin(showT * 1.3f + fan * 1.9f), lean = .14f * Mathf.Sin(showT * .9f + fan * 2.7f);
+                Vector3 from = outward * 8.6f + Vector3.down * .7f; // behind the edge of the mat
+                if (onStage)
+                {
+                    // left and right of the ramp, then further out beside the screens
+                    along = CombatGeometry.RightOf(stageWay) * (fan % 2 == 0 ? -1f : 1f); outward = -stageWay; lean = lean * .6f + .16f;
+                    from = stageAt + stageWay * (fan < 2 ? .5f : -.1f) + along * (fan < 2 ? 1.45f : 2.9f);
+                }
+                Vector3 to = (Vector3.up + along * ((i % PerFan - 1) * open + lean) + outward * .08f).normalized;
+                Vector3 face = Vector3.ProjectOnPlane(cam.transform.position - from, to);
+                b.position = from + to * ShowLength;
+                b.localScale = new Vector3(onStage ? stageWide : 1f, 1f, 1f);
+                if (face.sqrMagnitude > 1e-4f) b.rotation = Quaternion.LookRotation(face.normalized, -to);
+            }
+            if (showK > .01f)
+            {
+                float k = (onStage ? stageGain : 4.2f) * showK, w = k * .5f; // brighter than white: the grade of the finish swallows anything less
+                showMat.SetColor("_BaseColor", new Color(showColour.r * k, showColour.g * k, showColour.b * k, 1f));
+                showWhite.SetColor("_BaseColor", new Color(w, w * .97f, w * .92f, 1f));
+            }
         }
 
         public void Dispose()
@@ -311,8 +497,8 @@ namespace TBC.Octagon
                 float edge = Mathf.Clamp01((field - .45f) * 6f);
                 float rim = Mathf.Clamp01(1 - Mathf.Abs(field - .55f) * 4f) * .35f;
                 float n = Mathf.PerlinNoise(u * 9f + seed, v * 9f) * .25f;
-                float red = Mathf.Clamp01(.42f - rim * .5f - n * .3f);
-                px[y * size + x] = new Color(red, .015f, .02f, edge * (.82f + n * .5f));
+                float red = Mathf.Clamp01(.43f - rim * .45f - n * .35f);
+                px[y * size + x] = new Color(red, .055f, .05f, edge * Mathf.Min(.95f, .84f + n * .6f));
             }
             tex.SetPixels32(px); tex.Apply(true);
             return tex;

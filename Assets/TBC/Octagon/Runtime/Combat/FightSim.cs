@@ -47,6 +47,24 @@ namespace TBC.Octagon
         public Vector3 axis, mid;
         public float timer, escape, lastStrike;
         public bool fromKnockdown;
+        // Build 007 presentation hints: the bottom fighter's last burst of effort (bridge, shrimp, sweep try; 1 → 0) and
+        // when the top fighter passed to mount (timer value, -1 = never), so the pass and the escapes can be animated.
+        public float effort;
+        public float passTime = -1;
+        /// <summary>A pounce: how fast the top fighter covers the ground to the one lying there (m/s; 0 = a takedown).</summary>
+        public float rush;
+        // Build 007 reversal (mode Takedown with rolling set): where the pair came from, so the turn can be drawn from one ground
+        // position into the next. oldBot = where the new top fighter's hips were; turnTo = the side they go over to.
+        public GroundPosition turnedFrom;
+        public Vector3 oldAxis, oldBot, turnTo;
+        // Build 007 takedown: the pair moves along the paths of the two recorded animations. drivenFrom = where the one taken down stood,
+        // drivenOff = how far the attacker was from their place in the recording at the grip, drivenAt = where in it they started (0..1).
+        public bool driven;
+        public Vector3 drivenFrom, drivenOff;
+        public float drivenAt;
+
+        /// <summary>For the replay.</summary>
+        public GroundState Copy() => (GroundState)MemberwiseClone();
     }
 
     /// <summary>
@@ -57,6 +75,13 @@ namespace TBC.Octagon
     {
         public const float Dt = 1f / 60f;
         public const float CageApothem = 4.05f;   // fighter centre limit (mat edge apothem is ~4.45 m)
+        // Build 007 power punches: a punch whose button is still held at ChargeGate of its windup stops there and loads.
+        // Held under PowerThreshold it is an ordinary punch (the windup it borrowed is paid back, so a tap lands on time);
+        // held longer it carries power .35..1 (full at MaxCharge), costs stamina, and whiffs slow.
+        public const float ChargeGate = .55f, PowerThreshold = .20f, MaxCharge = .70f;
+        // Build 007 parry: a block pressed between ParryMinLead and ParryWindow seconds before the punch lands knocks it away
+        // (a press in the last few hundredths is a plain block: a reflex that late only gets the arms up)
+        public const float ParryWindow = .16f, ParryMinLead = .04f;
 
         public readonly CombatData data;
         public readonly FightConfig config;
@@ -69,12 +94,18 @@ namespace TBC.Octagon
         public int round;
         public float clock, phaseTimer, time;
         public int hitstopTicks;
+        /// <summary>The last tick was part of an impact freeze: nothing moved (the replay leaves these out).</summary>
+        public bool Frozen { get; private set; }
         public long tick;
 
-        readonly System.Random rng;
+        System.Random rng;
         readonly bool[] blockPrev = new bool[2];
         readonly bool[] lowGuardPrev = new bool[2];
         readonly float[] guardStart = new float[2];
+        // Build 007 parry timing: when the block button was last pressed and released. A parry needs a fresh press (not a guard
+        // held through a combo) after the button was up for a moment (not mashing).
+        readonly float[] blockPressed = { -10f, -10f }, blockReleased = { -10f, -10f };
+        readonly bool[] parryArmed = new bool[2];
         readonly float[] retreatHeld = new float[2];
         readonly string[] comboSeq = { "", "" };
         readonly float[] judgeBias = new float[3];
@@ -137,8 +168,10 @@ namespace TBC.Octagon
             Emit(FightEventType.Bell);
             Emit(FightEventType.RoundEnd, text: "END OF ROUND " + round);
             ScoreRound();
-            if (round >= config.rounds) Decision();
-            else { phase = FightPhase.RoundBreak; phaseTimer = data.rules.breakSeconds; }
+            if (round >= config.rounds) { Decision(); return; }
+            phase = FightPhase.RoundBreak; phaseTimer = data.rules.breakSeconds;
+            var g = ground; clinch = null; ground = null;
+            for (int i = 0; i < 2; i++) StandDown(f[i], g);
         }
 
         void ScoreRound()
@@ -193,30 +226,125 @@ namespace TBC.Octagon
             result.winner = winner; result.method = method; result.detail = detail;
             result.round = round; result.time = config.roundSeconds - clock;
             phase = FightPhase.Over; phaseTimer = 0;
-            clinch = null;
-            if (ground != null && method != FightMethod.TKO) ground = null;
-            // The bell can end a fight mid-clinch or on the mat: release both fighters so nobody is left in a grapple with no partner.
+            var g = ground;
+            clinch = null; ground = null;
+            // Build 007: nobody pops from the mat onto their feet any more. Whoever is down when it ends gets up first (WalkOff) and
+            // a beaten fighter stays where the last shot left them.
             for (int i = 0; i < 2; i++)
             {
                 var s = f[i];
-                bool grappling = s.mode == FighterMode.Clinch || s.mode == FighterMode.ClinchEntry || s.mode == FighterMode.Shoot ||
-                                 s.mode == FighterMode.Sprawl || s.mode == FighterMode.Stuffed || s.mode == FighterMode.Takedown || s.mode == FighterMode.Ground;
-                if (grappling && !(ground != null && s.mode == FighterMode.Ground)) { SetMode(s, FighterMode.Neutral); s.role = GrappleRole.None; }
+                stepOff[i] = false;
+                if (Stopped && i != winner || s.mode == FighterMode.KO) { s.role = GrappleRole.None; continue; }
+                if (Stopped && s.mode == FighterMode.Attack && s.move != null) { s.role = GrappleRole.None; continue; } // the winning shot follows through first (WalkOff)
+                StandDown(s, g);
+                if (Stopped && i == winner && s.mode == FighterMode.Neutral) SetMode(s, FighterMode.Victory);
             }
-            if (winner >= 0 && f[winner].mode != FighterMode.KO) SetMode(f[winner], FighterMode.Victory);
             Emit(FightEventType.FightEnd, winner, winner >= 0 ? 1 - winner : -1, text: detail);
+        }
+
+        // ------------------------------------------------------------------ between the rounds and after the fight
+        /// <summary>Build 007: where a corner waits out the break, in front of its own side of the fence.</summary>
+        public static Vector3 CornerSpot(int corner) => new Vector3(corner == 0 ? -2.85f : 2.85f, 0, 0);
+        readonly bool[] stepOff = new bool[2];
+        readonly Vector3[] offTo = new Vector3[2];
+        bool Stopped => result != null && (result.method == FightMethod.KO || result.method == FightMethod.TKO);
+
+        /// <summary>The bell: a punch in the air is let go, and whoever is on the mat gets up, the top fighter first.</summary>
+        void StandDown(FighterState s, GroundState g)
+        {
+            bool mat = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown, top = s.role == GrappleRole.Top;
+            stepOff[s.index] = false;
+            if (s.mode == FighterMode.Knockdown) { s.role = GrappleRole.None; return; } // saved by the bell: they finish the fall, then get up (WalkOff)
+            if (mat)
+            {
+                SetMode(s, FighterMode.GetUp, top ? .8f : 1.5f);
+                if (g != null && (top || Stopped)) StepClear(s, g);
+                else if (!top) s.modeTime = -.5f; // the other one has to get off first
+            }
+            else if (s.mode != FighterMode.GetUp) SetMode(s, FighterMode.Neutral);
+            s.role = GrappleRole.None;
+        }
+
+        /// <summary>Off the fighter on the mat: back out of the guard, or sideways off the mount, whichever has the room.</summary>
+        void StepClear(FighterState w, GroundState g)
+        {
+            Vector3 axis = g.axis, side = CombatGeometry.RightOf(axis);
+            bool top = g.top == w.index, mount = g.position == GroundPosition.Mount;
+            // where they could go (from the bottom fighter's hips; the head lies along +axis) and how much it costs in looks
+            Vector3 hips = f[1 - g.top].pos;
+            var spots = top ? new[] { (p: -axis * 1.15f, cost: mount ? .5f : 0f), (p: side * .95f - axis * .15f, cost: mount ? 0f : .3f), (p: -side * .95f - axis * .15f, cost: mount ? 0f : .3f) }
+                            : new[] { (p: axis * .95f, cost: 0f), (p: axis * .55f + side * .75f, cost: .2f), (p: axis * .55f - side * .75f, cost: .2f) };
+            float best = float.MinValue;
+            foreach (var (p, cost) in spots)
+            {
+                float score = Mathf.Min(WallDistance(hips + p), 1.1f) - cost;
+                if (score > best) { best = score; offTo[w.index] = ClampInside(hips + p, CageApothem - .1f); }
+            }
+            stepOff[w.index] = true;
+        }
+
+        /// <summary>Where a fighter who is getting off the mat will stand (the finish camera plans for it).</summary>
+        public Vector3 StepsTo(int i) => stepOff[i] ? offTo[i] : f[i].pos;
+
+        /// <summary>One tick of a round break, or after the fight: whoever was on the mat gets up and steps clear of the other one. Then they
+        /// walk back to their corners; a winner celebrates instead. (They stood frozen in their last pose until the next round.)</summary>
+        void WalkOff(FighterState s)
+        {
+            var o = Other(s);
+            s.modeTime += Dt;
+            if (s.IsDown)
+            {
+                Integrate(s, Vector3.zero, Dt); Fall(s);
+                if (s.mode == FighterMode.Knockdown && !Stopped && s.modeTime > 1.7f) SetMode(s, FighterMode.GetUp, 1.2f);
+                return;
+            }
+            if (s.mode == FighterMode.Attack)
+            {
+                // the arm used to drop the moment the shot had landed, in the middle of the slow motion
+                s.moveTime += Dt; Integrate(s, Vector3.zero, Dt);
+                if (s.move == null || s.moveTime >= s.TotalTime) SetMode(s, FighterMode.Neutral);
+                return;
+            }
+            bool rising = s.mode == FighterMode.GetUp, won = phase == FightPhase.Over && result != null && result.winner == s.index;
+            Vector3 go = Vector3.zero;
+            if (stepOff[s.index])
+            {
+                Vector3 d = CombatGeometry.Flat(offTo[s.index] - s.pos);
+                if (d.magnitude < .1f) stepOff[s.index] = false;
+                else if (!rising || s.modeTime > s.modeDuration * .45f) go = d.normalized * Mathf.Min(1.25f, .25f + d.magnitude * 4f);
+            }
+            else if (s.mode == FighterMode.Neutral && !won && !Stopped) go = ToCorner(s, o);
+            Integrate(s, go, Dt);
+            if (rising && s.modeTime >= s.modeDuration) SetMode(s, FighterMode.Neutral);
+            else if (won && !stepOff[s.index] && s.mode == FighterMode.Neutral &&
+                     (Stopped ? s.modeTime > .2f : s.modeTime > 1.2f || CombatGeometry.Flat(o.pos - s.pos).magnitude > 1.25f)) SetMode(s, FighterMode.Victory);
+        }
+
+        /// <summary>The walk to the corner: round the other fighter, not through them, and never faster than they already face the way they go.
+        /// There they turn to the middle of the cage.</summary>
+        Vector3 ToCorner(FighterState s, FighterState o)
+        {
+            Vector3 d = CombatGeometry.Flat(CornerSpot(s.index) - s.pos);
+            float left = d.magnitude;
+            bool there = left < .12f;
+            Vector3 dir = there ? -s.pos.normalized : d / left;
+            Vector3 other = CombatGeometry.Flat(o.pos - s.pos);
+            if (!there && other.magnitude < 1.3f && Vector3.Dot(other, dir) > 0f) dir = (dir + CombatGeometry.RightOf(dir) * ((1.3f - other.magnitude) * 2f)).normalized;
+            s.yaw = Mathf.MoveTowardsAngle(s.yaw * Mathf.Rad2Deg, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, 270f * Dt) * Mathf.Deg2Rad;
+            if (there) return Vector3.zero;
+            return dir * (Mathf.Min(1.35f, .3f + left * 2.4f) * Mathf.Clamp01(Vector3.Dot(s.Forward, dir) + .25f));
         }
 
         // ------------------------------------------------------------------ tick
         public void Tick(FighterCommand ca, FighterCommand cb)
         {
-            tick++;
+            tick++; Frozen = false;
             if (phase == FightPhase.Over)
             {
-                for (int i = 0; i < 2; i++) { f[i].modeTime += Dt; Integrate(f[i], Vector3.zero, Dt); }
+                for (int i = 0; i < 2; i++) WalkOff(f[i]);
                 return;
             }
-            if (hitstopTicks > 0) { hitstopTicks--; return; }
+            if (hitstopTicks > 0) { hitstopTicks--; Frozen = true; return; }
             time += Dt;
 
             if (phase == FightPhase.Intro)
@@ -229,6 +357,7 @@ namespace TBC.Octagon
             if (phase == FightPhase.RoundBreak)
             {
                 phaseTimer -= Dt;
+                for (int i = 0; i < 2; i++) WalkOff(f[i]);
                 if (phaseTimer <= 0) StartRound(round + 1);
                 return;
             }
@@ -265,6 +394,9 @@ namespace TBC.Octagon
 
         void SetMode(FighterState s, FighterMode m, float duration = 0)
         {
+            bool mat = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown && (s.rolling || s.modeTime > s.modeDuration * .6f);
+            s.offMat = mat && (m == FighterMode.KO || m == FighterMode.GetUp) ? s.role : GrappleRole.None;
+            s.downed = s.rolling = false;
             s.mode = m; s.modeTime = 0; s.modeDuration = duration;
             if (m != FighterMode.Attack) { s.move = null; s.tipValid = false; }
             if (m != FighterMode.Neutral) s.guard = GuardLevel.None;
@@ -274,6 +406,7 @@ namespace TBC.Octagon
         {
             s.modeTime += Dt;
             s.blockHeld = c.block;
+            s.strikeHeldNow = HeldFor(c, s.moveButton);
             s.counterWindow = Mathf.Max(0, s.counterWindow - Dt);
             s.grappleCooldown = Mathf.Max(0, s.grappleCooldown - Dt);
             s.comboWindow = Mathf.Max(0, s.comboWindow - Dt);
@@ -301,6 +434,7 @@ namespace TBC.Octagon
                 s.mode == FighterMode.GetUp || s.mode == FighterMode.Victory)
             {
                 Integrate(s, Vector3.zero, Dt);
+                if (s.IsDown) Fall(s);
                 return;
             }
 
@@ -375,6 +509,10 @@ namespace TBC.Octagon
             int i = s.index;
             bool blockEdge = c.block && !blockPrev[i];
             bool lowGuardEdge = c.block && c.level && !lowGuardPrev[i];
+            if (blockEdge) { parryArmed[i] = time - blockReleased[i] > .22f; blockPressed[i] = time; }
+            if (!c.block && blockPrev[i]) blockReleased[i] = time;
+            // a slip can still be steered for its first few frames (a flick on the SLIP button picks the side after the press)
+            if (c.slipSteer != 0 && s.mode == FighterMode.Slip && s.modeTime < .09f) s.slipSide = c.slipSteer;
 
             if (c.switchStance && s.mode == FighterMode.Neutral)
             {
@@ -454,12 +592,12 @@ namespace TBC.Octagon
 
             var move = ResolveMove(req, level);
             if (move == null) return false;
-            if (neutral) return StartMove(s, o, move);
+            if (neutral) { s.moveButton = req; return StartMove(s, o, move); }
             // Combo route: cancel recovery into a listed follow-up. On contact it is immediate; on a whiff only late in recovery.
             if (s.mode == FighterMode.Attack && s.move != null && s.InRecovery && Array.IndexOf(s.move.chainsTo, move.id) >= 0)
             {
                 float recT = (s.moveTime - s.ActiveEnd) / Mathf.Max(.001f, s.TotalTime - s.ActiveEnd);
-                if (s.moveContact || recT > .7f) return StartMove(s, o, move);
+                if (s.moveContact || recT > .7f) { s.moveButton = req; return StartMove(s, o, move); }
             }
             return false;
         }
@@ -480,6 +618,8 @@ namespace TBC.Octagon
             s.move = m; s.moveTime = 0; s.moveScale = 1f / SpeedMult(s, m.IsKick);
             s.hitConsumed = false; s.moveContact = false; s.tipValid = false; s.moveInstance++;
             s.mode = FighterMode.Attack; s.modeTime = 0; s.modeDuration = s.TotalTime; s.guard = GuardLevel.None;
+            s.power = 0; s.chargeLag = 0;
+            s.chargeHold = m.Context == MoveContext.Stand && !m.IsKick ? 0f : -1f;
             if (m.Context == MoveContext.Stand) AimAt(s, o, 1f);
             s.stats.thrown++;
             return true;
@@ -516,11 +656,12 @@ namespace TBC.Octagon
         {
             if (s.move == null) { SetMode(s, FighterMode.Neutral); return; }
             float prev = s.moveTime;
-            s.moveTime += Dt;
+            s.moveTime += ChargeStep(s, o);
             if (s.move.Context == MoveContext.Stand && s.moveTime < s.Startup)
                 AimAt(s, o, 40f * Mathf.Deg2Rad * Dt); // limited tracking: slipping during windup still makes it miss
             if (prev < s.ActiveEnd && s.moveTime >= s.ActiveEnd && !s.hitConsumed && s.move.Context == MoveContext.Stand)
             {
+                if (s.power > 0f) s.chargeLag = -(s.TotalTime - s.ActiveEnd) * .55f * s.power; // a loaded miss leaves him hanging
                 if (o.mode == FighterMode.Slip)
                 {
                     o.stats.evaded++; o.counterWindow = .45f;
@@ -535,6 +676,43 @@ namespace TBC.Octagon
                 s.comboWindow = .5f;
                 SetMode(s, FighterMode.Neutral);
             }
+        }
+
+        static bool HeldFor(in FighterCommand c, ActionRequest r) => r switch
+        {
+            ActionRequest.Jab => c.jabHeld, ActionRequest.Cross => c.crossHeld,
+            ActionRequest.Hook => c.hookHeld, ActionRequest.Uppercut => c.uppercutHeld,
+            _ => false
+        };
+
+        public static float PowerOf(float hold) => Mathf.Lerp(.35f, 1f, Mathf.Clamp01((hold - PowerThreshold) / (MaxCharge - PowerThreshold)));
+
+        /// <summary>How far the move clock advances this tick: hold-to-charge (creep, then hold the cocked punch), the
+        /// windup a tapped punch borrowed paid back at double speed, and the drag of a loaded punch that missed.</summary>
+        float ChargeStep(FighterState s, FighterState o)
+        {
+            if (s.chargeHold < 0f)
+            {
+                if (s.chargeLag > 0f && s.moveTime < s.Startup) { float pay = Mathf.Min(s.chargeLag, Dt); s.chargeLag -= pay; return Dt + pay; }
+                if (s.chargeLag < 0f && s.moveTime >= s.ActiveEnd) { s.chargeLag = Mathf.Min(0f, s.chargeLag + Dt * .55f); return Dt * .45f; }
+                return Dt;
+            }
+            if (s.strikeHeldNow && s.chargeHold < MaxCharge)
+            {
+                s.chargeHold += Dt;
+                if (s.moveTime < s.Startup * ChargeGate) return Dt;              // still winding up normally
+                if (s.chargeHold < PowerThreshold) { s.chargeLag += Dt * .75f; return Dt * .25f; } // a tap or a hold? creep
+                s.power = PowerOf(s.chargeHold);
+                return 0f;                                                        // loaded: hold the cocked punch
+            }
+            bool loaded = s.chargeHold >= PowerThreshold;
+            s.chargeHold = -1f;
+            if (!loaded) { s.power = 0f; return Dt; }
+            s.chargeLag = 0f;
+            s.power = Mathf.Max(s.power, PowerOf(PowerThreshold));
+            s.stamina = Mathf.Max(0, s.stamina - s.move.stamina * .9f * s.power);
+            Emit(FightEventType.PowerShot, s.index, o.index, s.move, s.power);
+            return Dt;
         }
 
         // ------------------------------------------------------------------ movement
@@ -600,11 +778,13 @@ namespace TBC.Octagon
             var a = f[0]; var b = f[1];
             Vector3 d = CombatGeometry.Flat(b.pos - a.pos);
             float dist = d.magnitude, min = .60f * (a.Scale + b.Scale) * .5f;
+            bool down = a.IsDown != b.IsDown;
+            if (down) min *= 1.6f; // Build 007: the one standing stays off the legs of the one lying there, who doesn't slide
             if (dist < min)
             {
                 Vector3 n = dist > 1e-4f ? d / dist : a.Forward;
-                float push = Mathf.Min((min - dist) * .5f, 3f * Dt); // soft: never snaps bodies apart
-                a.pos -= n * push; b.pos += n * push;
+                float push = Mathf.Min((min - dist) * .5f, (down ? .9f : 3f) * Dt); // soft: never snaps bodies apart (and off a fallen fighter's legs at a step's pace, not a shove of 30 cm)
+                a.pos -= n * (down ? a.IsDown ? 0 : push * 2 : push); b.pos += n * (down ? b.IsDown ? 0 : push * 2 : push);
                 float va = Vector3.Dot(a.vel, n), vb = Vector3.Dot(b.vel, n);
                 if (va > 0) a.vel -= n * va;
                 if (vb < 0) b.vel -= n * vb;
@@ -699,7 +879,8 @@ namespace TBC.Octagon
             float facing = Vector3.Dot(o.Forward, toAtt);
             bool squared = facing > .42f;
             bool counter = IsCounterState(o) || s.counterWindow > 0;
-            float dmg = m.damage * PowerMult(s, m);
+            float pw = s.power; // Build 007: a loaded punch (hold the button) hits harder, rocks more and drives him back
+            float dmg = m.damage * PowerMult(s, m) * (1f + .75f * pw);
             if (counter) dmg *= m.counterMult;
             if (!squared) dmg *= 1.15f;
             if (m.Level == StrikeLevel.Head && o.def != null) dmg /= o.def.chin;
@@ -711,7 +892,7 @@ namespace TBC.Octagon
             {
                 float back = m.damage * .6f;
                 s.hp = Mathf.Max(Training ? 1 : 0, s.hp - back * data.rules.damageScale);
-                s.legDamage += 15;
+                s.legDamage += 15; s.lastHitLevel = StrikeLevel.Leg; // it is the shin that hurts, not the head
                 SetMode(s, FighterMode.Hitstun, .38f);
                 o.counterWindow = .45f; o.stats.checks++;
                 o.lastHitBlocked = true;
@@ -732,12 +913,28 @@ namespace TBC.Octagon
 
             if (blockMult > 0)
             {
-                float chip = dmg * blockMult;
+                // Build 007 parry: the guard came up just before the punch landed (not held all along). The punch is knocked
+                // away, no damage, the defender is ready almost at once and the attacker is left open for the counter.
+                float lead = time - blockPressed[o.index];
+                bool parry = lead >= ParryMinLead && lead < ParryWindow && parryArmed[o.index] && !m.IsKick;
+                if (parry)
+                {
+                    o.lastHitBlocked = true; o.stats.blocked++;
+                    SetMode(o, FighterMode.Blockstun, m.blockstun * .35f);
+                    o.counterWindow = .55f;
+                    SetMode(s, FighterMode.Blockstun, .30f + .18f * pw);
+                    s.vel += toAtt * .9f;
+                    hitstopTicks = Mathf.Max(hitstopTicks, 4);
+                    s.stats.combo = 0;
+                    Emit(FightEventType.Parry, o.index, i, m, 0, point, text: "PARRY!");
+                    return;
+                }
+                float chip = dmg * blockMult * (1f + pw);
                 o.hp = Mathf.Max(Training ? 1 : 0, o.hp - chip * data.rules.damageScale);
-                o.stamina = Mathf.Max(0, o.stamina - m.stamina * .65f * (counter ? 1.3f : 1f));
+                o.stamina = Mathf.Max(0, o.stamina - m.stamina * .65f * (counter ? 1.3f : 1f) * (1f + .8f * pw));
                 o.lastHitBlocked = true;
                 o.stats.blocked++;
-                bool perfect = time - guardStart[o.index] < .20f;
+                bool perfect = time - guardStart[o.index] < .32f;
                 if (o.stamina <= 0)
                 {
                     SetMode(o, FighterMode.Hitstun, m.hitstun);
@@ -758,30 +955,34 @@ namespace TBC.Octagon
             // clean hit
             o.lastHitBlocked = false;
             o.hp = Mathf.Max(0, o.hp - dmg * data.rules.damageScale);
+            bool rocked = o.daze >= data.rules.lightsOutDaze;
             switch (m.Level)
             {
-                case StrikeLevel.Head: o.daze += m.daze * (counter ? 1.55f : 1f) / (o.def != null ? o.def.chin : 1f); s.stats.headLanded++; break;
+                case StrikeLevel.Head: o.daze += m.daze * (counter ? 1.55f : 1f) * (1f + 1.2f * pw) / (o.def != null ? o.def.chin : 1f); s.stats.headLanded++; break;
                 case StrikeLevel.Body:
                     o.bodyDamage += dmg; o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f);
                     o.stamina = Mathf.Max(0, o.stamina - dmg * 1.25f); s.stats.bodyLanded++; break;
                 case StrikeLevel.Leg: o.legDamage = Mathf.Min(100, o.legDamage + dmg * 2.3f); s.stats.legLanded++; break;
             }
             bool wasShooting = o.mode == FighterMode.Shoot;
-            SetMode(o, FighterMode.Hitstun, m.hitstun * (counter ? 1.4f : 1f));
+            SetMode(o, FighterMode.Hitstun, m.hitstun * (counter ? 1.4f : 1f) * (1f + .5f * pw));
             o.buffer = ActionRequest.None;
-            o.vel += -toAtt * m.push * 3f;
+            o.vel += -toAtt * m.push * 3f * (1f + .8f * pw);
             s.stats.landed++; s.stats.damage += dmg; s.roundDamageDealt += dmg; s.roundSigLanded++;
             if (counter) s.stats.counters++;
             s.stats.combo++; s.stats.bestCombo = Mathf.Max(s.stats.bestCombo, s.stats.combo);
             s.comboWindow = .9f;
-            hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0));
+            hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0) + (pw > .5f ? 2 : 0));
             Emit(counter ? FightEventType.Counter : FightEventType.Hit, i, o.index, m, dmg, point, counter,
-                counter ? (wasShooting ? "KNEE COUNTER!" : "COUNTER " + m.name + "!") : null);
+                counter ? (wasShooting ? "KNEE COUNTER!" : "COUNTER " + m.name + "!") : pw >= .6f ? "POWER " + m.name + "!" : null);
             ComboCallout(s, m);
 
             if (o.hp <= 0) { KnockOut(s, o, FightMethod.KO); return; }
             bool liver = m.Level == StrikeLevel.Body && dmg >= 8 && o.stamina < 8 && o.bodyDamage > 35;
             if (m.Level == StrikeLevel.Head && o.daze >= 100 && o.hp < 22 && !Training) { KnockOut(s, o, FightMethod.KO); return; } // hurt and out on their feet
+            // Build 007: lights out. The right shot on a rocked fighter ends it in any round: a hard counter, a loaded punch or a head kick
+            bool big = counter && m.damage >= data.rules.lightsOutCounter || pw >= .6f || m.IsKick;
+            if (m.Level == StrikeLevel.Head && rocked && big && o.daze >= 100 && o.hp < data.rules.lightsOutHp && !Training) { KnockOut(s, o, FightMethod.KO); return; }
             if ((m.Level == StrikeLevel.Head && o.daze >= 100) || liver) Knockdown(s, o, liver ? "BODY SHOT DOWN!" : "KNOCKDOWN!");
         }
 
@@ -820,27 +1021,68 @@ namespace TBC.Octagon
             if (!Training && o.knockdownsThisRound >= data.rules.knockdownsForTko) KnockOut(att, o, FightMethod.TKO);
         }
 
+        // Build 007: the fall clips carry the body a metre and more from where it was hit (1.6 m back for a knockdown, 1.2 m back and .9 m to
+        // the rear-hand side for a knockout). The simulation moves the fighter along and the rig plays the clips in place: the other one
+        // goes to where the body really lies, nobody slides back to get up, and the fence stops a fall (bodies went through it).
+        // Metres for a 1.8 m fighter, every tenth of a second of the fall, measured from the clips.
+        static readonly float[] DownBack = { 0, .02f, .07f, .20f, .39f, .63f, .87f, 1.19f, 1.43f, 1.54f, 1.56f };
+        static readonly float[] DownSide = { 0, -.03f, -.03f, .07f, .13f, .17f, .23f, .25f, .24f, .30f, .32f };
+        static readonly float[] OutBack = { 0, .05f, .13f, .22f, .32f, .43f, .55f, .68f, .84f, 1.01f, 1.16f, 1.23f, 1.26f, 1.24f, 1.22f, 1.20f };
+        static readonly float[] OutSide = { 0, .07f, .14f, .21f, .29f, .37f, .47f, .60f, .75f, .88f, .92f, .93f, .94f };
+
+        static float FallAt(float[] curve, float t)
+        {
+            t = Mathf.Clamp(t * 10f, 0, curve.Length - 1.001f);
+            int k = (int)t;
+            return Mathf.Lerp(curve[k], curve[k + 1], t - k);
+        }
+
+        void Fall(FighterState s)
+        {
+            bool ko = s.mode == FighterMode.KO;
+            if (s.offMat != GrappleRole.None || !ko && s.lastHitLevel == StrikeLevel.Body) return; // stopped on the mat; a body shot folds them on the spot
+            float t = s.modeTime, side = s.stance == Stance.Southpaw ? -1f : 1f;
+            float[] back = ko ? OutBack : DownBack, across = ko ? OutSide : DownSide;
+            Vector3 B = -s.Forward, A = s.Right * side;
+            s.pos += (B * (FallAt(back, t) - FallAt(back, t - Dt)) + A * (FallAt(across, t) - FallAt(across, t - Dt))) * s.Scale;
+            // near the fence the feet slide forward and the body goes down in front of it
+            float lying = CombatGeometry.Smooth(Mathf.Clamp01(t / .9f));
+            Vector3 head = s.pos + (ko ? B * .42f + A * .56f : B * .58f - A * .36f) * (s.Scale * lying);
+            s.pos += ClampInside(head, CageApothem + .16f) - head;
+            s.pos = ClampInside(s.pos, CageApothem - .45f * lying);
+        }
+
+        /// <summary>Where a beaten fighter comes to lie once the fall has played out: the hips, and the head (the finish camera plans for it).</summary>
+        public static Vector3 FallsTo(FighterState s, out Vector3 head)
+        {
+            Vector3 B = -s.Forward, A = s.Right * (s.stance == Stance.Southpaw ? -1f : 1f), at = s.pos;
+            if (s.offMat != GrappleRole.None) { head = at + B * (.69f * s.Scale); return at; } // stopped on the mat: they lie where they are
+            bool ko = s.mode == FighterMode.KO;
+            float[] back = ko ? OutBack : DownBack, across = ko ? OutSide : DownSide;
+            at += (B * (FallAt(back, 9f) - FallAt(back, s.modeTime)) + A * (FallAt(across, 9f) - FallAt(across, s.modeTime))) * s.Scale;
+            Vector3 lies = (ko ? B * .42f + A * .56f : B * .58f - A * .36f) * s.Scale;
+            at += ClampInside(at + lies, CageApothem + .16f) - (at + lies);
+            at = ClampInside(at, CageApothem - .45f);
+            head = at + lies;
+            return at;
+        }
+
         void KnockOut(FighterState att, FighterState o, FightMethod method)
         {
             if (Training) { o.hp = 25; o.daze = 0; if (o.mode == FighterMode.Hitstun) o.modeDuration = .6f; return; }
             string finisher = att.move != null ? att.move.name : "STRIKES";
             if (method == FightMethod.KO)
             {
-                clinch = null; ground = null;
                 SetMode(o, FighterMode.KO);
-                o.role = GrappleRole.None; att.role = GrappleRole.None;
-                if (att.mode != FighterMode.KO) SetMode(att, FighterMode.Victory);
                 hitstopTicks = Mathf.Max(hitstopTicks, 12);
-                Emit(FightEventType.KO, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: "KNOCKOUT!");
-                Finish(att.index, FightMethod.KO, "KO · " + finisher);
+                bool legs = att.move != null && att.move.Level == StrikeLevel.Leg; // nobody is knocked out by a low kick
+                Emit(FightEventType.KO, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: legs ? "LEG KICKS! IT'S OVER!" : "KNOCKOUT!");
+                Finish(att.index, legs ? FightMethod.TKO : FightMethod.KO, legs ? "TKO · LEG KICKS" : "KO · " + finisher);
             }
             else
             {
                 Emit(FightEventType.TKO, att.index, o.index, text: "REFEREE STOPPAGE!");
-                if (ground != null) { ground = null; }
                 if (o.mode != FighterMode.Knockdown) SetMode(o, FighterMode.KO);
-                o.role = GrappleRole.None; att.role = GrappleRole.None;
-                SetMode(att, FighterMode.Victory);
                 Finish(att.index, FightMethod.TKO, "TKO · REFEREE STOPPAGE");
             }
         }
@@ -853,10 +1095,13 @@ namespace TBC.Octagon
         }
 
         // ------------------------------------------------------------------ grappling entry
+        /// <summary>From here a fighter can jump on one who was knocked down (they land up to 1.6 m further away).</summary>
+        public const float PounceRange = 2.9f;
+
         bool StartGrapple(FighterState s, FighterState o, bool level)
         {
             float d = Distance;
-            if (o.mode == FighterMode.Knockdown && d < 1.9f)
+            if (o.mode == FighterMode.Knockdown && d < PounceRange)
             {
                 StartTakedown(s, o, false, -25f, true, "POUNCES!");
                 return true;
@@ -864,14 +1109,14 @@ namespace TBC.Octagon
             if (d < 1.05f && !level)
             {
                 if (s.stamina < 6) return false;
-                s.stamina -= 6;
+                s.stamina = Mathf.Max(0, s.stamina - 6);
                 SetMode(s, FighterMode.ClinchEntry, .26f);
                 return true;
             }
             if (d < 2.1f)
             {
                 if (s.stamina < 12) { if (s.index == 0) Emit(FightEventType.Callout, 0, text: "TOO TIRED TO SHOOT"); return false; }
-                s.stamina -= 15;
+                s.stamina = Mathf.Max(0, s.stamina - 15); // allowed from 12: a tired shot empties the tank (it went to -3)
                 SetMode(s, FighterMode.Shoot, .56f);
                 s.aimDir = CombatGeometry.Flat(o.pos - s.pos).normalized;
                 s.stats.takedownAttempts++;
@@ -898,6 +1143,8 @@ namespace TBC.Octagon
         /// <summary>Tests/captures only: put the fighters straight into a clinch or a completed takedown.</summary>
         public void DebugStartClinch(int dominant) => StartClinch(f[dominant], f[1 - dominant]);
         public void DebugStartTakedown(int top) => StartTakedown(f[top], f[1 - top], false, 0, false, "TAKEDOWN");
+        /// <summary>For the tests: the next roll of the dice comes out below 0.02, so whatever is tried next works.</summary>
+        public void DebugLuckyRoll() { int seed = 1; while (new System.Random(seed).NextDouble() >= .02) seed++; rng = new System.Random(seed); }
 
         void StartClinch(FighterState dom, FighterState other)
         {
@@ -986,15 +1233,18 @@ namespace TBC.Octagon
         {
             var m = s.move;
             s.hitConsumed = true; s.moveContact = true;
-            bool covering = ground != null ? (o.role == GrappleRole.Bottom && LastBlockHeld(o)) : LastBlockHeld(o);
+            // Build 007: a ground body shot (LEVEL held) uses the body rules; the cover only shells the head
+            var level = ground != null && s.strikeBody ? StrikeLevel.Body : m.Level;
+            bool covering = ground != null ? (o.role == GrappleRole.Bottom && LastBlockHeld(o) && level == StrikeLevel.Head) : LastBlockHeld(o);
             float dmg = m.damage * PowerMult(s, m) * mult;
             if (ground != null && s.role == GrappleRole.Top) dmg *= ground.position == GroundPosition.Mount ? 1.25f : .75f; // closed guard limits posture
-            if (m.Level == StrikeLevel.Head && o.def != null) dmg /= o.def.chin;
-            if (covering) dmg *= m.Level == StrikeLevel.Head ? .45f : .7f;
+            if (ground != null && s.role == GrappleRole.Bottom) dmg *= .45f; // no base to punch from off the back
+            if (level == StrikeLevel.Head && o.def != null) dmg /= o.def.chin;
+            if (covering) dmg *= level == StrikeLevel.Head ? .45f : .7f;
             o.hp = Mathf.Max(Training ? 1 : 0, o.hp - dmg * data.rules.damageScale);
-            if (m.Level == StrikeLevel.Head && !covering) o.daze += m.daze / (o.def != null ? o.def.chin : 1f);
-            if (m.Level == StrikeLevel.Body) { o.bodyDamage += dmg; o.stamina = Mathf.Max(0, o.stamina - dmg); o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f); }
-            o.lastHitTime = time; o.lastHitLevel = m.Level; o.lastHitBlocked = covering;
+            if (level == StrikeLevel.Head && !covering) o.daze += m.daze / (o.def != null ? o.def.chin : 1f) * (s.role == GrappleRole.Bottom ? .5f : 1f);
+            if (level == StrikeLevel.Body) { o.bodyDamage += dmg; o.stamina = Mathf.Max(0, o.stamina - dmg * (ground != null ? 1.6f : 1f)); o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f); }
+            o.lastHitTime = time; o.lastHitLevel = level; o.lastHitBlocked = covering;
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;
             o.hitReactYaw = Mathf.Atan2(-toAtt.x, -toAtt.z);
             if (!covering) { s.stats.landed++; s.roundSigLanded++; } else o.stats.blocked++;
@@ -1002,12 +1252,20 @@ namespace TBC.Octagon
             if (clinch != null) { s.stats.clinchStrikes++; clinch.lastStrike = clinch.timer; }
             if (ground != null)
             {
-                s.stats.groundStrikes++; ground.lastStrike = ground.timer;
-                if (!covering) { o.groundUnanswered++; o.groundUnansweredTimer = 4f; }
+                s.stats.groundStrikes++;
+                if (s.role == GrappleRole.Top) ground.lastStrike = ground.timer; // drives the top fighter's posture (poser)
+                else s.groundUnanswered = 0; // fighting back off the back answers the pound (the referee lets it go on)
+                if (!covering && o.role == GrappleRole.Bottom) { o.groundUnanswered++; o.groundUnansweredTimer = 4f; }
             }
             hitstopTicks = Mathf.Max(hitstopTicks, covering ? 2 : 4);
             Vector3 point = m.Level == StrikeLevel.Head ? CombatGeometry.HeadCenter(o) : o.pos + Vector3.up * 1.1f;
-            if (ground != null) point = o.pos + Vector3.up * .25f + ground.axis * .55f;
+            if (ground != null)
+            {
+                // where the Build 007 ground poses put the target: the bottom fighter's face or ribs, or the top fighter's head
+                if (o.role == GrappleRole.Bottom)
+                    point = level == StrikeLevel.Body ? o.pos + ground.axis * (.24f * o.Scale) + Vector3.up * .33f : o.pos + ground.axis * (.58f * o.Scale) + Vector3.up * .40f;
+                else point = o.pos + ground.axis * (.16f * o.Scale) + Vector3.up * (.88f * o.Scale); // head pulled down into the strike
+            }
             Emit(covering ? FightEventType.Blocked : FightEventType.Hit, s.index, o.index, m, dmg, point);
             if (o.hp <= 0)
             {
@@ -1025,11 +1283,11 @@ namespace TBC.Octagon
         void TryTrip(FighterState s, FighterState o)
         {
             if (s.stamina < 10) return;
-            s.stamina -= 12;
+            s.stamina = Mathf.Max(0, s.stamina - 12);
             s.stats.takedownAttempts++;
             float chance = .32f * s.style.takedown / Mathf.Max(.4f, o.style.sprawl) + (o.stamina < 25 ? .2f : 0) + (clinch.pressCage > .5f ? .1f : 0);
             if (time - o.lastHitTime < .6f && !o.lastHitBlocked) chance += .15f;
-            if (Rand < Mathf.Clamp(chance, .1f, .85f)) { clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!"); }
+            if (Rand < Mathf.Clamp(chance, .1f, .85f)) { clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!", .25f); }
             else { clinch.breakMeter += 25; Emit(FightEventType.Callout, o.index, text: "TRIP DEFENDED"); }
         }
 
@@ -1037,12 +1295,10 @@ namespace TBC.Octagon
         {
             const float levelChange = .22f;
             float d = Distance;
-            if (s.modeTime > levelChange)
-            {
-                Vector3 dir = CombatGeometry.Flat(o.pos - s.pos).normalized;
-                if (d > .70f) s.pos += dir * 3.3f * Dt;
-                s.aimDir = dir;
-            }
+            // Build 007: the drive builds up out of the level change (they stood still for .22 s and then shot off at 3.3 m/s; same reach)
+            Vector3 dir = CombatGeometry.Flat(o.pos - s.pos).normalized;
+            if (d > .70f) s.pos += dir * (2.75f * CombatGeometry.Smooth(s.modeTime / .30f) * Dt);
+            if (s.modeTime > levelChange) s.aimDir = dir;
             if (s.modeTime >= s.modeDuration || (s.modeTime > levelChange && d <= .72f)) ResolveShoot(s, o, d);
         }
 
@@ -1053,7 +1309,8 @@ namespace TBC.Octagon
                 float stuff = .55f + .25f * (o.style.sprawl - s.style.takedown) + (o.modeTime < .25f ? .15f : 0f);
                 if (Rand < Mathf.Clamp(stuff, .25f, .92f))
                 {
-                    SetMode(s, FighterMode.Stuffed, .80f);
+                    SetMode(s, FighterMode.Stuffed, .88f);
+                    o.modeDuration = Mathf.Max(o.modeDuration, o.modeTime + .36f); // an early sprawl was on its way up again when the shot arrived
                     o.stats.sprawls++; o.counterWindow = .5f;
                     Emit(FightEventType.Sprawled, o.index, s.index, text: "SPRAWL!");
                     return;
@@ -1077,17 +1334,56 @@ namespace TBC.Octagon
             }
         }
 
-        void StartTakedown(FighterState top, FighterState bottom, bool slam, float escapeStart, bool fromKnockdown, string text)
+        // Build 007: a takedown is one recording of two people (a double leg), played 1.4 times as fast as it was recorded. The simulation moves
+        // both along the paths measured from it, and the rig plays the clips in place. Until now each clip was squeezed into .62 s: the attacker
+        // flew through the other one and landed a metre and a half behind, and the other one dropped flat within a tenth of a second.
+        // In tenths of the takedown: how far the one taken down has gone back (1 = all the way), the distance between the two in metres (a little
+        // more than recorded in the middle: these fighters are broader than the two in the suits, and the head went through a hip), and how far
+        // the attacker is to their own right, so both arms go round the legs.
+        public const float DriveSeconds = .90f, DriveLength = 1.31f;
+        static readonly float[] DriveBack = { 0, .015f, .07f, .19f, .316f, .448f, .594f, .74f, .878f, .97f, 1f };
+        static readonly float[] DriveGap = { .72f, .62f, .58f, .58f, .58f, .57f, .54f, .46f, .35f, .26f, .22f };
+        static readonly float[] DriveSide = { 0, .06f, .14f, .20f, .20f, .20f, .18f, .12f, .06f, .02f, 0 };
+
+        static Vector3 DrivenSpot(GroundState g, FighterState top, Vector3 bottom, float t) =>
+            bottom - g.axis * (FallAt(DriveGap, t) * Mathf.Lerp(top.Scale, 1f, t)) +
+            CombatGeometry.RightOf(g.axis) * (FallAt(DriveSide, t) * top.Scale * (top.stance == Stance.Southpaw ? -1f : 1f));
+
+        /// <param name="grip">Where in the recording the takedown starts (0..1): out of the clinch they are already holding on.</param>
+        /// <param name="turning">A reversal on the mat: nobody is taken down.</param>
+        void StartTakedown(FighterState top, FighterState bottom, bool slam, float escapeStart, bool fromKnockdown, string text, float grip = 0f, bool turning = false)
         {
             Vector3 axis = CombatGeometry.Flat(bottom.pos - top.pos);
             if (axis.sqrMagnitude < 1e-4f) axis = top.Forward;
             axis.Normalize();
             Vector3 mid = (top.pos + bottom.pos) * .5f;
+            float lasts = .62f, rush = 0, far = Distance;
+            bool driven = !fromKnockdown && !turning;
+            if (driven) { lasts = DriveSeconds; mid = bottom.pos + axis * (DriveLength * bottom.Scale - .30f); }
+            bool lies = fromKnockdown && bottom.modeTime > .35f; // already going down: straight into the guard from there
+            if (fromKnockdown)
+            {
+                // Build 007: the top fighter goes to the body, not the other way round. The head points away from where the blow came from.
+                if (lies && Vector3.Dot(-bottom.Forward, axis) > .25f) axis = -bottom.Forward;
+                mid = bottom.pos - axis * .30f;
+                lasts = Mathf.Clamp(.45f + (far - 1.2f) * .2f, .45f, .8f);
+                rush = Mathf.Max(0, far - .2f) / (lasts * .8f);
+                if (!lies) lasts /= .7f; // still falling: both join the recording where the legs give way
+            }
             mid = ClampInside(mid, CageApothem - .95f);
-            ground = new GroundState { top = top.index, axis = axis, mid = mid, position = GroundPosition.Guard, fromKnockdown = fromKnockdown, escape = escapeStart };
+            ground = new GroundState { top = top.index, axis = axis, mid = mid, position = GroundPosition.Guard, fromKnockdown = fromKnockdown, escape = escapeStart, rush = rush };
             clinch = null;
-            SetMode(top, FighterMode.Takedown, fromKnockdown ? .45f : .62f);
-            SetMode(bottom, FighterMode.Takedown, fromKnockdown ? .45f : .62f);
+            SetMode(top, FighterMode.Takedown, lasts);
+            SetMode(bottom, FighterMode.Takedown, lasts);
+            if (driven)
+            {
+                float back = FallAt(DriveBack, grip);
+                ground.driven = true; ground.drivenAt = grip; ground.drivenOff = top.pos - DrivenSpot(ground, top, bottom.pos, grip);
+                ground.drivenFrom = (bottom.pos - (mid + axis * .30f) * back) / (1f - back);
+                top.modeTime = bottom.modeTime = grip * lasts;
+            }
+            else if (fromKnockdown && !lies) top.modeTime = bottom.modeTime = .3f * lasts;
+            bottom.downed = lies;
             top.role = GrappleRole.Top; bottom.role = GrappleRole.Bottom;
             if (slam)
             {
@@ -1097,8 +1393,30 @@ namespace TBC.Octagon
                 top.roundDamageDealt += dmg;
             }
             hitstopTicks = Mathf.Max(hitstopTicks, 3);
-            Emit(FightEventType.TakedownLanded, top.index, bottom.index, text: text);
+            if (text != null) Emit(FightEventType.TakedownLanded, top.index, bottom.index, text: text);
         }
+
+        /// <summary>Build 007: the bottom fighter turns it round without anybody getting up: a hip bump sweep out of the guard (sits up,
+        /// bumps the other one over backwards and follows on top), or a bridge and roll out of the mount (over one shoulder, towards the
+        /// middle of the cage). Both end in the other one's guard. (A standing takedown played here before: both were on their feet for
+        /// a moment and fell down again.)</summary>
+        void Reverse(FighterState s, FighterState o)
+        {
+            bool roll = ground.position == GroundPosition.Mount;
+            Vector3 axis = ground.axis, side = CombatGeometry.RightOf(axis), from = s.pos;
+            Emit(FightEventType.Sweep, s.index, o.index, text: roll ? "BRIDGE AND ROLL!" : "SWEEP!");
+            StartTakedown(s, o, false, 0f, false, null, 0f, true);
+            var g = ground;
+            g.turnedFrom = roll ? GroundPosition.Mount : GroundPosition.Guard;
+            g.oldAxis = axis; g.oldBot = from;
+            g.turnTo = side * (Vector3.Dot(side, from) > 0 ? -1f : 1f);
+            g.axis = roll ? axis : -axis; // bumped over backwards the head points the other way, rolled over the side it does not
+            if (roll) g.mid = ClampInside(g.mid + g.turnTo * .35f, CageApothem - .95f);
+            s.modeDuration = o.modeDuration = roll ? .95f : .85f;
+            s.rolling = o.rolling = true;
+        }
+
+        public void DebugReverse() { if (ground != null) Reverse(f[1 - ground.top], f[ground.top]); }
 
         void EndGround(string text)
         {
@@ -1106,10 +1424,10 @@ namespace TBC.Octagon
             var g = ground;
             ground = null;
             var top = f[g.top]; var bot = f[1 - g.top];
-            top.role = GrappleRole.None; bot.role = GrappleRole.None;
             // no snapping: both rise where they are and drift apart along the ground axis
-            SetMode(top, FighterMode.GetUp, .45f);
-            SetMode(bot, FighterMode.GetUp, .75f);
+            SetMode(top, FighterMode.GetUp, .6f);
+            SetMode(bot, FighterMode.GetUp, .9f); // Build 007: .15 s longer for both, so it reads as getting up
+            top.role = GrappleRole.None; bot.role = GrappleRole.None; // after SetMode, which notes who was on top
             top.vel = -g.axis * 1.1f; bot.vel = g.axis * 1.1f;
             Emit(FightEventType.StandUp, text: text);
         }
@@ -1128,23 +1446,22 @@ namespace TBC.Octagon
             }
             if (top)
             {
-                MoveDef m = null;
-                if (c.jab || c.cross) m = data.Move("ground_punch");
-                else if (c.hook || c.uppercut) m = data.Move("ground_elbow");
-                if (m != null && s.stamina >= m.stamina * .5f)
-                {
-                    s.stamina = Mathf.Max(0, s.stamina - m.stamina);
-                    s.move = m; s.moveTime = 0; s.moveScale = 1f / SpeedMult(s, false); s.hitConsumed = false; s.moveInstance++;
-                    s.aimDir = g.axis; s.aimHeight = .22f;
-                    s.stats.thrown++;
-                    return;
-                }
+                // Build 007: punches and elbows come off either hand (jab/hook = lead, cross/uppercut = rear), so ground and pound
+                // reads left-right like the real thing; holding LEVEL sends punches to the body (stamina, not the head).
+                MoveDef m = null; int hand = 0;
+                if (c.jab || c.cross) { m = data.Move("ground_punch"); hand = c.jab ? (int)s.LeadSide : -(int)s.LeadSide; }
+                else if (c.hook || c.uppercut) { m = data.Move("ground_elbow"); hand = c.hook ? (int)s.LeadSide : -(int)s.LeadSide; }
+                if (m != null && StartGroundStrike(s, m, hand, c.level && m.Path == StrikePath.GroundPunch, g)) return;
                 if (c.grapple && s.grappleCooldown <= 0 && g.position == GroundPosition.Guard)
                 {
                     s.grappleCooldown = 1.5f;
                     s.stamina = Mathf.Max(0, s.stamina - 8);
                     float chance = .35f * s.style.ground / Mathf.Max(.4f, o.style.ground) + (o.daze > 50 ? .25f : 0);
-                    if (Rand < chance) { g.position = GroundPosition.Mount; g.escape = Mathf.Min(g.escape, 0); Emit(FightEventType.GroundPass, s.index, o.index, text: "FULL MOUNT!"); }
+                    if (Rand < chance)
+                    {
+                        g.position = GroundPosition.Mount; g.escape = Mathf.Min(g.escape, 0); g.passTime = g.timer;
+                        Emit(FightEventType.GroundPass, s.index, o.index, text: "FULL MOUNT!");
+                    }
                     else Emit(FightEventType.Callout, o.index, text: "PASS BLOCKED");
                     return;
                 }
@@ -1152,25 +1469,46 @@ namespace TBC.Octagon
             }
             else
             {
+                // Build 007: fight off the back. From closed guard the bottom fighter can throw short punches and elbows up at
+                // the top fighter (a fraction of their standing power: no base to punch from), which also stalls the pound.
+                if (g.position == GroundPosition.Guard && (c.jab || c.cross || c.hook || c.uppercut))
+                {
+                    bool elbow = c.hook || c.uppercut;
+                    var m = data.Move(elbow ? "clinch_elbow" : "short_punch");
+                    int hand = c.jab || c.hook ? (int)s.LeadSide : -(int)s.LeadSide;
+                    if (m != null && StartGroundStrike(s, m, hand, false, g)) return;
+                }
                 float ratio = s.style.ground / Mathf.Max(.4f, o.style.ground);
                 float posMult = g.position == GroundPosition.Mount ? .5f : 1f;
-                if (c.slip) g.escape += 13f * ratio * posMult;
+                if (c.slip) { g.escape += 13f * ratio * posMult; g.effort = 1f; }
                 if (c.move.y < -.5f) g.escape += 7f * ratio * posMult * Dt;
                 if (c.grapple && s.grappleCooldown <= 0)
                 {
                     s.grappleCooldown = 1.6f;
                     s.stamina = Mathf.Max(0, s.stamina - 8);
+                    g.effort = 1f;
                     float chance = (g.position == GroundPosition.Guard ? .22f : .12f) * ratio + (o.stamina < 20 ? .15f : 0);
                     if (Rand < chance)
                     {
-                        Emit(FightEventType.Sweep, s.index, o.index, text: g.position == GroundPosition.Guard ? "SWEEP!" : "BRIDGE AND ROLL!");
-                        var newTop = s; var newBottom = o;
-                        StartTakedown(newTop, newBottom, false, 0f, false, "REVERSAL");
+                        Reverse(s, o);
                         return;
                     }
                 }
                 if (g.escape >= 100) EndGround(g.position == GroundPosition.Mount ? "ESCAPED THE MOUNT" : "BACK TO THE FEET");
             }
+        }
+
+        /// <summary>Begin a ground strike (top or bottom). It resolves automatically when the windup ends.</summary>
+        bool StartGroundStrike(FighterState s, MoveDef m, int hand, bool body, GroundState g)
+        {
+            if (s.stamina < m.stamina * .5f) return false;
+            s.stamina = Mathf.Max(0, s.stamina - m.stamina);
+            s.move = m; s.moveTime = 0; s.moveScale = 1f / SpeedMult(s, false); s.hitConsumed = false; s.moveInstance++;
+            s.aimDir = s.index == g.top ? g.axis : -g.axis; s.aimHeight = .22f;
+            s.strikeHand = hand != 0 ? hand : (int)s.LeadSide;
+            s.strikeBody = body;
+            s.stats.thrown++;
+            return true;
         }
 
         void ClinchStep()
@@ -1202,15 +1540,27 @@ namespace TBC.Octagon
         {
             var g = ground;
             g.timer += Dt;
+            g.effort = Mathf.Max(0, g.effort - 2.6f * Dt);
             g.escape = Mathf.Max(g.fromKnockdown ? -25 : 0, g.escape - 4f * Dt);
             if (!g.fromKnockdown && g.escape < 0) g.escape = Mathf.Min(0, g.escape + 10f * Dt);
             lastBlock[0] = blockPrev[0]; lastBlock[1] = blockPrev[1];
             var top = f[g.top]; var bot = f[1 - g.top];
             Vector3 botTarget = g.mid + g.axis * .30f;
-            Vector3 topTarget = g.position == GroundPosition.Mount ? botTarget + g.axis * .10f : botTarget - g.axis * .44f;
+            // Build 007: in closed guard the top fighter kneels right in the bottom fighter's hips (was .44 m back, which left
+            // the legs unable to wrap and the top fighter looking like he knelt beside the man, not in his guard)
+            Vector3 topTarget = g.position == GroundPosition.Mount ? botTarget + g.axis * .10f : botTarget - g.axis * .22f;
             float k = 1f - Mathf.Exp(-(top.mode == FighterMode.Takedown ? 7f : 12f) * Dt);
-            top.pos = Vector3.Lerp(top.pos, topTarget, k);
-            bot.pos = Vector3.Lerp(bot.pos, botTarget, k);
+            if (g.driven && top.mode == FighterMode.Takedown)
+            {
+                float t = Mathf.Clamp01(top.modeTime / Mathf.Max(.1f, top.modeDuration));
+                bot.pos = Vector3.Lerp(g.drivenFrom, botTarget, FallAt(DriveBack, t));
+                top.pos = DrivenSpot(g, top, bot.pos, t) + g.drivenOff * (1f - CombatGeometry.Smooth((t - g.drivenAt) / .35f));
+            }
+            else
+            {
+                top.pos = g.rush > 0 && top.mode == FighterMode.Takedown ? Vector3.MoveTowards(top.pos, topTarget, g.rush * Dt) : Vector3.Lerp(top.pos, topTarget, k);
+                bot.pos = Vector3.Lerp(bot.pos, botTarget, k);
+            }
             top.vel = bot.vel = Vector3.zero;
             float yawTop = Mathf.Atan2(g.axis.x, g.axis.z);
             top.yaw = Mathf.LerpAngle(top.yaw * Mathf.Rad2Deg, yawTop * Mathf.Rad2Deg, k) * Mathf.Deg2Rad;

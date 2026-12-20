@@ -28,13 +28,14 @@ namespace TBC.Octagon.Editor
         static readonly HashSet<string> Loops = new HashSet<string>
         {
             "Fight_Idle", "Mma_Idle", "Boxing", "Breathing_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right",
-            "Walking", "Walking_Backwards", "Stunned", "Dizzy_Idle", "Elbow_Punching", "Cheering", "Standing", "Waving"
+            "Walking", "Walking_Backwards", "Walk_Forward", "Stunned", "Dizzy_Idle", "Elbow_Punching", "Cheering", "Standing", "Waving"
         };
         // falls, takedowns and get-ups keep their travel in the pose; everything else stays in place (the sim owns position)
         static readonly HashSet<string> BakeTravel = new HashSet<string>
         {
             "Knocked_Down", "Livershot_Knockdown", "Knocked_Out", "Getting_Up", "Sweep_Fall", "Leg_Sweep", "Takedown_Attacker",
-            "Takedown_Victim", "Crouch_To_Stand", "Head_Hit", "Hit_To_Body", "Stunned"
+            "Takedown_Victim", "Crouch_To_Stand", "Head_Hit", "Hit_To_Body", "Stunned",
+            "Walk_Forward" // walks on the spot: keeps the sway of the hips over the feet
         };
 
         public override uint GetVersion() => 3;
@@ -50,12 +51,68 @@ namespace TBC.Octagon.Editor
             mi.useFileScale = true;
             mi.isReadable = false;
             bool belt = Path.GetFileNameWithoutExtension(P) == "belt";
-            if (belt) { mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; return; }
+            if (belt) { mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; mi.isReadable = true; return; } // ChampionBelt bends it round the waist
             mi.animationType = ModelImporterAnimationType.Human;
             mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; // Mixamo clip FBX files keep their T-pose rest, so each builds its own avatar
             mi.importAnimation = anim;
             mi.optimizeGameObjects = false;
             if (fighter) mi.importBlendShapes = false;
+        }
+
+        /// <summary>Build 007: the fighter models came with separate vertex normals on every texture island, up to 90° apart at one spot, which
+        /// drew hard-edged patches on noses, ears, arms and backs.</summary>
+        void OnPostprocessModel(GameObject g)
+        {
+            if (!P.StartsWith(FighterDir)) return;
+            foreach (var smr in g.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (smr.sharedMesh != null) SmoothSeams(smr.sharedMesh);
+        }
+
+        /// <summary>Vertices that share a spot get one normal: the angle-weighted sum of all faces there. Sides more than 100° apart (a
+        /// hem, the rim of a glove) stay apart. Tools/mend_seams.py fits the light maps to the same sum. Returns the corners moved.</summary>
+        public static int SmoothSeams(Mesh mesh)
+        {
+            var p = mesh.vertices; var n = mesh.normals; var t = mesh.tangents; var tri = mesh.triangles;
+            if (n.Length != p.Length) return 0;
+            float Corner(Vector3 x, Vector3 y) => Mathf.Acos(Mathf.Clamp(Vector3.Dot(x, y) / Mathf.Max(1e-20f, x.magnitude * y.magnitude), -1f, 1f));
+            var sum = new Vector3[p.Length];
+            for (int i = 0; i < tri.Length; i += 3)
+            {
+                int a = tri[i], b = tri[i + 1], c = tri[i + 2];
+                Vector3 ab = p[b] - p[a], bc = p[c] - p[b], ca = p[a] - p[c], face = Vector3.Cross(ab, -ca);
+                float size = face.magnitude; // Vector3.normalized gives up on triangles this small
+                if (size < 1e-16f) continue;
+                face /= size;
+                sum[a] += face * Corner(ab, -ca); sum[b] += face * Corner(bc, -ab); sum[c] += face * Corner(ca, -bc);
+            }
+            float grid = 1e6f / Mathf.Max(1e-6f, mesh.bounds.size.magnitude), limit = Mathf.Cos(100f * Mathf.Deg2Rad);
+            var spots = new Dictionary<Vector3Int, List<int>>();
+            for (int v = 0; v < p.Length; v++)
+            {
+                var key = Vector3Int.RoundToInt(p[v] * grid);
+                if (!spots.TryGetValue(key, out var at)) spots[key] = at = new List<int>(4);
+                at.Add(v);
+            }
+            int moved = 0;
+            var old = (Vector3[])n.Clone();
+            foreach (var at in spots.Values)
+            {
+                if (at.Count < 2) continue;
+                foreach (int v in at)
+                {
+                    var m = Vector3.zero;
+                    foreach (int u in at) if (Vector3.Dot(old[u], old[v]) > limit) m += sum[u];
+                    float size = m.magnitude;
+                    if (size < 1e-6f) continue;
+                    n[v] = m / size;
+                    if (Vector3.Dot(n[v], old[v]) < .9998f) moved++;
+                    if (t.Length != p.Length) continue;
+                    Vector3 side = t[v]; side -= n[v] * Vector3.Dot(n[v], side);
+                    if (side.sqrMagnitude > 1e-6f) { side.Normalize(); t[v] = new Vector4(side.x, side.y, side.z, t[v].w); }
+                }
+            }
+            mesh.normals = n;
+            if (t.Length == p.Length) mesh.tangents = t;
+            return moved;
         }
 
         void OnPreprocessAnimation()
@@ -90,6 +147,7 @@ namespace TBC.Octagon.Editor
             {
                 ti.textureType = n.EndsWith("_normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 ti.sRGBTexture = !n.EndsWith("_metal_smooth") && !n.EndsWith("_normal");
+                ti.flipGreenChannel = n == "belt_normal"; // the one map that came green-down: its raised letters were lit from below
                 ti.maxTextureSize = 1024;
                 ti.mipmapEnabled = true;
                 ti.anisoLevel = 2;
@@ -97,7 +155,7 @@ namespace TBC.Octagon.Editor
             }
             if (P.StartsWith(UiDir))
             {
-                bool arena = n == "mat" || n == "crowd" || n == "postpad" || n == "banner" || n == "board";
+                bool arena = n == "mat" || n == "crowd" || n == "postpad" || n == "banner" || n == "board" || n.StartsWith("card_");
                 ti.textureType = arena ? TextureImporterType.Default : TextureImporterType.Sprite;
                 if (!arena) { ti.spriteImportMode = SpriteImportMode.Single; ti.mipmapEnabled = false; ti.alphaIsTransparency = true; }
                 else { ti.mipmapEnabled = true; ti.anisoLevel = 4; }
@@ -211,6 +269,7 @@ namespace TBC.Octagon.Editor
                     if (clip == null) { lines.Add(name + ": no clip"); continue; }
                     var info = new OctagonAnimLibrary.ClipInfo { name = name, clip = clip, mirror = mirror, length = clip.length, loop = clip.isLooping };
                     Analyse(animator, info);
+                    if (info.loop) info.groundPace = GroundPace(animator, clip);
                     clips.Add(info);
                 }
                 Object.DestroyImmediate(inst);
@@ -352,6 +411,46 @@ namespace TBC.Octagon.Editor
             int en = imp; while (en < n - 1 && (rel[best, en + 1] - rel[best, 0]).magnitude > m * .22f) en++;
             info.start = s / 60f; info.impact = imp / 60f; info.end = Mathf.Min(info.length, en / 60f + .05f);
             var r = rel[best, imp]; info.reach = new Vector2(r.x, r.z).magnitude;
+        }
+
+        /// <summary>
+        /// The speed a clip that walks on the spot has to be moved at: how fast its planted foot (toes on the floor) slides back
+        /// under the body, in metres per second for Animator.humanScale = 1. About 0 for an idle.
+        /// </summary>
+        static float GroundPace(Animator animator, AnimationClip clip)
+        {
+            var graph = PlayableGraph.Create("Octagon ground pace");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(graph, "a", animator);
+            var p = AnimationClipPlayable.Create(graph, clip);
+            p.SetApplyFootIK(true); // as the walkers play it
+            output.SetSourcePlayable(p);
+            var root = animator.transform;
+            Transform[] toe =
+            {
+                animator.GetBoneTransform(HumanBodyBones.LeftToes) ?? animator.GetBoneTransform(HumanBodyBones.LeftFoot),
+                animator.GetBoneTransform(HumanBodyBones.RightToes) ?? animator.GetBoneTransform(HumanBodyBones.RightFoot)
+            };
+            int n = Mathf.Max(3, Mathf.CeilToInt(clip.length * 60f) + 1);
+            var at = new Vector3[2, n];
+            float low0 = float.MaxValue, low1 = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                p.SetTime(Mathf.Min(clip.length, i / 60f));
+                graph.Evaluate(0);
+                for (int f = 0; f < 2; f++) at[f, i] = root.InverseTransformPoint(toe[f].position);
+                low0 = Mathf.Min(low0, at[0, i].y); low1 = Mathf.Min(low1, at[1, i].y);
+            }
+            graph.Destroy();
+            float sum = 0; int count = 0;
+            for (int i = 1; i < n; i++)
+                for (int f = 0; f < 2; f++)
+                {
+                    float floor = (f == 0 ? low0 : low1) + .02f;
+                    if (at[f, i].y > floor || at[f, i - 1].y > floor) continue;
+                    sum += (at[f, i - 1].z - at[f, i].z) * 60f; count++;
+                }
+            return count == 0 ? 0 : sum / count / Mathf.Max(.1f, animator.humanScale);
         }
 
         // ------------------------------------------------------------------ branding: app icons, splash, names

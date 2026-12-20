@@ -224,17 +224,19 @@ namespace TBC.Octagon
         public void CameraCut() { cutFrames = 2; }
 
         /// <summary>Per frame. cinematic: intro, replay, menu and finish shots get shallow depth of field.</summary>
-        public void Update(float dt, Vector3 focusPoint, bool cinematic)
+        /// <summary>aperture: the f-stop of the close-up shots (a low number melts everything but the face; the create-a-fighter
+        /// stage keeps the whole figure sharp).</summary>
+        public void Update(float dt, Vector3 focusPoint, bool cinematic, float aperture = 2.8f)
         {
             hit = Mathf.MoveTowards(hit, 0, dt * 3.2f);
             flash = Mathf.MoveTowards(flash, 0, dt * 2.2f);
             finish = Mathf.MoveTowards(finish, finishTarget, dt * (finishTarget > finish ? 2.5f : .8f));
             cine = Mathf.MoveTowards(cine, cinematic || finish > .2f ? 1f : 0f, dt * 2.2f);
 
-            color.postExposure.Override(.55f + flash * 1.4f - finish * .15f);
-            color.saturation.Override(12f - finish * 48f);
-            color.contrast.Override(18f + finish * 10f);
-            vignette.intensity.Override(baseVignette + hit * .10f + finish * .14f);
+            color.postExposure.Override(.55f + flash * 1.4f);
+            color.saturation.Override(12f - finish * 14f); // a little calmer, still warm (it was nearly black and white)
+            color.contrast.Override(18f + finish * 6f);
+            vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f);
             if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f);
             if (lens.active) lens.intensity.Override(-hit * .16f);
             if (cutFrames > 0) cutFrames--;
@@ -247,7 +249,7 @@ namespace TBC.Octagon
                 if (dof.mode.value == DepthOfFieldMode.Bokeh)
                 {
                     dof.focusDistance.Override(focus);
-                    dof.aperture.Override(Mathf.Lerp(22f, 2.8f, cine));
+                    dof.aperture.Override(Mathf.Lerp(22f, aperture, cine));
                 }
                 else
                 {
@@ -268,8 +270,22 @@ namespace TBC.Octagon
             fill.transform.position = ct.position + ct.right * .7f + Vector3.up * .55f;
             Vector3 aim = focusPoint - fill.transform.position;
             if (aim.sqrMagnitude > 1e-4f) fill.transform.rotation = Quaternion.LookRotation(aim);
-            fill.intensity = Mathf.Lerp(.5f, 3.2f, cine);
+            // The arena's lights hang over the middle and the key light comes from one side: by the fence, or with the lens on the far side
+            // of that light, the fighters were dark shapes. There the light beside the lens makes up for it (a little of it everywhere: faces under the rig are in their own shade).
+            Vector3 sun = Key != null ? CombatGeometry.Flat(Key.transform.forward) : Vector3.zero;
+            float shaded = sun.sqrMagnitude > 1e-4f ? Mathf.Clamp01(.55f - Vector3.Dot(sun.normalized, away)) : 0f;
+            float edge = Mathf.InverseLerp(1.2f, 3.2f, CombatGeometry.Flat(focusPoint).magnitude);
+            float want = Mathf.Clamp01(.3f + shaded * .6f + edge * .4f), reach = Mathf.Min(aim.sqrMagnitude, 49f);
+            lift = cutFrames > 0 || dt <= 0 ? want : Mathf.MoveTowards(lift, want, dt * .9f); // no jump when the camera swings round
+            float close = cine * (1f - finish); // close-ups get a soft fill; a finish has two people to light, like the fight
+            fill.range = Mathf.Lerp(13f, 8f, close);
+            fill.intensity = Mathf.Lerp(.5f + fillGain * lift * reach, 3.2f, close);
         }
+        /// <summary>The arena's shadowed key light (the director sets it when the arena is built).</summary>
+        public Light Key;
+        /// <summary>How much light the lens side gets in the shade, per square metre of distance.</summary>
+        public float fillGain = .8f;
+        float lift;
 
         public void Dispose()
         {

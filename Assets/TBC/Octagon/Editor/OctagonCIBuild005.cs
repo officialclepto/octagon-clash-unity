@@ -650,7 +650,10 @@ namespace TBC.Octagon.Editor
                     Check(dir.DebugCareerFight && dir.DebugInWalkout && string.Equals(dir.Sim.f[0].def.fullName, c.S.me.FullName, StringComparison.OrdinalIgnoreCase),
                         $"career: a booked fight opens with the walkout ({dir.Sim.f[0].def.fullName} vs {dir.Sim.f[1].def.fullName})");
                     dir.DebugAttachHud();
-                    for (int k = 0; k <= 20; k++) dir.DebugWalkout(.2f + k / 30f, 1f / 30);
+                    // Build 007: with the owner's arena in, the career fight walks down the ramp (the old in-cage walkout
+                    // helper left this capture looking at an empty corner of the arena)
+                    if (dir.DebugWalkPart >= 0) for (int k = 0; k <= 30; k++) dir.DebugRampWalkout(0, .1f + k / 30f, 1f / 30);
+                    else for (int k = 0; k <= 20; k++) dir.DebugWalkout(.2f + k / 30f, 1f / 30);
                     Shot(cam, rt, "15i_career_walkout");
                     dir.DebugHudAction("career-forfeit");
                     Check(c.S.me.losses == losses0 + 1 && dir.DebugCareerScreen == "Message", "career: forfeiting a fight from the pause menu counts as a loss");

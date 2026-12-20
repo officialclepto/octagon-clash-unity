@@ -4,18 +4,64 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **006 — Fight Feel** (current) | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 006)** |
+| **007 — Wow Factor** (current) | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 007)** |
+| 006 — Fight Feel | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 006) |
 | 005 — Elite | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 005) |
 | 004 — Next Level | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 004) |
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
 
+## Build 007 — Wow Factor
+After the Build 006 phone test. The full list is in `CHANGELOG.md`; the research behind it is in `Docs/Research-Build007.md`.
+- **The owner's arena and cage:** the Meshy arena with its two walkout ramps and screen stages, and the Motor City MMA cage in the middle. The arena's UFC logos are replaced with Motor City MMA art. The stands are full of people who look about and put their arms up after a big shot (they were capsules).
+- **Ramp walkouts:** each fighter walks down their own ramp under a follow spot, fist in the air (a reigning champion with the belt on), then the **tale of the tape** with the new pose photos. Tap to skip to the next part, or SKIP to go straight to the fight.
+- **New fighter photos:** portraits and full-body poses for TP, Ben, Joseph, Shane, Justus, Blake, James and Hayden. Clepto's photo is still to come; until then the full-body picture is the 3D model in the fight stance.
+- **Takedowns:** a real double leg from motion capture of two people: level change, knee slide, drive through the legs and into the guard, with the other fighter carried down. The attacker used to fly right through the opponent.
+- **Ground and pound, redrawn:** in closed guard the top fighter kneels in the guard and strikes down from posture; in mount they sit on the belly. The bottom fighter covers, strikes back, bridges and sweeps, and a reversal turns both over on the mat without standing up. Everybody really lies and kneels on the mat now: each body model has its own measured depth and leg length (they used to hover up to 17 cm over it).
+- **Clinch:** a real collar tie: the fighter in control stands tall and pulls the other's head down to the chest; elbows, short punches, the press against the fence, and a knee under the ribs that folds the other one over it.
+- **Kicks that land:** the shin lies on the thigh, the ribs or the neck and comes back the way it went; it used to swing right through the other fighter. A body kick folds them sideways, a low kick takes the lead leg, and a check lifts the shin to meet it.
+- **Punches that land:** the glove meets the jaw, the chin, the ribs or the guard and stops there. It used to stop up to 14 cm before the face, and a body shot went right into the belly.
+- **Feet on the mat:** everybody's soles stand on the canvas. Most fighters were 3 to 4 cm inside it, and up to 11 cm in the clinch.
+- **Defence and counters:** a block timed just before a punch lands parries it; SLIP flicks left, right or back; parries, slips, checks and perfect blocks open a counter window and the punch buttons glow gold.
+- **Power punches:** hold a punch button to charge it, release to throw.
+- **Lights out:** a hard counter, a loaded punch or a head kick on a fighter who is already badly hurt can end the fight in any round.
+- **Circling:** the fighters circle and switch sides.
+- **Camera and light:** the sparring shot no longer cuts heads off, heads stay clear of the callouts, fighters by the fence are lit from the camera side, and the centre logo is printed into the canvas instead of lying on it as a black disc.
+- **Knockdowns and stoppages:** a knocked-down fighter lands where the punch sends them, props themselves up and gets up from there; the fence stops a fall; a pounce goes to the body. A fight stopped on the mat ends on the mat, with the winner stepping clear.
+- **Round breaks:** the fighters walk back to their corners and catch their breath while the ring card girl carries the card for the next round.
+- **Finishes like a broadcast:** the knockout in smooth slow motion with nothing else on the screen; the camera glides round to the winner, arms up under a spotlight, with fans of light in their colour behind the cage. After a title fight they wear the belt round the waist (it used to be strapped across the chest). Then a wipe with the Motor City MMA badge, and the replay from the side and from behind the winner. On a phone a tap now skips it.
+- **Cleaner hits:** a hit flashes as a small star burst instead of a ball, and callouts like COUNTER! no longer lie across the fighters' faces.
+- **Smoother:** going from one move to another takes the time a body needs, so nobody snaps from pose to pose. A fighter rocked by a head kick folds, comes up again and sways; before, they sank almost to the mat and popped upright.
+- **The full picture on phones:** every phone used to start on the PERFORMANCE preset: 30 fps, no shadows, no glow, half the lights. Recent phones now start on BALANCED (60 fps, shadows, bloom, light beams), and a phone that can't hold the frame rate in a fight steps down by itself. **Settings > QUALITY** overrides it. Bodies also shade the mat where they touch it, and the skin bends as on a computer: on phones it was torn at the armpits and stuck out in spikes at the waist.
+- **Touch layouts:** STRIKE WHEEL (the new default, from the owner's radial pad), PRO ARC, SWIPE PAD and DIAMOND, a see-through floating stick, and a customizer with size, opacity, grid snap, haptics and left-handed options.
+- **Pause screen:** how to fight on the device in your hands, with the new moves. The fight pauses by itself when a call comes in.
+- **Create a fighter:** the fighter stands next to the menu and changes as you choose, with close-ups for hair and shorts. 10 hair styles made of strands (or a shaved head) in 9 colours, 10 shorts colours in 4 patterns. The finished fighter gets a head shot and a full-body picture for the career screens and the tale of the tape. CHANGE LOOK in the career screen does the same for a fighter you already have.
+
+### First run and phone test (Build 007)
+Same as Build 005 below, with the `build-007/wow-factor` branch, the **(Build 007)** menu items and `Builds/Build007/`. The first import adds the arena and cage (about 23 MB) and can take a few minutes. The APK is `Builds/Build007/OctagonClash-Build007-0.7.0.apk`.
+
+If the arena ever shows untextured or grey, run **Octagon Clash > Set Up Venue Import**: it reapplies the import settings and the materials.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on a scratch copy of the project: 401 checks, including the Build 007 checks (parries, power punches for the player and the CPU, slips, circling, the venue, the ramp walkout with real steps, the tale of the tape, the takedowns, smooth changes from move to move, the ground and clinch labs, the touch layouts) and the Android and iOS player-script compiles;
+- the screenshots were reviewed: fighter select with the new photo squares, the versus screen, both ramp walkouts and the tale of the tape, the arena and cage, a takedown (both ways round, by the fence, out of the clinch, and one that is sprawled on), closed guard and mount, a sweep and a bridge-and-roll, the clinch, a fighter rocked by a head kick, the light show at a knockout, the title belt on every fighter, the STRIKE WHEEL and the other layouts, the charge ring, the counter glow, the hit flash, both replay cameras, the layout customizer, the pause screen on a phone and a tablet, and the create-a-fighter screen with every hair style and the shorts;
+- the ground lab checked closed guard both ways round (Clepto under TP, and TP under Clepto): the bottom fighter's legs wrap the waist of the top fighter, who kneels and punches in a ground-and-pound arc;
+- the skin of all 14 fighters was measured against the mat: lying and kneeling in the guard, in the mount and after a stoppage, and both soles in the stance, stepping, under a jab and a kick, in the clinch and on the walkout;
+- a knee in the clinch was measured on the skin of every fighter against the next one on the roster: it reaches the belly and never goes through;
+- so were the low, body and head kick, and the checked and blocked ones for five pairs: the leg touches the body when it lands and stays out of it;
+- and the glove in seven punches, at arm's length and close in, and into a guard: it touches the skin when it lands and stays on it;
+- the phone's own render profile was compared with the desktop's in the Editor (picture and skin), standing, on the mat and through a fight between two CPU fighters (the captures before Build 007 only showed the desktop's);
+- in 12 CPU-against-CPU fights, 6 ended inside the distance and 6 went to the judges;
+- the Android APK, the iOS Xcode project and the iPhone IPA are being built from this commit; the next commit notes the results.
+
+Not verified: interactive Play on your machine, and the APK or IPA on a phone. The touch layouts, the charge ring, the haptics, and the frame rate and heat on BALANCED need a phone test.
+
 ## Build 006 — Fight Feel
 The fighting, after the first iPhone test. The full list is in `CHANGELOG.md`; the open-source boxing and MMA projects studied are in `Docs/Research-Build006.md`.
 - **Punches rebuilt from body mechanics:**
   - every standing punch turns the hips and shoulders, shifts the weight, pivots the rear foot and lands on the opponent's chin or body, and the other glove stays on the chin;
-  - Clepto's left no longer spins him round: the mirrored clips swapped the feet;
+  - Clepto's left no longer spins the whole body round: the mirrored clips swapped the feet;
   - hooks come in with the elbow up, and body shots dip.
 - **Gloved fists:** padded 4 oz gloves with a strap in each fighter's colour replace the open, slap-boxing hands.
 - **Smoother:** pose changes (combos, hits, blocks) blend out over about 0.1 s instead of popping.
@@ -168,7 +214,7 @@ Use **Octagon Clash > Assets > Save selected model as Clepto / TP / …**. These
 App ID `com.christopherhoffmanfilms.octagonclash.unitypreview`, version 0.4.0 (build 4) on Build 004, landscape only.
 - Android: switch the platform to Android in Build Profiles, then **Octagon Clash > Build > Android APK (Build 004)** → `Builds/Build004/OctagonClash-Build004-0.4.0.apk` + `build-info-android.txt` (SHA256).
 - iOS: switch to iOS, then **Octagon Clash > Build > Export iOS Xcode project (Build 004)** → `Builds/Build004/iOS-Xcode`. Open it in Xcode on a Mac, set your signing team, Archive. No IPA is produced on Windows.
-- Quality presets (pause menu or Settings): Performance 30 fps / 80 % resolution / no shadows / reduced post-processing (mobile default) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows / film grain.
+- Quality presets (pause menu or Settings): Performance 30 fps / 80 % resolution / no shadows / reduced post-processing (mobile default up to Build 006; since Build 007 recent phones start on Balanced) · Balanced 60 fps / 90 % · Quality 60 fps / 100 % / shadows / film grain.
 
 ---
 

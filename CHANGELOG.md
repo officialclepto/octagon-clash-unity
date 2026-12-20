@@ -1,4 +1,239 @@
 # Changes
+## Build 007 — Wow Factor 0.7.0 (preview branch `build-007/wow-factor`, from Build 006 `97dda13`)
+After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a tale of the tape, ground and pound and the clinch rebuilt, parries, slips and power punches, fighters who circle, four touch layouts with a customizer, and hair and shorts in create-a-fighter. The research behind it is in `Docs/Research-Build007.md`.
+
+### Arena and cage (`Venue.cs`, `ArenaBuilder.cs`, `Tools/venue_glb_to_fbx.py`, `Tools/venue_textures.py`)
+- The owner's Meshy arena (two walkout ramps, screen stages, barriers) and the Motor City MMA cage are in the game, placed around the fight simulation's octagon:
+  - the cage's rail line is the game's fence line, and its flat sides line up with the simulation's walls;
+  - the cage's stairs face the red corner's ramp;
+  - the ramps come in behind the cage, away from the broadcast camera.
+- The arena model was made from a photo of a UFC event. Every UFC logo on its texture is painted out, and the owner's Motor City MMA board art is printed in its place on the screens and barriers.
+- Cut down for phones:
+  - the arena goes from 4.2 million triangles to 150,000, and the cage from 1.3 million to 70,000;
+  - the faces hidden under the arena's stage are removed;
+  - the cage model's own mat is removed, so the game's mat with the owner's canvas art shows.
+- The arena's light strips and stage edges glow: an emission map made from the brightest parts of its texture. URP 17.7 switches a material's glow off the next time it saves it unless the material has the new direct-emission flag, so the test renders glowed and a phone build could have been dark. The flag is now set, and the CI checks it.
+- The crowd stands rise steeply beyond the arena's barriers and leave the screen stages clear.
+- The fence wire is still the game's own, so it still fades when the camera looks through it. The cage model brings the posts, pads, rails, platform and stairs. Its own net is trimmed off: wire ends stuck out of its frames all round, and looked like torn black shreds behind the chain-link.
+- Without the venue files the Build 006 arena is built as before.
+
+### Ramp walkouts and the tale of the tape (`OctagonFightDirector.Walkout.cs`, `OctagonHudWalkout.cs`)
+- Before each fight the red corner walks down their ramp, then the blue corner, under a follow spot while the crowd rises:
+  - a wide shot from the cage end of the ramp, with the event title, as the fighter comes out of the screen stage (it tilts up and widens as they come closer, so raised gloves stay under the title);
+  - then a tracking shot that leads the fighter to the cage;
+  - a lower-third card with the fighter's name, nickname, record (when they have one), division, height, weight, hometown and style.
+- Then the **tale of the tape**: both fighters' pose photos either side of a plate with record, height, weight, stance, style and hometown, and bars for power, speed, chin and cardio. A fighter with no record shows PRO DEBUT (a champion: CHAMPION). The cage behind it is empty: the first cut left the 3D fighters half hidden behind the plate, each on the other's side.
+- **Skippable:** tap to jump to the next part, or press SKIP (top right), Esc or pause to go straight to the fight.
+- **They really walk.** The stride is the "Walking" animation from the owner's own Clepto model, converted with `Tools/meshy_clip_to_fbx.py` (`Walk_Forward.fbx`). The Mixamo clip named "Walking" is a weave with both feet planted, so the first cut slid the fighters down the ramp in a fight stance.
+  - Each fighter moves at the speed their own planted foot slides back, measured from the clip for their body, so the feet grip the ramp.
+  - On the way the red corner raises a fist and the blue corner both; each knocks their gloves together and looks at the stands.
+- **The ring card girl walks too.** She had circled the canvas in a fight stance since Build 003, for the same reason.
+- The event title names the fighters' own division in a title fight; it always said LIGHTWEIGHT.
+
+### Fighter art from the owner's photos
+- New portraits for TP, Ben, Joseph, Shane, Justus, Blake, James and Hayden (400×500, feathered edges): the square by each name on fighter select, the select panels, the fight HUD and the results screen.
+- Full-body pose photos (`UI/Poses/<key>.png`) on the tale of the tape and the versus screen. The portrait is the fallback, and an alt look keeps its own portrait.
+- There is no new photo of Clepto yet: the old portrait stays, and the full-body picture is the 3D model in the fight stance. The alt look and the five generic fighters have one too. They are made with `-labMoves poses`; a photo in `UI/Poses/<key>.png` replaces them. Of the two photos of Ben, the one with the Motor City belt is used; the other shows a UFC belt.
+
+### Takedowns (`FightSim.cs`, `AnimatedFighterRig.cs`)
+- **A real double leg.** The attacker changes level, slides in on a knee, gets both arms to the legs, drives through and lands in the guard; the other fighter is carried down with them. `Takedown_Attacker` and `Takedown_Victim` are one recording of two people, and they now play together: the same clock, with the one taken down 1.7 m away and 0.6 s behind, as recorded.
+- Until now each clip was squeezed into 0.62 s from its own start. The attacker flew through the opponent and landed a metre and a half behind them, and the opponent dropped flat within a tenth of a second.
+- The simulation moves both along the recorded paths, up to 1.3 m, and less by the fence. A takedown takes 0.9 s.
+- The shot picks up speed out of the level change. It used to stand still for 0.22 s and then jump to full speed; the reach is the same.
+- The trip out of the clinch joins the recording where the arms are already round the legs, and so does a pounce on a fighter who is still falling.
+- After a sprawl the defender hops the feet back under the body and the attacker steps up from the knees, one foot at a time. Both used to be upright again in a single frame.
+- A grab for the clinch reaches for the back of the neck, and one that misses stays on its feet. It used to drop to its knees for a moment.
+
+### No more pops (`AnimatedFighterRig.Strikes.cs`, `PoseSolver.cs`)
+- The blend between two moves now depends on how far the body has to go: a small change is as quick as before, a long one takes up to 0.35 s at about 4.5 m/s. A punch still arrives on time.
+- Until now almost half of any change was gone in the first frame. A slip that was cut short by a block threw the head back 32 cm, and a hook straight after a kick pulled the hips 22 cm.
+- **Rocked fighters stay on their feet.** The "Stunned" clip is a stumble that ends flat on the back, and the game played it for fighters who were hurt but still standing: they sank almost to the mat and popped upright to punch. Now the whole body takes the shot: the head snaps back, the knees give, they fold over, come up again and sway with their hands low.
+- A get-up clip stays in place until it has faded out completely. A punch straight after a get-up used to pull the hips 85 cm in five frames.
+- A kick grows out of the last drawn pose, also straight out of a slip.
+- Strikes inside the clinch and on the mat blend in too, and so does a swap of who is in control.
+- **Everybody stands on the mat.** The soles of most fighters were 3 to 4 cm inside it in their stance, and 5 to 11 cm in a clinch, where the feet ended at the ankles. The solver took the hip bone for the top of the legs (the joints sit 5 to 11 cm lower) and one ankle height for everybody. It now uses the real ones, the rig raises each body by what its stance sinks, and a last pass puts the soles on the mat, also the foot under a kick. A new check measures the skin of both feet of all 14 fighters in the stance, stepping, under a jab and a kick, in both parts of the tie and on the walk down the ramp.
+- A fighter pulled down for a knee in the clinch folds at the hips, with the back sloping forward and the head in front of it. The head used to be asked for inside the fighter's own chest, where it spun round, 25 cm in a frame. The neck now always leads on from the spine, and a head can't look along its own neck (`PoseSolver.Build`).
+- Standing on a fallen fighter's legs moves you off them at a step's pace. It used to shove you 30 cm in three frames.
+- The flash on a knockdown or a knockout is a short glow of warm light round the fighters; it used to lay a grey sheet over the whole dark arena.
+
+### Kicks land on the body (`AnimatedFighterRig.Kicks.cs`)
+- The kick clips kick the air, so the leg went on through the other fighter: a low kick through the thigh, a body kick through the hips, a head kick through the shoulders. Now the shin comes in from its own side at the height of the target, lies on the skin when it lands, and stops there.
+- Every body model knows how wide and how deep it is: trunk, thighs, shins and head, measured on the skin of all 15 (`-labMoves shapes` prints the table).
+- A kick that hits something comes back the way it went; only one that misses swings on through.
+- **What a kick does:** a body kick folds the other fighter sideways over the shin, and a low kick takes the lead leg from under them. Both used to play the same reaction as a punch, with the head thrown back to look at the ceiling.
+- **The check is a check:** weight on the back leg, the lead shin up like a fence post, hands at home. It was a knee strike that turned the defender's back and went into the other fighter's hip.
+- The flash and the sweat of a kick come from where the shin meets the skin; they came from the middle of the body.
+- A new test measures every kick on the skin of every fighter against the next one on the roster, and the checked and blocked ones too: the leg touches the body when it lands and never goes through it. `-labMoves kicks` films them from the side and from above.
+
+### Punches reach the face (`AnimatedFighterRig.Strikes.cs`)
+- The simulation counts a punch as soon as the fist touches its ball round the head, and the glove that was drawn stopped there too: up to 14 cm before the face, with the flash on the chin. A punch that lands now goes all the way to the skin, and what the arm is missing is a step of the whole body.
+- The front of the glove stops on the skin: straight shots on the mouth, hooks on the side of the jaw, uppercuts under the chin. On a body shot the whole glove went into the belly. Against a block it stops on the gloves or the forearms.
+- **Room to punch.** A fighter who stands too close rocks back, so the arm can stretch out. It used to fold up against the body, with the glove beside the target.
+- The glove stays where it met the head, and the head is what flies away. The flash of a body shot comes from the front of the glove, and it moves out far enough to be seen when the punch lands on the far side.
+- A new test measures seven punches on the skin of every fighter against the next one on the roster, at arm's length and close in, and three punches into a guard. `-labMoves punches` films them.
+
+### Ground and pound (`PoseSolver.Ground.cs`, `FightSim.cs`, `CpuBrain.cs`)
+- The owner's screenshot showed TP kneeling beside a flat Clepto with one arm pointing straight up. The poses are redrawn:
+  - **closed guard:** the top fighter kneels in the bottom fighter's hips, postured up with a hand posted on the chest while striking and leaning in to smother between strikes; the bottom fighter's legs wrap the waist with the ankles crossed, and the hands fight the wrists or shell up;
+  - **mount:** sitting on the belly with the knees beside the ribs; the bottom fighter frames on the hips and bridges.
+- **On the mat, not over it.** Whoever is on their back now lies on the canvas. The whole roster hovered: 12 to 17 cm up in the guard, up to 9 cm in the mount. Each body model has its own measured depth (`BackOf`), only the neck lifts the head, and a new test measures the skin of all 14 fighters against the mat (`MatBuild007`).
+- The top fighter kneels on their own leg lengths: knees and feet on the mat (short legs used to kneel 12 cm up in the air), both hands pressing on the chest between strikes, and the hips riding forward over the planted knees behind a punch. A bridge lifts whoever sits on it.
+- A clean shot drives the head back onto the canvas, and elbows stay above the mat. The flash of a punch thrown off the back is where the fist lands.
+- Strikes come from the kneeling shoulder: a punch cocks by the ear and drops with the body behind it; an elbow lifts its point and slices down.
+- Punches and elbows alternate hands, to the head or, with LEVEL, the body.
+- The bottom fighter throws short punches and elbows up from guard, covers, bridges and sweeps.
+- **Sweeps and the bridge-and-roll stay on the mat** (`PoseSolver.Reversal.cs`): the two turn over together, chest to chest, one rolled onto their back and the other coming up on their knees on top. Both used to pop to their feet and fall down again the other way round.
+- The CPU strikes in bursts of one to three that alternate hands, then postures up and resets. The first cut threw 110–200 ground strikes a fight (Build 006: 3–47) and almost every CPU fight ended inside the distance; it now throws about a third as many.
+- A covered-up bottom fighter keeps trying to escape: an escape attempt that comes due during the cover now waits for the shell to open instead of being lost.
+
+### Clinch (`PoseSolver.Clinch.cs`)
+- A real collar tie: the dominant fighter stands tall, cups both hands on the back of the opponent's head and pulls it down to the chest, elbows pinched in.
+- The held fighter is bent over at the waist (about 40 degrees), head down against the other's chest, hips back, hands framing on the arms or pummelling for an inside tie, and straightens a little while working to break.
+- Elbows and short punches from the tie go to the bowed head where it is drawn.
+- **A knee lands under the ribs.** The head is yanked down, the hips come in as far as the thigh needs and the other heel comes up, and the held fighter folds over the kneecap as far as their legs allow, hips knocked back, up on their toes. It used to aim at the belly of a standing fighter: bent over, that was the spine, and the knee came out of the back. Every body has its own measured kneecap and belly, and a new check measures the skin of each fighter on the next one: the kneecap goes 2 to 6 cm in, and never through. An elbow turns the whole torso through it. The held fighter sees the knee coming: both hands let go of the tie and push down on the thigh.
+- Near the fence the pair leans, with the controlled fighter's back to the cage.
+
+### Defence and counters (`FightSim.cs`, `CpuBrain.cs`, `OctagonHudFeel.cs`)
+- **Parry:** a block pressed 0.04–0.16 s before a punch lands knocks it away. No damage; the attacker is left open and the defender has a 0.55 s counter window. A later press is a plain block.
+- **Counter glow:** the punch buttons glow gold while a counter window is open (after a parry, a slip, a check or a perfect block).
+- **Directional slip:** flick SLIP left or right to slip to that side, or down to pull straight back. On a gamepad the right stick does the same.
+- **Power punches:** hold a punch button and a ring fills round it; release to throw a slower, harder shot (full power at 0.7 s). It costs stamina, a whiff leaves you slow, and a jab beats a fighter who stands there loading. The CPU loads up too: a quick load in the open, and a full one on an opponent who can't answer (rocked, recovering from a miss, or shelled up). It lets the punch go as soon as it is loaded, or the moment the opponent commits.
+- **Circling:** the CPU moves in long arcs that swap sides, so the fighters circle and change places during a fight.
+- **Lights out:** a hard counter, a loaded punch or a head kick on a fighter who is already badly hurt can end the fight in any round. Until now that was a knockdown unless their health was nearly gone. The limits are in `CombatData.json` (`lightsOut…`).
+- A fight ended by low kicks is now a TKO by leg kicks. It used to say KO.
+- Haptics for a parry and a power shot.
+
+### Camera
+- The broadcast shot frames both fighters with room above the tallest head (the Training sparring shot cut heads off under the HUD bars on a phone). It swings round to stay inside the cage and widens the lens in tight corners.
+- On the ground it aims a little higher, so the kneeling fighter's head stays clear of the callouts.
+- **Heads stay clear of the callouts all over the cage.** By the fence, and over a fallen fighter, the lens ran into its limit with the heads behind the text. Now the camera aims higher first and the lens opens only for the rest; the callouts are a little smaller too.
+- **Fighters by the fence are no longer dark shapes** (`BroadcastLook.cs`). The arena's lights hang over the middle and the key light comes from one side; a light beside the lens makes up for it where they don't reach.
+- The help line in the clinch and on the mat has a dark plate. Yellow letters on the white canvas were hard to read.
+
+### The finish, its replay and the hits (`OctagonFightDirector.cs`, `FightPresentation.cs`)
+- **The knockout has the screen to itself:** no health bars, clock or buttons in the slow motion, and the result, like AND NEW... CHAMPION! after a title fight, stands in the black bar at the bottom instead of across the winner. The punch that ended it follows through; the arm used to drop the moment it landed.
+- **Smooth slow motion.** Between two ticks of the simulation only the fighters' position was drawn, not their movement, so in the slow motion of a finish the poses moved in about 21 steps a second. Now the animation runs between the ticks too. At full speed this removes the doubled and skipped steps of a screen that isn't quite in step with the simulation. The blends between poses slow down with the fighters.
+- **A light show for the winner** (`FightFx.cs`): fans of light in the winner's corner colour, red or blue, rise behind the cage and swing open. On the walkouts, lamps in the corner's colour stand on both sides of the stage.
+- **A fall sounds when it lands:** the thud and the dust of a knockdown, a knockout, a takedown or a sweep come when the body reaches the mat, with a small camera shake. They came with the blow that caused it, up to a second early, and earlier still in slow motion.
+- The camera flashes in the crowd come from people in their seats. They hung in the air all round the arena.
+- **A broadcast wipe** (`OctagonHudWipe.cs`): a slanted band with the Motor City MMA badge sweeps across the picture into the replay, and after the bell before the ring card girl comes on. It hides the cut, and it makes no sound.
+- **The finish plays twice, like a broadcast:** from mat level at the side, then from behind the winner as the other one goes down. Each pass runs from just before the blow until the loser is down, slows right down for the blow, and the blow keeps its sound, flash and sweat. Until now one pass changed cameras on the very blow, and its second camera stood so close behind one fighter that a celebrating winner filled the screen.
+- **A tap skips the replay on a phone.** "TAP OR PRESS ANY BUTTON TO SKIP" had only worked with a keyboard or gamepad.
+- The health bars, clock and pause button leave the screen during the replay, and the winner isn't wearing the belt yet.
+- **Hits flash as a small star burst** turned to the camera, on the head as it is drawn. They were plain spheres, which looked like a ball stuck to the fighter.
+- **Blood on the canvas** is dark red on every colour of the print. Since Build 004 every drop was drawn with its own light: a pale square showed wherever a shadow fell on it, and the blood looked purple. Dust in the air no longer shows as a glowing ball when it drifts past the lens.
+- **Callouts** (COUNTER!, KNOCKDOWN!) sit between the clock and the fighters' heads. They lay across the fighters' faces.
+- The second camera picks its own spot: while the first one shows the clip, the game notes where both bodies are, then takes the place round them that sees the most of the beaten fighter (`ReplayScout.cs`), the face above all. It rises with a winner who stands up off the mat.
+- **The knockout shot is planned on the cut** (`PlanFinish`): it starts from the side for the blow, then glides round to the front of the winner, arms up, with the beaten fighter at their feet. The game knows where the beaten fighter will land and tries every way round: room for the lens, nobody in the way, the winner's face at the end. The old shot always circled toward the red corner: when the player won, it ended right behind their back with the head out of the picture.
+  - The lens opens until both are in it, the winner from the feet to the raised gloves, with the heads below KNOCKOUT! while that shows. The focus moves to the winner, and a follow spot comes up on them.
+  - The colours stay warm; the picture went nearly black and white. After a stoppage on the mat, the winner gets up and celebrates within the shot.
+  - AND NEW... CHAMPION! no longer prints over the line with the result.
+- **Both replay cameras fit their lens** to the fighters: the first one cut off a tall fighter's head, and the second does the same for a winner who stands up off the mat.
+- **The title belt is worn round the waist** (`ChampionBelt.cs`). The owner's belt model is flat, and it had been strapped across the chest like a board, with the ends of the strap in the air. Now it is bent round the winner: the gold plate in front, the strap closed at the back, in the size of their own waist (measured on the skin of all 15 bodies).
+  - A reigning champion walks out with the belt on, like Ben in the owner's photo, and takes it off for the fight.
+  - A champion who wins hears AND STILL... CHAMPION! instead of AND NEW.
+- **A takedown is framed standing first** and the camera follows both down. TAKEDOWN! used to lie over the head of a tall fighter.
+
+### Knockdowns, stoppages and the round break (`FightSim.cs`, `AnimatedFighterRig.cs`, `OctagonFightDirector.cs`)
+- **A fall ends where the body lies.** The fall animations carry the body up to 1.6 m, but the simulation left the fighter where they were hit. So they slid back to that spot to get up, the other fighter pounced on an empty piece of canvas, and a fall near the fence went through it. The simulation now moves them along the path measured from each animation, and the fence stops it.
+- **Knockdowns:** a shot to the head puts them on their back; they prop themselves up on their hands and get up from where they lie. A body shot folds them onto their knees until they can stand. Both used to end with a pop to their feet.
+- **The pounce goes to the body.** The fighter who was down used to stand up and be taken down again. It now works from where they really land (2.9 m away, was 1.9 m), for the player and the CPU. The attacker dives in and lands in the guard, while the one on the mat waits with the hands and the knees up.
+- **Stopped on the mat:** the beaten fighter stays where the last shot left them. They used to be back on their feet for a moment and fall over. The winner gets up, steps clear and celebrates.
+- **The final bell on the mat:** both get up, the top fighter first. They used to pop to their feet inside each other.
+- **The round break:** both fighters walk back to their corners and catch their breath; they stood frozen in their last pose for six seconds. The ring card girl walks round the far side with the card for the next round over her head (`UI/Cards`, drawn by `Tools/round_cards.py`), on the way that keeps her clear of both fighters. The stats come up once she has been seen.
+- After a decision the beaten fighter walks off and the winner celebrates.
+- The names in the round-break and results panels sit over their own column, clear of the first row.
+
+### The picture on phones (`OctagonFightDirector.cs`, `FightFx.cs`)
+- Phones have always started on PERFORMANCE: 30 fps, 80 % resolution, no shadows, no bloom or depth of field, two of the four rig lights, half the crowd. That start value was saved as if the player had picked it. Now only a preset picked by hand is saved (`octagon.graphics`), and the start depends on the device (`StartQuality`): BALANCED on iPhones and iPads with 4 GB of memory or more and Android phones with 6 GB or more, PERFORMANCE below that, QUALITY on a computer.
+- A phone that stays under 43 fps for five seconds of a fight steps down one preset by itself (`TooSlow`), unless the player picked one. The frame-rate setting 30 is respected.
+- **Whole bodies on phones:** the project's quality level for phones let two bones move each point of the skin, where the fighter models need four. Points of the skin were up to 7.5 cm off: armpits looked torn and spikes of skin stuck out at the waist, on phones only, since Build 003 (`ProjectSettings/QualitySettings.asset`, level Mobile: `skinWeights` 2 to 4). A new check compares the skin on both levels.
+- Phone shadows: the phone's render profile spreads one 1024-pixel shadow map over 50 m, so shadows were faint blocks beside the feet. The built game shortens that to 14 m (`PhoneProfile`); the settings asset in the project is unchanged.
+- **The stands are people now:** spectators have heads, shoulders and skin tones, look about, put their arms up for a walkout, a big shot or a knockdown, and sit behind a low wall. They were capsules, at 832 triangles each (more than the arena, the cage and both fighters together); a figure takes 152. The cage goes into the shadow map on QUALITY only.
+- **Contact shade:** limbs darken the canvas where they touch it or nearly touch it, on every preset: one soft capsule per limb, one mesh, one draw call. Without it a fighter on the ground seemed to float over the bright mat, most of all without shadows.
+
+### The centre logo on the mat (`ArenaBuilder.cs`)
+- The owner's centre logo sat on the canvas as a solid black disc about 3 m across. The centre of a runtime copy is now printed like screen-print ink: the black becomes a charcoal wash with the canvas showing through. The owner's file is unchanged.
+
+### Touch controls (`OctagonTouchLayout.cs`, `OctagonHudFeel.cs`, `PlayerInput.cs`)
+- Four layouts, picked in the layout editor:
+  - **STRIKE WHEEL**, the new default, from the owner's radial pad concept: JAB in the middle of a pad under the resting thumb with CROSS, HOOK and UPPER round it, BLOCK and SLIP under the thumb's pivot, kicks and the grab round the outside, and LEVEL on the stick side. The pad is clear glass with a thin red rim that turns gold while a counter window is open;
+  - **PRO ARC**, Build 006's two arcs round BLOCK;
+  - **SWIPE PAD**: tap, swipe and hold gestures for the punches and block;
+  - **DIAMOND**: the four punches as a gamepad's face buttons.
+- A translucent floating stick that is see-through until a thumb is on it.
+- SLIP is a sway pad (tap, or flick left, right or down), and a quick tap on LEVEL latches it.
+- **No dead gaps:** a thumb that lands just beside a button, or between two, presses the closest one. It used to press nothing, which feels like a dropped punch.
+- The customizer, from the owner's concept: drag, pinch to resize, size and opacity sliders, grid snap, haptics on or off, left-handed, RESET, CANCEL and SAVE & DONE.
+- Saved layouts switch to STRIKE WHEEL once, keeping their size, opacity and hand; their own edits stay in the other presets.
+- The CONTROLS button in the settings and on the pause screen goes through all four layouts.
+
+### Pause screen and training (`OctagonHudPause.cs`)
+- **How to fight, for the device in your hands:** the touch buttons of the chosen layout, a gamepad's buttons or the keyboard's keys, with the new moves (power punches, parries, slips, counters). It used to list keyboard keys on a phone.
+- The menu and the help sit side by side on any screen. The old screen ran off both sides of a 4:3 tablet.
+- **The fight waits for you:** a phone call or the home gesture puts it on the pause screen.
+- Training shows one move at a time to try, and no longer an empty "CPU:" line.
+
+### Create a fighter (`OctagonFightDirector.Stage.cs`, `FighterHair.cs`, `FighterLook.cs`, `PortraitBooth.cs`)
+- **You see the fighter you are making.** They stand in the octagon next to the menu and every choice shows at once. The camera moves in on the head for HAIR and on the waist for SHORTS; drag, or use the right stick, to turn them. On a 4:3 tablet the details move to a strip under the fighter.
+- **10 hair styles or a shaved head, in 9 colours:** buzz cut, crew cut, high fade, mohawk, curls, man bun, cornrows, ponytail, afro and slick back.
+  - The hair is built from strands instead of one smooth shell: short hair, curls and the afro are stacked layers of strands, the cornrows are modelled braids, and the mohawk is strand cards on a solid core.
+  - The hairline, the stubble at the roots and the fades are painted on the skin and follow each body's own hairline (37 to 49 degrees up the forehead; the first cut put every hairline at 32, like a swim cap).
+  - The strands rise out of the skin just inside that painted edge, and short crops have lighter and darker tufts. From a few metres away a black buzz cut had looked like a smooth cap with a zigzag edge.
+- **10 shorts colours in 4 patterns** (solid, side stripe, trim, two-tone), with a waistband, a hem, stitching and cloth folds. The masks have twice the resolution of the first cut and soft edges.
+- **The finished fighter gets their own pictures:** a head shot on the career screens, the fight HUD and the results, and a full-body shot in the fight stance on the tale of the tape. Invented opponents get them too, and never look like the player's twin: not the same hair style, and not the same shorts colour.
+- **CHANGE LOOK in the career** (under NEWS FEED): new hair, hair color and shorts for the fighter of a running career, with new pictures. A career from Build 006 keeps going, and its fighter no longer has to stay bald.
+- **Clean skin on every fighter.** Crease lines ran over foreheads and ears, a hard-edged strip down the nose, and hard-edged patches lay on the backs, on the created bodies, the roster and the ring card girl:
+  - every texture island had its own vertex normals, up to 90 degrees apart at one spot; the import now joins them (`OctagonArtPipeline.SmoothSeams`);
+  - the light maps disagreed by 17 to 24 degrees across those seams; `Tools/mend_seams.py` brings both sides to their average (less than 1 degree left). `-labMoves bodies` films every body from close up.
+- The title belt's light map was upside down, so its raised letters were lit from below.
+
+### Tools and tests
+- `Tools/venue_glb_to_fbx.py` (Blender 4.2) turns the owner's arena and cage GLBs into game-ready FBX; `Tools/venue_textures.py` extracts their maps and replaces the logos; **Octagon Clash > Set Up Venue Import** (`OctagonVenueImport.cs`) sets the import settings and makes the URP materials.
+- New labs (`OctagonCIBuild007.cs`, `-labMoves venue,walkout,guard,mount,clinch,look,create`):
+  - the venue's bounds against the measured layout, and both walk paths raycast against the arena's ramps;
+  - the ramp walkout: walking clip, hidden fighter, letterbox, each fighter on their own ramp, the tale of the tape, cut counts, and that the first frame after a cut is lit like the next;
+  - ground, clinch and look checks;
+  - the create screen: the fighter stays clear of the menu on wide and 4:3 screens and when the screen changes shape, the close-ups, turning by hand, the pictures (solid, not cut off, saved and reloaded with the career), and the hair's cost (at most about 24,000 vertices a fighter).
+- The full CI runs the ramp walkout when the venue is present, and the old walkout checks when it is not.
+- A gait meter for anyone who walks (both corners and the ring card girl): the front foot must change at least three times and the planted foot may slide at no more than 30% of the walking speed. The old check only looked at the clip's name, so it passed while the fighters glided. `-labMoves walkout` also films each walk as a strip.
+- Ground lab with the roles swapped (`-labMoves swap_guard_idle,...`): Clepto on top of TP, to check the guard wraps whichever fighter is on top.
+- The clinch lab checks that who is in control reads at a glance: the dominant fighter's spine near upright and the held fighter's bent at least 15 degrees more. It is measured on the spines because TP (1.93 m), held by Clepto (1.80 m), has a bowed head level with Clepto's. The first cut failed it: the held fighter barely bent, so the dominant one stooped to reach the head and on screen looked like the one being held.
+- `-labMoves sim` runs the Build 007 sim checks alone, without the full capture.
+- `-labMoves finish` films the hit flash, the clinch knee and a knockout by each corner. It checks that the fighter going down stays in view of both replay cameras, that a tap skips the replay, and that it moves on to the results. It also films:
+  - stoppages in the guard, in the mount and off the back, and the final bell on the mat;
+  - knockdowns to the head and the body, the pounce, and falls with the back to the fence: the body is drawn within 0.4 m of where the simulation has it, stays inside the cage and gets up where it lies;
+  - a whole round break: both fighters reach their corners, their feet step, nobody walks through anybody, and the ring card girl has her card;
+  - the broadcast wipe: the replay starts, and the ring card girl appears, only while it hides the picture;
+  - the sound of a body landing: once, within a sixth of a second of the hips reaching the mat, for every kind of fall.
+- `-labMoves sweep` films both reversals both ways round and checks that nobody stands up, that the bodies stay together and that nothing jumps. The full run includes it, and a knockout in round two whose replay must show that knockout.
+- `-labMoves pops` plays CPU fights frame by frame and lists every moment a fighter's hips or head moved further in one frame than a body can, with the move it came from. The full run includes two shorter fights.
+- `-labMoves replays` judges the second replay camera over 36 finishes: six kinds, by either fighter, in the middle and by the fence.
+- `-labMoves takedown` films a shot (both ways round and by the fence), a trip and a shot that is sprawled on. It also films a grab that misses. It checks that the attacker stays in front of the other fighter all the way into the guard, that the hands get to the legs, that the other one is carried down, that nobody jumps or pops up, and that the camera keeps the head of the one who goes down under the callout. The full run includes it.
+- `-labMoves kocam` films eight finishes with the finish camera: knockouts by either corner in the middle and by the fence, a head kick, and stoppages in the guard and the mount. It checks that heads stay under KNOCKOUT!, that gloves and feet stay between the black bars, that the lens keeps its distance, that nothing hides the beaten fighter, and that the shot ends on the winner's face. The full run includes it.
+- `-labMoves belt` puts the title belt on every body while they celebrate and films it from the front, the side and behind. It checks that the belt lies on the skin all the way round, neither in it nor off it. `-labMoves waists` prints the outlines its sizes come from.
+- `-labMoves framing` puts the fighters in nine places and situations (the middle, along the fence, a knockdown, the clinch, the guard) and checks that the heads are under the callouts and the feet in the picture.
+- `-labMoves reel` makes the frames of a short film: the walkouts, the create screen, and the best moments of several CPU-against-CPU fights.
+- **Simulated fingers:** the CI now presses every button of every layout, left- and right-handed, through the same touch code as a phone. It also checks the gaps between buttons, the stick, the SLIP flicks, the LEVEL tap, dragging and pinching in the customizer, and the taps that skip the walkout and the replay.
+- The model tools no longer leave the export folder's path inside the FBX files.
+- `-labMoves controls` checks the touch layouts, the pause screen (inside the screen for every device, on a phone and on a 4:3 tablet), the fight bars and fighter select (nothing on top of anything else, on both shapes), the app going to the background and the replay's ground data; `-labMoves tablet` takes pictures of the main screens on a 4:3 tablet.
+- `-labMoves session` plays several evenings in a row (walkouts, fights, ceremonies, the create screen, menus) and checks that no textures, meshes, materials or objects are left behind.
+- The full run takes over ten minutes, so two copies of the project can share it: `-octagonPart 1` runs the rules tests and the older captures, `-octagonPart 2 -octagonSettings "<name>"` the Build 007 checks with its own saved settings.
+- Two capture traps fixed in the test renders (the game itself was never affected):
+  - Build 006 made the lab captures re-skin on every render; the full CI's captures still showed the skin's old pose (the ground shots showed TP's legs straight out while the bones wrapped the waist), and now re-skin too;
+  - the first render after the test camera is moved by hand came out dark round the cage; stills now render one warm-up frame.
+- Older tests brought up to date: the guard tests raise the guard before the punch (a block raised during the punch's last 0.16 s is now a parry, checked by the Build 007 tests), and the soak checks allow strikes off the back, which use the clinch's short punch and elbow.
+- The career walkout capture drove the old in-cage walkout helper, so with the arena in it showed an empty corner of the arena; it now steps the ramp walkout like the game does.
+
+### Fixes
+- A takedown shot was allowed from 12 stamina but cost 15, and a trip from 10 but cost 12, which could push stamina below zero. Both now stop at zero.
+- Replays leave nothing out: the bridges, the escapes and the pass to mount were missing from a ground fight's replay.
+- Small labels were drawn in a bold font with a fake bold on top, which filled the letters in. It showed most on the create screen.
+- The knockdown prompt says OPPONENT DOWN. It said HE'S DOWN in the women's division too.
+- On a 4:3 tablet the fighter photos on fighter select lay over both corner panels, and BACK was half under the next button. Everything now fits side by side, and the tale of the tape's plate shrinks to fit between the two pictures.
+- On a keyboard, S with Q or E pulls straight back, like the right stick and the SLIP button already did.
+- The title screen, the fight HUD's corner stamp and the old menu still said BUILD 006. They now read one constant, and the CI checks it against the player's build number.
+
 ## Build 006 — Fight Feel 0.6.0 (preview branch `build-006/fight-feel`, from Build 005 `5e6a9f8`)
 The fighting itself, after the first iPhone test: punches rebuilt from body mechanics, gloved fists instead of open hands, smoother transitions and a redesigned touch cluster. The fight rules and the startup sequence are unchanged.
 

@@ -1,8 +1,8 @@
-# Art provenance — Build 003
+# Art provenance
 
-Every binary asset added in Build 003, where it came from, how it was converted, and what still needs a permission check. The owner (Christopher Hoffman, "Clepto") asked for "my glb models and fbx animations … along with all my gfx and logos and app icons" to be in the game. That request is the owner's confirmation for the Motor City MMA logos used below.
+Every binary asset in the game, by the build that added it: where it came from, how it was converted, and what still needs a permission check. The owner (Christopher Hoffman, "Clepto") asked for "my glb models and fbx animations … along with all my gfx and logos and app icons" to be in the game. That request is the owner's confirmation for the Motor City MMA logos used below.
 
-All binaries are stored in Git LFS (`.gitattributes`: `*.fbx`, `*.png`, `*.ttf`).
+All binaries are stored in Git LFS (`.gitattributes`: `*.fbx`, `*.png`, `*.jpg`, `*.ogg`, `*.ttf` and the other binary types).
 
 ## Fighter models — `Assets/TBC/Octagon/Art/Fighters/<key>/`
 | Source | Babylon repo `officialclepto/octagon-clash` (read-only clone, commit `c3b2549`), `www/models/<key>.js`: base64 GLBs embedded in JS |
@@ -16,7 +16,7 @@ All binaries are stored in Git LFS (`.gitattributes`: `*.fbx`, `*.png`, `*.ttf`)
 The Babylon repository is public and already contains these models. They are likenesses of real people (Clepto, TP, the Kenny brothers, Hayden Smith, Joseph Hayden, Blake Bennett, James Sargent, Justus Hornbuckle, Courtney). **Get each person's written permission before any public store release.** Clepto's beanie, beard, blonde-ended locs and tattoos are his identity and are kept as modelled.
 
 ## Animations — `Assets/TBC/Octagon/Art/Animations/`
-45 Mixamo FBX downloads from the owner's `Downloads` folder, renamed (for example `Lead Jab (1).fbx` → `Lead_Jab.fbx`, `Illegal Knee.fbx` → `Clinch_Knee.fbx`). The 35 clips used by the owner's earlier Unity attempt (`C:\Users\cmhof\OctagonClash`) were checked by SHA-1 against these downloads. Unity imports each one as Humanoid with a mirrored copy (`_M`).
+45 Mixamo FBX downloads from the owner's `Downloads` folder, renamed (for example `Lead Jab (1).fbx` → `Lead_Jab.fbx`, `Illegal Knee.fbx` → `Clinch_Knee.fbx`). The 35 clips used by the owner's earlier Unity attempt (the local `OctagonClash` folder) were checked by SHA-1 against these downloads. Unity imports each one as Humanoid with a mirrored copy (`_M`).
 
 Mixamo animations are free to use in games, but Adobe's terms do not allow redistributing the raw files as standalone assets. **This repository is public, so anyone can download these FBX files from it.** Before sharing the repository more widely, make it private, or keep `Art/Animations` out of the public history. The Babylon repository already publishes the same motion as baked JSON.
 
@@ -57,6 +57,27 @@ Anton Regular and Barlow Condensed Bold (SIL Open Font License 1.1), the Babylon
 |---|---|
 | Fighter gloves (fist, thumb, wrist cuff, strap) | Generated in code at runtime by `Runtime/Presentation/FighterGloves.cs`. Each model's wrist radius was measured from its own `Art/Fighters/<key>/<key>.fbx` with a Blender 4.2 script: the widest forearm section 5–35% of the way to the elbow, in units of forearm length. The FBX files are unchanged. |
 | Touch button art (face, gloss, ring, glow) | Generated in code by `Runtime/UI/OctagonHudArt.cs`. The icons are still the owner's Babylon icons in `Resources/Octagon/UI/Icons`. |
+
+## Build 007 — arena, cage, roster photos and shorts masks
+| Asset | Source |
+|---|---|
+| `Resources/Octagon/Venue/arena.fbx` and `arena_*` textures | **The owner's Meshy AI model**, sent on 2026-12-18: `Meshy_AI_MMA_Arena_with_Walkout_Ramps_20261218_image-to-3d-texture.glb` (161.6 MB, SHA-1 `8150a2d51006…`). `Tools/venue_glb_to_fbx.py` (Blender 4.2) scales it 12×, turns it 180° so the ramps are behind the cage, removes the faces hidden under the stage and decimates it from 4.2 million to 150,000 triangles. `Tools/venue_textures.py` extracts its maps (albedo 2048, normal, metallic/smoothness and a new emission map at 1024). |
+| UFC logos on the arena texture | The model was generated from a photo of a UFC event and carried its logos. **All of them are painted out.** Seven are replaced with the owner's Motor City MMA board art (`UI/board.png`); three that were cut by UV seams or only partly visible are erased. The game contains no UFC marks. |
+| `Resources/Octagon/Venue/cage.fbx` and `cage_*` textures | **The owner's Meshy AI model**, sent on 2026-12-18: `Motor_City_MMA_Cage.glb` (63.2 MB, SHA-1 `ab6e93d9533b…`). Scaled so its rail line is the game's fence line (5.81×), turned 22.5° to match the simulation's octagon, its own mat and the ends of its net removed (the game's mat with the owner's canvas and the game's chain-link show instead), decimated from 1.3 million to 70,000 triangles. |
+| `Art/Animations/Walk_Forward.fbx` | The "Walking" action of **the owner's Meshy model of Clepto**, `Meshy_AI_Cash_Out_Champion_20261212_animate (1).glb` (13.3 MB, SHA-1 `5afcdb7d8292…`), from the owner's `Downloads` folder. `Tools/meshy_clip_to_fbx.py` (Blender 4.2) exports the 28-bone armature and that one action on a T-pose rest, without the mesh. Used for the walkouts and the ring card girl. |
+| `arena_Mat.mat`, `cage_Mat.mat` | URP Lit materials made by **Octagon Clash > Set Up Venue Import** (`Editor/OctagonVenueImport.cs`). |
+| `Resources/Octagon/UI/Portraits/<key>.png` for tp, ben, joseph, shane, justus, blake, james, hayden | **The owner's photos of the roster**, sent on 2026-12-18. `Tools/photo_cards.py` crops head to waist at 4:5 (400×500) with feathered edges. They replace the Babylon renders; the old portraits are in this repository's history. Of the two photos of Ben, the one with the Motor City belt is used: the other shows a UFC belt. |
+| `Resources/Octagon/UI/Poses/<key>.png` (same 8 fighters) | The same photos, whole, 960 px tall with feathered edges (`Tools/photo_cards.py`). Shown on the tale of the tape and the versus screen. |
+| `Resources/Octagon/UI/Poses/<key>.png` for clepto, chris, cf_ath, cf_fem, cf_heavy, cf_lean, cf_mid | Generated: the game's own 3D models in the fight stance, rendered and cut out by `Runtime/Presentation/PortraitBooth.cs` (the `poses` lab). Placeholders until there are photos. |
+| `Resources/Octagon/ShortsMasks/<body>.png` (cf_ath, cf_fem, cf_heavy, cf_lean, cf_mid) | Generated: baked in Blender 4.2 by `Tools/shorts_mask.py` from each created-fighter body's own FBX and albedo (shorts fabric, side stripe, waistband and hem). |
+| `Resources/Octagon/ScalpMaps/<body>.png` and `<body>_shape.txt` (same 5 bodies) | Generated: baked in Blender 4.2 by `Tools/scalp_map.py` from the same FBX and albedo files (which spot of the scalp each texel is, and the shape of the skull). |
+| `Art/Fighters/<body>/<body>_albedo.png`, `_normal.png`, `_metal_smooth.png` (the roster, the 5 created-fighter bodies and the ring card girl) | The Babylon models' own textures with their island edges mended in Blender 4.2 by `Tools/mend_seams.py`. Nothing is added; the originals are in this repository's history. |
+| `Resources/Octagon/UI/Cards/card_2.png` … `card_5.png` | Generated: the ring card girl's round cards, drawn by `Tools/round_cards.py` with the game's Anton font. |
+| Hair (10 styles) and the pictures of created fighters | Generated in code at runtime by `Runtime/Presentation/FighterHair.cs` and `PortraitBooth.cs`. No hair assets. |
+
+**Permissions to confirm before any public store release:**
+- **Meshy licence (arena, cage and the walk).** Meshy's terms depend on the plan the models were made on ([Meshy pricing](https://meshy.ai/pricing), [Meshy docs: pricing and credits](https://docs.meshy.ai/en/webapp/pricing), read 2026-12-18). On the free plan the output is licensed CC BY 4.0: commercial use is allowed with credit to Meshy. On a paid plan the licence is private and the owner owns the output. Neither page says whether models made on the free plan change licence after an upgrade. Confirm which plan was used; if it was the free plan, add a Meshy credit to the game's credits.
+- **Likenesses.** The roster photos are real people, like the models before them. Get each person's written permission before any public store release (see Build 003 above). This repository is public, so the photos can be downloaded from it.
 
 ## Not used
 - `E:\UNITY GAMES\TBC-Legacy-Staging\Unleashed` GLBs, `Downloads\Clepto07` and `Clepto_Rig0x`. These belong to the Unleashed project (Clepto in street clothes), not Octagon Clash.

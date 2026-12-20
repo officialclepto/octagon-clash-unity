@@ -1,0 +1,211 @@
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TBC.Octagon
+{
+    /// <summary>
+    /// The pause screen: the menu on the left, and on the right how to fight with the device in use (the touch buttons by their
+    /// names, or a gamepad's buttons, or the keyboard's keys). Build 007: it is laid out from the width of the screen (the
+    /// buttons and the help ran off both sides of a 4:3 tablet), and the help covers power punches, parries and slips.
+    /// </summary>
+    public sealed partial class OctagonHud
+    {
+        readonly Btn[] pauseBtns = new Btn[3];
+        Btn pQuality, pSound, pControls, pLayout;
+        RectTransform pausePanel;
+        Text pauseTitle, pauseHelpTitle, pauseHelp;
+
+        void BuildPause()
+        {
+            var shade = Img(pauseRoot.transform, "Shade", new Color(0, 0, 0, .62f), null); Stretch(shade.rectTransform, -400, -400, -400, -400);
+            pauseTitle = Big(pauseRoot.transform, "PAUSED", 50, TextAnchor.MiddleLeft, Color.white);
+            Btn Row(string label, string action, int size)
+            {
+                var b = MakeButton(pauseRoot.transform, label, new Vector2(.5f, 1), Vector2.zero, new Vector2(400, 70), false, false, size, menuButtons);
+                b.click = () => OnAction?.Invoke(action);
+                return b;
+            }
+            pauseBtns[0] = Row("RESUME", "resume", 26);
+            pauseBtns[0].idle = new Color(.62f, .08f, .12f, .95f); pauseBtns[0].bg.color = pauseBtns[0].idle;
+            pauseBtns[1] = Row("RESTART FIGHT", "restart", 22);
+            pauseBtns[2] = Row("FIGHTER SELECT", "select", 22);
+            pQuality = Row("QUALITY", "quality", 20);
+            pSound = Row("SOUND", "mute", 20);
+            pControls = Row("CONTROLS", "controls", 20);
+            pLayout = Row("EDIT TOUCH LAYOUT", "layout", 20);
+
+            pausePanel = Anchored(pauseRoot.transform, "How to fight", new Vector2(.5f, 1), Vector2.zero, new Vector2(820, 640));
+            var glass = Img(pausePanel, "Glass", new Color(.012f, .016f, .03f, .86f), rounded); Stretch(glass.rectTransform, 0, 0, 0, 0);
+            var line = Img(pausePanel, "Accent", new Color(.84f, .11f, .16f), null);
+            line.rectTransform.anchorMin = new Vector2(0, 1); line.rectTransform.anchorMax = new Vector2(1, 1);
+            line.rectTransform.offsetMin = new Vector2(10, -3); line.rectTransform.offsetMax = new Vector2(-10, 0);
+            pauseHelpTitle = Big(pausePanel, "HOW TO FIGHT", 28, TextAnchor.UpperLeft, Color.white); Stretch(pauseHelpTitle.rectTransform, 24, 14, 24, 0);
+            pauseHelp = Label(pausePanel, "", 21, TextAnchor.UpperLeft, new Color(.86f, .91f, 1f), FontStyle.Normal); Stretch(pauseHelp.rectTransform, 24, 62, 24, 16);
+            pauseHelp.supportRichText = true; pauseHelp.lineSpacing = 1.06f;
+            // as large as the panel allows: a narrow tablet gets smaller letters instead of losing the last lines
+            pauseHelp.resizeTextForBestFit = true; pauseHelp.resizeTextMinSize = 13; pauseHelp.resizeTextMaxSize = 26;
+            pauseHelp.verticalOverflow = VerticalWrapMode.Truncate;
+            LayoutPause();
+        }
+
+        /// <summary>Menu and help side by side in the middle of the screen, as wide as the screen allows.</summary>
+        void LayoutPause()
+        {
+            if (pausePanel == null) return;
+            float w = Mathf.Min(1290f, Mathf.Max(760f, safe.rect.width) - 44f), h = Mathf.Max(600f, safe.rect.height);
+            float col = Mathf.Clamp(w * .31f, 270f, 390f), gap = 26f, x = -w * .5f + col * .5f;
+            Place(pauseTitle.rectTransform, new Vector2(.5f, 1), new Vector2(x, -54), new Vector2(col, 60));
+            float y = 96f;
+            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pQuality, pSound, pControls, pLayout })
+            {
+                if (!b.rt.gameObject.activeSelf) continue; // a career fight has no RESTART
+                bool main = b == pauseBtns[0] || b == pauseBtns[1] || b == pauseBtns[2];
+                float tall = main ? 72f : 62f;
+                Place(b.rt, new Vector2(.5f, 1), new Vector2(x, -y - tall * .5f), new Vector2(col, tall));
+                y += tall + (b == pauseBtns[2] ? 24f : 10f);
+            }
+            float wide = w - col - gap, high = Mathf.Min(h - 56f, 660f);
+            Place(pausePanel, new Vector2(.5f, 1), new Vector2(w * .5f - wide * .5f, -28f - high * .5f), new Vector2(wide, high));
+        }
+
+        public void SetPause(string quality, bool muted)
+        {
+            pQuality.label.text = quality; pSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
+            pControls.label.text = "CONTROLS: " + SchemeLabel;
+            pauseHelpTitle.text = Device == PromptDevice.Touch ? "HOW TO FIGHT  ·  TOUCH" : Device == PromptDevice.Gamepad ? "HOW TO FIGHT  ·  GAMEPAD" : "HOW TO FIGHT  ·  KEYBOARD";
+            pauseHelp.text = FightHelp(Device, SchemeId);
+            LayoutPause();
+        }
+
+        /// <summary>How to fight, with the names of the controls on this device.</summary>
+        public static string FightHelp(PromptDevice device, string scheme)
+        {
+            var s = new StringBuilder(1400);
+            void P(string control, string what)
+            {
+                if (s.Length > 0) s.Append("\n<size=7>\n</size>");
+                s.Append("<color=#ffd27a>").Append(control).Append("</color>   ").Append(what);
+            }
+            const string load = "Hold one to load a power punch, let go to throw it.";
+            const string grab = "Clinch up close, shoot a takedown from mid range. It also sprawls, and pounces on a knockdown.";
+            switch (device)
+            {
+                case PromptDevice.Touch:
+                    if (scheme == "swipe") P("PAD", "Tap: jab. Swipe up: cross, sideways: hook, down: uppercut. Hold: block.");
+                    else P("JAB · CROSS · HOOK · UPPER", "Tap to punch. Hold one to load a power punch, let go when the ring is full.");
+                    P("KICK · LOW KICK", "A kick to the body, a kick to the leg.");
+                    P("LEVEL", "Tap it and punches go to the body and KICK to the head. Tap again to switch back.");
+                    if (scheme == "swipe") P("PARRY", "Start the block just before a punch lands to knock it away.");
+                    else P("BLOCK", "Hold to guard. Press it just before a punch lands to parry. With LOW KICK it checks a low kick.");
+                    P("SLIP", "Tap it, or flick it left, right or down to pick the way you go.");
+                    P("GRAB", grab);
+                    P("COUNTER", "After a parry, a slip or a check the punches glow gold. Hit back at once, it hurts more.");
+                    break;
+                case PromptDevice.Gamepad:
+                    P("X · Y · B · RB", "Jab, cross, hook, uppercut. " + load);
+                    P("A · RT", "Body kick, low kick.");
+                    P("LB", "Hold it and punches go to the body, the kick to the head and the block covers the body.");
+                    P("LT", "Hold to guard. Press it just before a punch lands to parry. With RT it checks a low kick. Tap it in your own windup to feint.");
+                    P("RIGHT STICK", "Flick left or right to slip, down to pull back.");
+                    P("D-PAD DOWN", grab);
+                    P("D-PAD UP", "Switch stance.");
+                    P("COUNTER", "After a parry, a slip or a check, hit back at once: it hurts more.");
+                    break;
+                default:
+                    P("W A S D", "Move. W always goes toward your opponent.");
+                    P("J · K · U · I", "Jab, cross, hook, uppercut. " + load);
+                    P("O · L", "Body kick, low kick.");
+                    P("SHIFT", "Hold it and punches go to the body, the kick to the head and the block covers the body.");
+                    P("SPACE", "Hold to guard. Press it just before a punch lands to parry. With L it checks a low kick. Tap it in your own windup to feint.");
+                    P("Q · E", "Slip left or right. With S held: pull back.");
+                    P("G", grab);
+                    P("X · R · M", "Switch stance, restart the fight, sound on or off.");
+                    P("COUNTER", "After a parry, a slip or a check, hit back at once: it hurts more.");
+                    break;
+            }
+            P("COMBOS", "Jab → cross, hook or a kick.  Cross → hook or a kick.  Hook → cross, uppercut or a kick.");
+            return s.ToString();
+        }
+
+        /// <summary>Training: one move at a time to try, in the words of the device in use.</summary>
+        public string TrainingTip(float time)
+        {
+            bool touch = Device == PromptDevice.Touch, swipeOn = touch && SwipeScheme;
+            switch ((int)(Mathf.Max(0f, time) / 7f) % 5)
+            {
+                case 0: return swipeOn ? "Swipe up, sideways or down on the pad for the power hands." : "Hold a punch to load it, then let go: POWER PUNCH.";
+                case 1: return swipeOn ? "Start a block just before a punch lands: PARRY." : "Press " + Key("block") + " just before a punch lands: PARRY.";
+                case 2: return touch ? "Flick SLIP left, right or down." : Device == PromptDevice.Gamepad ? "Flick the right stick to slip, down to pull back." : "Slip with Q and E. With S held you pull back.";
+                case 3: return touch ? "Punches glowing gold? Counter now!" : "Hit back right after a parry or a slip: COUNTER.";
+                default: return touch ? "Tap LEVEL to switch between head and body." : "Hold " + Key("level") + " to punch to the body.";
+            }
+        }
+
+        // ------------------------------------------------------------ tests
+        Rect InSafe(RectTransform rt)
+        {
+            var c = new Vector3[4]; rt.GetWorldCorners(c);
+            Vector3 a = safe.InverseTransformPoint(c[0]), b = safe.InverseTransformPoint(c[2]);
+            return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
+        }
+
+        /// <summary>CI: the fighters' bars and the clock must not touch, and on fighter select the corner panels, the photos and the
+        /// buttons must keep clear of each other.</summary>
+        public string DebugLayoutProblems()
+        {
+            Canvas.ForceUpdateCanvases();
+            var bad = new StringBuilder();
+            var parts = new System.Collections.Generic.List<(string name, Rect r)>();
+            if (screen == "fight") { FitBars(); parts.Add(("red bars", InSafe(barGroup[0]))); parts.Add(("blue bars", InSafe(barGroup[1]))); parts.Add(("clock", InSafe(clockT.transform.parent as RectTransform))); }
+            else if (screen == "select")
+            {
+                LayoutSelect();
+                parts.Add(("red panel", InSafe(selPanel[0]))); parts.Add(("blue panel", InSafe(selPanel[1])));
+                foreach (var (n, b) in new[] { ("BACK", backBtn), ("PICKING", sideBtn), ("RANDOM", randomBtn), ("LOOK", lookBtn), ("ROUNDS", roundsBtn), ("CPU", cpuBtn), ("FIGHT", startBtn) })
+                    if (b.rt.gameObject.activeSelf) parts.Add((n, InSafe(b.rt)));
+                for (int i = 0; i < tiles.Count; i++) if (tiles[i].rt.gameObject.activeSelf) parts.Add(("photo " + (i + 1), InSafe(tiles[i].rt)));
+            }
+            Rect full = safe.rect;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var r = parts[i].r;
+                if (r.xMin < full.xMin - 1 || r.xMax > full.xMax + 1 || r.yMin < full.yMin - 1 || r.yMax > full.yMax + 1) bad.Append(parts[i].name).Append(" off screen; ");
+                for (int k = i + 1; k < parts.Count; k++)
+                {
+                    var q = parts[k].r;
+                    float ox = Mathf.Min(r.xMax, q.xMax) - Mathf.Max(r.xMin, q.xMin), oy = Mathf.Min(r.yMax, q.yMax) - Mathf.Max(r.yMin, q.yMin);
+                    if (ox > 2f && oy > 2f) bad.Append(parts[i].name).Append(" over ").Append(parts[k].name).Append($" by {Mathf.Min(ox, oy):0}; ");
+                }
+            }
+            return parts.Count == 0 ? "nothing to check on " + screen : bad.ToString();
+        }
+
+        /// <summary>CI: parts of the pause screen that leave the screen or touch each other, and help text that does not fit.</summary>
+        public string DebugPauseProblems()
+        {
+            Canvas.ForceUpdateCanvases();
+            LayoutPause();
+            var bad = new StringBuilder();
+            Rect full = safe.rect, panel = InSafe(pausePanel);
+            void Inside(string name, Rect r) { if (r.xMin < full.xMin - 1 || r.xMax > full.xMax + 1 || r.yMin < full.yMin - 1 || r.yMax > full.yMax + 1) bad.Append(name).Append(" off screen; "); }
+            Inside("help", panel);
+            Rect last = default;
+            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pQuality, pSound, pControls, pLayout })
+            {
+                if (!b.rt.gameObject.activeSelf) continue;
+                var r = InSafe(b.rt);
+                Inside(b.label.text, r);
+                if (r.Overlaps(panel)) bad.Append(b.label.text).Append(" under the help; ");
+                if (last.width > 0 && r.Overlaps(last)) bad.Append(b.label.text).Append(" overlaps; ");
+                last = r;
+            }
+            var gen = new TextGenerator();
+            var set = pauseHelp.GetGenerationSettings(pauseHelp.rectTransform.rect.size);
+            gen.Populate(pauseHelp.text, set);
+            // characterCountVisible leaves out what did not fit; the generator counts tags as characters too
+            if (gen.characterCountVisible < pauseHelp.text.Length - 2) bad.Append($"help cut off ({gen.characterCountVisible} of {pauseHelp.text.Length}); ");
+            return bad.ToString();
+        }
+    }
+}

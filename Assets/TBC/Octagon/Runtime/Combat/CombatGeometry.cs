@@ -20,6 +20,13 @@ namespace TBC.Octagon
 
         public struct Posture { public float dip, lateral, forward; }
 
+        /// <summary>Build 007: on the knees after a shot that was stopped. (A grab that missed is in the same mode for a moment, on its feet.)</summary>
+        public static bool OnKnees(FighterState f) => f.mode == FighterMode.Stuffed && f.modeDuration > .4f;
+
+        /// <summary>Build 007: 0 to 1 and back to 0 within the mode. After a sprawl both fighters were upright again in a single frame.</summary>
+        public static float DownAndUp(FighterState f, float down, float up) =>
+            Smooth(f.modeTime / down) * (1f - Smooth((f.modeTime - (f.modeDuration - up)) / up));
+
         /// <summary>Standing posture offsets driven by state (slips move the head, level changes lower it).</summary>
         public static Posture GetPosture(FighterState f)
         {
@@ -46,8 +53,30 @@ namespace TBC.Octagon
                     p.dip += .48f * k; p.forward += .30f * k;
                     break;
                 }
-                case FighterMode.Sprawl: p.dip += .34f; p.forward += .18f; break;
-                case FighterMode.Stuffed: p.dip += .55f; p.forward += .25f; break;
+                case FighterMode.Sprawl:
+                {
+                    float k = DownAndUp(f, .18f, .24f);
+                    p.dip += .34f * k; p.forward += .18f * k;
+                    break;
+                }
+                case FighterMode.ClinchEntry:
+                {
+                    float k = Smooth(f.modeTime / .20f);
+                    p.dip += .05f * k; p.forward += .12f * k;
+                    break;
+                }
+                case FighterMode.Stuffed:
+                    if (OnKnees(f))
+                    {
+                        float k = Smooth(f.modeTime / .15f), rise = 1f - Smooth((f.modeTime - (f.modeDuration - .30f)) / .30f);
+                        p.dip += Mathf.Lerp(.48f, .55f, k) * rise; p.forward += Mathf.Lerp(.30f, .25f, k) * rise;
+                    }
+                    else
+                    {
+                        float k = 1f - Smooth(f.modeTime / Mathf.Max(.01f, f.modeDuration));
+                        p.dip += .05f * k; p.forward += .12f * k;
+                    }
+                    break;
                 case FighterMode.Hitstun: p.forward -= .07f; p.dip += .02f; break;
                 case FighterMode.Blockstun: p.forward -= .03f; p.dip += .03f; break;
                 case FighterMode.Check: p.dip += .02f; break;

@@ -76,6 +76,12 @@ namespace TBC.Octagon
             }
         }
 
+        /// <summary>The front of the fist as a ball (0 left, 1 right): how far its middle is from the wrist, and how big it is.</summary>
+        public void Ball(int hand, out float ahead, out float size) { ahead = hands[hand].radius * 1.5f; size = hands[hand].radius * 1.22f; }
+
+        /// <summary>Where the knuckles of a glove point: the fist follows the hand, not the forearm.</summary>
+        public Vector3 Knuckles(int hand) => hands[hand].hand.rotation * hands[hand].fistRot * Vector3.forward;
+
         /// <summary>Folds the hands away and puts the gloves on: leather in <paramref name="leather"/>, strap in <paramref name="strap"/>.</summary>
         public void Attach(Color leather, Color strap)
         {

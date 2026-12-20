@@ -136,7 +136,7 @@ namespace TBC.Octagon
             Place(ts.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(1400, 40));
             tapT = Big(titleRoot.transform, "TAP TO START", 36, TextAnchor.MiddleCenter, Color.white);
             Place(tapT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 86), new Vector2(800, 60));
-            var tb = Label(titleRoot.transform, "BUILD 006 · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
+            var tb = Label(titleRoot.transform, "BUILD " + OctagonFightDirector.BuildNumber + " · NATIVE UNITY", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .5f), FontStyle.Normal);
             Place(tb.rectTransform, new Vector2(1, 0), new Vector2(-150, 20), new Vector2(280, 24));
             var any = MakeButton(titleRoot.transform, "", new Vector2(.5f, .5f), Vector2.zero, new Vector2(5000, 5000), false, false, 10, menuButtons);
             any.idle = any.active = new Color(0, 0, 0, 0); any.bg.color = any.idle;
@@ -199,6 +199,7 @@ namespace TBC.Octagon
             {
                 bool l = i == 0;
                 var panel = Anchored(selectRoot.transform, l ? "Red corner" : "Blue corner", new Vector2(l ? 0 : 1, .5f), new Vector2(l ? 200 : -200, 6), new Vector2(370, 600));
+                selPanel[i] = panel;
                 sidePlate[i] = Img(panel, "Plate", new Color(l ? .30f : .05f, .03f, l ? .05f : .25f, .72f), rounded); Stretch(sidePlate[i].rectTransform, 0, 0, 0, 0);
                 selSideT[i] = Label(panel, l ? "YOU · RED CORNER" : "OPPONENT · BLUE CORNER", 16, TextAnchor.UpperCenter, l ? new Color(1f, .5f, .5f) : new Color(.55f, .75f, 1f), FontStyle.Bold);
                 Stretch(selSideT[i].rectTransform, 0, 8, 0, 0);
@@ -230,6 +231,7 @@ namespace TBC.Octagon
             backBtn = MenuButton(selectRoot.transform, "BACK", new Vector2(0, 0), new Vector2(90, 40), new Vector2(140, 52), 22, "back");
             startBtn = MenuButton(selectRoot.transform, "FIGHT!", new Vector2(.5f, 0), new Vector2(310, 70), new Vector2(220, 92), 46, "start");
             startBtn.idle = Red; startBtn.active = Gold; startBtn.bg.color = Red;
+            selGrid = Anchored(selectRoot.transform, "Photo grid", new Vector2(.5f, .5f), Vector2.zero, new Vector2(590, 450));
 
             // ---------------------------------------------------------------- versus
             var vsShade = Img(vsRoot.transform, "Shade", new Color(0, 0, 0, .35f), null); Stretch(vsShade.rectTransform, -400, -400, -400, -400);
@@ -240,6 +242,9 @@ namespace TBC.Octagon
                 var plate = Img(side, "Corner colour", new Color(l ? .55f : .06f, .04f, l ? .06f : .45f, .55f), null);
                 Stretch(plate.rectTransform, 0, 0, 0, 0);
                 vsPort[i] = Picture(side, "Portrait", null, new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(360, 450));
+                var foot = Img(side, "Name shade", new Color(0, 0, 0, .62f), null); // keeps the name readable over a full-body photo
+                foot.rectTransform.anchorMin = new Vector2(0, 0); foot.rectTransform.anchorMax = new Vector2(1, 0); foot.rectTransform.pivot = new Vector2(.5f, 0);
+                foot.rectTransform.anchoredPosition = Vector2.zero; foot.rectTransform.sizeDelta = new Vector2(0, 200);
                 vsName[i] = Big(side, "", 58, TextAnchor.MiddleCenter, Color.white); Place(vsName[i].rectTransform, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(560, 72));
                 vsInfo[i] = Label(side, "", 20, TextAnchor.UpperCenter, new Color(.95f, .9f, .85f), FontStyle.Bold); Place(vsInfo[i].rectTransform, new Vector2(.5f, 0), new Vector2(0, 68), new Vector2(540, 90));
                 if (l) vsLeft = side; else vsRight = side;
@@ -268,11 +273,33 @@ namespace TBC.Octagon
         }
 
         /// <summary>True while a full-screen picture covers the 3D view (the camera can skip rendering).</summary>
-        public bool CoversWorld => screen == "title" || screen == "select" || screen == "vs" || screen == "career";
+        public bool CoversWorld => screen == "title" || screen == "select" || screen == "vs" || screen == "career" && !CareerStageOn;
+
+        /// <summary>A picture made while the game runs (the created fighter as they look in the cage), used like any
+        /// Portraits/&lt;key&gt; image from then on. Null forgets it.</summary>
+        public void SetPortrait(string key, Texture2D picture) => SetPicture("Portraits/" + key, picture);
+        /// <summary>The same for the full-body picture on the tale of the tape (Poses/&lt;key&gt;).</summary>
+        public void SetPose(string key, Texture2D picture) => SetPicture("Poses/" + key, picture);
+        void SetPicture(string path, Texture2D picture)
+        {
+            if (sprites.TryGetValue(path, out var old) && old != null && madePortraits.Remove(old)) { var t = old.texture; OctagonUtil.Kill(old); OctagonUtil.Kill(t); }
+            sprites.Remove(path);
+            if (picture == null) return;
+            var s = Sprite.Create(picture, new Rect(0, 0, picture.width, picture.height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
+            s.name = path;
+            sprites[path] = s;
+            madePortraits.Add(s);
+        }
+        readonly HashSet<Sprite> madePortraits = new HashSet<Sprite>();
+        public bool HasPortrait(string key) => Made("Portraits/" + key);
+        public bool HasPose(string key) => Made("Poses/" + key);
+        bool Made(string path) => sprites.TryGetValue(path, out var s) && s != null && madePortraits.Contains(s);
 
         public void UpdateFrontEnd(float dt)
         {
             feTime += dt; vsTime += dt;
+            KeepStageLayout();
+            if (screen == "select") LayoutSelect();
             if (screen == "title")
             {
                 var c = tapT.color; c.a = .55f + .45f * Mathf.Sin(feTime * 3.2f); tapT.color = c;
@@ -320,6 +347,29 @@ namespace TBC.Octagon
             buildLabel.text = build;
         }
 
+        readonly RectTransform[] selPanel = new RectTransform[2];
+        RectTransform selGrid;
+        float selLaidWidth;
+        /// <summary>Corner panel, photo grid, corner panel: side by side on every screen. On a 4:3 tablet there is not enough room for
+        /// their full size (the grid covered both fighters), so they shrink and the bottom buttons move clear of BACK.</summary>
+        void LayoutSelect()
+        {
+            float w = safe.rect.width;
+            if (selGrid == null || w < 1f || Mathf.Abs(w - selLaidWidth) < 1f) return;
+            selLaidWidth = w;
+            float s = Mathf.Clamp((w - 10f) / 1344f, .6f, 1f);
+            for (int i = 0; i < 2; i++)
+            {
+                selPanel[i].localScale = Vector3.one * s;
+                selPanel[i].anchoredPosition = new Vector2((i == 0 ? 1f : -1f) * (15f + 185f * s), 6f + 300f * (1f - s)); // the top edge stays
+            }
+            selGrid.localScale = Vector3.one * s;
+            selGrid.anchoredPosition = new Vector2(0, 160f * (1f - s));
+            float shift = Mathf.Clamp((1120f - w) * .4f, 0f, 44f);
+            foreach (var (b, x) in new[] { (sideBtn, -250f), (randomBtn, -50f), (lookBtn, 110f), (roundsBtn, -250f), (cpuBtn, -30f), (startBtn, 310f) })
+                b.rt.anchoredPosition = new Vector2(x + shift, b.rt.anchoredPosition.y);
+        }
+
         static float StatBar(float v) => Mathf.Clamp(.15f + (v - .88f) / .36f * .85f, .08f, 1f);
 
         public void SetSelect(FighterDef[] roster, int p, int c, bool pickingOpponent, string mode, string rounds, string diff, bool altAvailable, bool alt)
@@ -329,7 +379,7 @@ namespace TBC.Octagon
                 int idx = tiles.Count;
                 int col = idx % 5, row = idx / 5;
                 var b = new Btn { round = false };
-                b.rt = Anchored(selectRoot.transform, "Tile " + roster[idx].id, new Vector2(.5f, .5f), new Vector2(-232 + col * 116, 196 - row * 148), new Vector2(110, 140));
+                b.rt = Anchored(selGrid, "Tile " + roster[idx].id, new Vector2(.5f, .5f), new Vector2(-232 + col * 116, 196 - row * 148), new Vector2(110, 140));
                 b.bg = Img(b.rt, "Bg", new Color(.05f, .06f, .09f, .92f), rounded);
                 b.idle = new Color(.05f, .06f, .09f, .92f); b.active = new Color(.2f, .22f, .3f, .95f);
                 var pic = Img(b.rt, "Portrait", Color.white, null); pic.sprite = Portrait(roster[idx]); pic.preserveAspect = true; pic.enabled = pic.sprite != null;
@@ -344,6 +394,7 @@ namespace TBC.Octagon
                 b.click = () => OnAction?.Invoke("pick-" + idx);
                 tiles.Add(b); menuButtons.Add(b);
             }
+            LayoutSelect();
             for (int i = 0; i < tiles.Count; i++)
             {
                 bool isP = i == p, isC = i == c;
@@ -383,7 +434,21 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 var d = f[i];
-                vsPort[i].sprite = i == 0 && altA ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                // Build 007: the full-body picture stands tall behind the name; the portrait is the fallback
+                var pose = PoseArt(d, i == 0 && altA);
+                var prt = vsPort[i].rectTransform;
+                if (pose != null)
+                {
+                    vsPort[i].sprite = pose;
+                    prt.anchorMin = prt.anchorMax = new Vector2(.5f, 0); prt.pivot = new Vector2(.5f, 0);
+                    prt.anchoredPosition = new Vector2(0, 0); prt.sizeDelta = new Vector2(400, 700);
+                }
+                else
+                {
+                    vsPort[i].sprite = i == 0 && altA ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                    prt.anchorMin = prt.anchorMax = new Vector2(.5f, 1); prt.pivot = new Vector2(.5f, .5f);
+                    prt.anchoredPosition = new Vector2(0, -230); prt.sizeDelta = new Vector2(360, 450);
+                }
                 vsPort[i].enabled = vsPort[i].sprite != null;
                 vsName[i].text = d.name;
                 string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;

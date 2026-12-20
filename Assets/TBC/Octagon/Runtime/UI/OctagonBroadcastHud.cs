@@ -79,7 +79,8 @@ namespace TBC.Octagon
             letterTop.anchorMin = new Vector2(0, 1); letterTop.anchorMax = Vector2.one; letterTop.pivot = new Vector2(.5f, 1); letterTop.sizeDelta = new Vector2(0, 0);
             letterBottom = Img(canvasRt, "Letterbox bottom", Color.black, null).rectTransform;
             letterBottom.anchorMin = Vector2.zero; letterBottom.anchorMax = new Vector2(1, 0); letterBottom.pivot = new Vector2(.5f, 0); letterBottom.sizeDelta = new Vector2(0, 0);
-            flashImg = Img(canvasRt, "Knockdown flash", new Color(1, 1, 1, 0), null);
+            if (artFace == null) BuildArt();
+            flashImg = Img(canvasRt, "Knockdown flash", new Color(1, 1, 1, 0), artGlow);
             Stretch(flashImg.rectTransform, 0, 0, 0, 0);
             // draw order: 3D view, letterbox, flash, then every HUD panel (the safe area) on top
             flashImg.transform.SetSiblingIndex(0); letterBottom.SetSiblingIndex(0); letterTop.SetSiblingIndex(0);
@@ -143,6 +144,7 @@ namespace TBC.Octagon
                 taleInfo[i] = Label(card, "", 18, anchor, new Color(.86f, .9f, .97f), FontStyle.Normal);
                 Stretch(taleInfo[i].rectTransform, left ? 186 : 20, 128, left ? 20 : 186, 0);
             }
+            BuildWalkoutUi(taleRoot.transform); // Build 007: ramp walkouts and the full tale of the tape
             taleRoot.SetActive(false);
 
             // ---- round break: stat comparison
@@ -154,9 +156,9 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 breakNames[i] = Big(bpRt, "", 30, i == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperRight, i == 0 ? CornerRed : CornerBlue);
-                Stretch(breakNames[i].rectTransform, 34, 74, 34, 0);
+                Stretch(breakNames[i].rectTransform, 16, 64, 16, 0);
             }
-            for (int k = 0; k < 6; k++) breakRows.Add(Row(bpRt, 122 + k * 44, 820));
+            for (int k = 0; k < 6; k++) breakRows.Add(Row(bpRt, 132 + k * 42, 820));
             breakJudges = Label(bpRt, "", 18, TextAnchor.UpperCenter, new Color(.9f, .92f, .97f), FontStyle.Normal); Stretch(breakJudges.rectTransform, 0, 392, 0, 0);
             breakNext = Label(bpRt, "", 18, TextAnchor.UpperCenter, BroadcastGold, FontStyle.Normal); Stretch(breakNext.rectTransform, 0, 426, 0, 0);
             // the Build 002 text block stays as the fallback, hidden under the new panel
@@ -168,9 +170,11 @@ namespace TBC.Octagon
             var rp = resultPanel.transform as RectTransform;
             // centred block (fits 4:3 at 1013 units wide up to 21:9): portrait left of centre, title + stats right of it
             resBelt = Img(rp, "Belt glow", new Color(1f, .78f, .3f, .0f), circle);
-            Place(resBelt.rectTransform, new Vector2(.5f, .5f), new Vector2(-330, 20), new Vector2(400, 400));
-            resPortrait = Img(rp, "Winner portrait", Color.white, null); resPortrait.preserveAspect = true;
-            Place(resPortrait.rectTransform, new Vector2(.5f, .5f), new Vector2(-330, 20), new Vector2(300, 400));
+            Place(resBelt.rectTransform, new Vector2(.5f, .5f), new Vector2(-330, 30), new Vector2(660, 660));
+            var frame = Anchored(rp, "Winner frame", new Vector2(.5f, .5f), new Vector2(-330, 20), new Vector2(320, 400));
+            frame.gameObject.AddComponent<RectMask2D>().softness = new Vector2Int(34, 46);
+            resPortrait = Img(frame, "Winner portrait", Color.white, null); resPortrait.preserveAspect = true;
+            Stretch(resPortrait.rectTransform, 0, 0, 0, 0);
             resTag = Label(rp, "WINNER", 22, TextAnchor.MiddleLeft, BroadcastGold, FontStyle.Normal);
             Place(resTag.rectTransform, new Vector2(.5f, .5f), new Vector2(150, 262), new Vector2(640, 30));
             resWinner = Big(rp, "", 72, TextAnchor.MiddleLeft, Color.white);
@@ -182,9 +186,9 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 resNames[i] = Big(statsPlate, "", 24, i == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperRight, i == 0 ? CornerRed : CornerBlue);
-                Stretch(resNames[i].rectTransform, 24, 12, 24, 0);
+                Stretch(resNames[i].rectTransform, 16, 9, 16, 0);
             }
-            for (int k = 0; k < 7; k++) resultRows.Add(Row(statsPlate, 52 + k * 42, 640));
+            for (int k = 0; k < 7; k++) resultRows.Add(Row(statsPlate, 66 + k * 41, 640));
             resCards = Label(rp, "", 16, TextAnchor.UpperCenter, new Color(.9f, .92f, .97f), FontStyle.Normal);
             Place(resCards.rectTransform, new Vector2(.5f, .5f), new Vector2(-330, -222), new Vector2(330, 66));
             resultPanel.SetActive(false);
@@ -254,8 +258,8 @@ namespace TBC.Octagon
             if (taleRoot == null) return;
             taleRoot.SetActive(s == "tale");
             replayBug.SetActive(s == "replay");
-            letterTarget = s == "tale" || s == "replay" ? 1f : 0f;
-            if (s != "fight" && s != "replay") roundBanner.gameObject.SetActive(false);
+            letterTarget = s == "tale" || s == "finish" || s == "replay" ? 1f : 0f;
+            if (s != "fight" && s != "finish" && s != "replay") roundBanner.gameObject.SetActive(false);
             if (s == "break") ClearCallouts();
             if (s == "results") { resultTitle.gameObject.SetActive(!resultPanel.activeSelf); }
             if (s == "replay") replayT = 0;
@@ -284,11 +288,12 @@ namespace TBC.Octagon
         /// <summary>Per-frame animation for the broadcast pieces. Called from UpdateFight and from the walkout.</summary>
         public void UpdateBroadcastOnly(float dt)
         {
+            UpdateWipe(dt);
             letterK = Mathf.MoveTowards(letterK, letterTarget, dt * 2.6f);
             float bar = 74f * (1 - (1 - letterK) * (1 - letterK));
             letterTop.sizeDelta = new Vector2(0, bar); letterBottom.sizeDelta = new Vector2(0, bar);
             flashA = Mathf.MoveTowards(flashA, 0, dt * 2.4f);
-            flashImg.color = new Color(1, 1, 1, flashA * .85f);
+            flashImg.color = new Color(1f, .95f, .86f, flashA * flashA * .16f); // a pop of warm light round the fighters (the picture itself brightens too: BroadcastLook.Flash); an even sheet of white turned the black arena grey
             flashImg.enabled = flashA > .001f;
             replayT += dt;
             if (replayBug.activeSelf) SetAlpha(replayDot, .55f + .45f * Mathf.Sin(replayT * 6f));
@@ -358,11 +363,14 @@ namespace TBC.Octagon
             }
             taleEvent.text = eventLine;
             taleBilling.text = billing;
+            FillTape(a, b, altA);
         }
 
         /// <summary>t: seconds into the walkout. Red corner card first, blue second, then both with VS.</summary>
         public void UpdateTale(float t, float split)
         {
+            tapeRoot.SetActive(false);
+            SetAlpha(skipHint, 0);
             for (int i = 0; i < 2; i++)
             {
                 float start = i == 0 ? .15f : split + .1f;
@@ -401,15 +409,17 @@ namespace TBC.Octagon
             r.fa.parent.gameObject.SetActive(on); r.fb.parent.gameObject.SetActive(on);
         }
 
-        public void SetResultsRich(FighterDef winner, bool champion, string title, string method, string nameA, string nameB, Stat[] stats, string cards)
+        /// <param name="belt">"AND NEW..." or "AND STILL..." after a title fight, or null.</param>
+        public void SetResultsRich(FighterDef winner, string belt, string title, string method, string nameA, string nameB, Stat[] stats, string cards)
         {
             resultPanel.SetActive(true);
             resultTitle.gameObject.SetActive(false); resultDetail.gameObject.SetActive(false);
             resultCards.gameObject.SetActive(false); resultStats.gameObject.SetActive(false);
             resPortrait.sprite = winner != null ? Portrait(winner) : null;
             resPortrait.enabled = resPortrait.sprite != null;
-            resBelt.color = new Color(1f, .78f, .3f, champion ? .22f : 0f);
-            resTag.text = winner == null ? "OFFICIAL RESULT" : champion ? "AND NEW... UNDISPUTED CHAMPION" : "WINNER";
+            if (artGlow != null) resBelt.sprite = artGlow;
+            resBelt.color = new Color(1f, .72f, .24f, belt != null ? .62f : .16f);
+            resTag.text = winner == null ? "OFFICIAL RESULT" : belt != null ? belt + " UNDISPUTED CHAMPION" : "WINNER";
             resWinner.text = title;
             resMethod.text = method;
             resNames[0].text = nameA; resNames[1].text = nameB;

@@ -6,12 +6,14 @@ namespace TBC.Octagon
     public struct Proportions
     {
         public float upperArm, foreArm, thigh, shin, shoulderHalf, hipHalf, pelvisHeight, spine, neck, footLength;
+        /// <summary>Build 007: how far the leg joints sit below the hip bone, and the ankle bones above the soles.</summary>
+        public float hipDrop, ankle;
 
         public static Proportions Default(float scale = 1f) => new Proportions
         {
             upperArm = .29f * scale, foreArm = .32f * scale, thigh = .45f * scale, shin = .46f * scale,
             shoulderHalf = .19f * scale, hipHalf = .10f * scale, pelvisHeight = .95f * scale, spine = .48f * scale,
-            neck = .11f * scale, footLength = .24f * scale
+            neck = .11f * scale, footLength = .24f * scale, ankle = .06f
         };
     }
 
@@ -22,6 +24,7 @@ namespace TBC.Octagon
         public Vector3 hipL, hipR, kneeL, kneeR, ankleL, ankleR;
         public Quaternion pelvisRot = Quaternion.identity, chestRot = Quaternion.identity, headRot = Quaternion.identity;
         public Vector3 footFwdL = Vector3.forward, footFwdR = Vector3.forward;
+        public Vector3 footUpL = Vector3.up, footUpR = Vector3.up; // Build 007: kneeling feet tuck their toes, mounted feet hook
         public bool groundContactL = true, groundContactR = true;
     }
 
@@ -29,7 +32,7 @@ namespace TBC.Octagon
     /// Procedural pose for one fighter. Labelled development fallback: it is not motion capture. It is used for the
     /// mannequin and, when an imported humanoid has no compatible Animator Controller, to drive that model's bones.
     /// </summary>
-    public sealed class FighterPoser
+    public sealed partial class FighterPoser
     {
         public Proportions P;
         public readonly Pose pose = new Pose();
@@ -46,6 +49,12 @@ namespace TBC.Octagon
         // smoothed effectors
         Vector3 sPelvis, sChest, sHead, sHandL, sHandR, sFootL, sFootR;
         bool smoothInit;
+        Vector3 footNudgeL, footNudgeR, kickPole;
+        bool hasKickPole;
+        /// <summary>Build 007: the other fighter's solver. In a tie both need the measure of both bodies.</summary>
+        public FighterPoser rival;
+        FighterMode solvedMode;
+        GrappleRole solvedRole;
         float lying, lyingTarget;
         Vector3 fallDir = Vector3.back;
 
@@ -56,7 +65,7 @@ namespace TBC.Octagon
 
         public void AddImpulse(Vector3 v) { hitVel += v; }
 
-        public void Snap() { feetInit = false; smoothInit = false; }
+        public void Snap() { feetInit = false; smoothInit = false; limp = false; }
 
         static Vector3 Lerp(Vector3 a, Vector3 b, float t) => Vector3.LerpUnclamped(a, b, t);
 
@@ -79,6 +88,16 @@ namespace TBC.Octagon
             return root + dir * along + bend * h;
         }
 
+        /// <summary>Build 007: both hands go for the back of the neck, as far as the arms reach. (Until the clinch was there they just stood in
+        /// their guard, and a grab that missed dropped to its knees for a moment.)</summary>
+        void Grab(FighterState s, FighterState o, float k, Vector3 chest, ref Vector3 handL, ref Vector3 handR, ref Vector3 poleArmL, ref Vector3 poleArmR)
+        {
+            Vector3 up = Vector3.up, R = s.Right, to = CombatGeometry.HeadCenter(o) - up * (.12f * o.Scale) - chest;
+            Vector3 at = chest + to * Mathf.Min(1f, .58f * s.Scale / Mathf.Max(.01f, to.magnitude));
+            handL = Lerp(handL, at - R * .13f, k); handR = Lerp(handR, at + R * .13f, k);
+            poleArmL = Lerp(poleArmL, -up * .5f - R, k); poleArmR = Lerp(poleArmR, -up * .5f + R, k);
+        }
+
         public void Update(FighterState s, FighterState o, GroundState ground, float dt)
         {
             float sc = 1f;
@@ -89,6 +108,11 @@ namespace TBC.Octagon
             hitVel += (-160f * hitOffset - 16f * hitVel) * dt;
             hitOffset += hitVel * dt;
             hitOffset = Vector3.ClampMagnitude(hitOffset, .22f);
+
+            if (s.mode == FighterMode.KO && s.offMat != GrappleRole.None) { GoLimp(s, o); return; }
+            limp = false;
+            // getting up off the mat is a clip: the last ground pose stays under it while it fades in
+            if (s.mode == FighterMode.GetUp && s.offMat != GrappleRole.None && smoothInit && s.modeTime < .2f) return;
 
             // target effectors
             Vector3 pelvis, chest, head, handL, handR, footL, footR;
@@ -110,6 +134,8 @@ namespace TBC.Octagon
             poleArmL = elbowOut - R * .55f; poleArmR = elbowOut + R * .55f;
             poleLegL = F + up * .1f - R * .15f; poleLegR = F + up * .1f + R * .15f;
             float twist = 0;
+            footNudgeL = footNudgeR = Vector3.zero; hasKickPole = false;
+            hasLook = false; hasFootPose = false; hasFront = false; // the clinch and ground layouts below set their own look target / foot pose
             footL = footR = Vector3.zero;
             int kickFoot = -1; Vector3 kickTip = default;
 
@@ -158,33 +184,35 @@ namespace TBC.Octagon
                     chest += F * .18f * k;
                     break;
                 }
+                case FighterMode.ClinchEntry:
+                    Grab(s, o, CombatGeometry.Smooth(s.modeTime / .20f), chest, ref handL, ref handR, ref poleArmL, ref poleArmR);
+                    break;
+                case FighterMode.Stuffed when !CombatGeometry.OnKnees(s):
+                    Grab(s, o, 1f - CombatGeometry.Smooth(s.modeTime / Mathf.Max(.01f, s.modeDuration)), chest, ref handL, ref handR, ref poleArmL, ref poleArmR);
+                    break;
                 case FighterMode.Sprawl:
                 case FighterMode.Stuffed:
                 {
+                    // Build 007: down, held, and up again before the mode ends, with the feet coming back under the body one after the other
                     bool sprawl = s.mode == FighterMode.Sprawl;
-                    float k = Mathf.Clamp01(s.modeTime / .15f);
+                    float left = s.modeDuration - s.modeTime, rise = sprawl ? .24f : .30f;
+                    float down = CombatGeometry.Smooth(s.modeTime / (sprawl ? .18f : .15f)), k = down * CombatGeometry.Smooth(left / rise);
+                    float kl = down * CombatGeometry.Smooth((left - (leadIsLeft ? .10f : 0f)) / (rise - .08f)), kr = down * CombatGeometry.Smooth((left - (leadIsLeft ? 0f : .10f)) / (rise - .08f));
                     Vector3 p2 = sprawl ? s.pos - F * .30f + up * .46f : s.pos + up * .50f - F * .05f;
                     Vector3 c2 = sprawl ? p2 + F * .46f + up * .22f : p2 + F * .30f + up * .38f;
                     pelvis = Lerp(pelvis, p2, k); chest = Lerp(chest, c2, k);
                     head = Lerp(head, c2 + F * .16f + up * .12f, k);
                     Vector3 hold = sprawl ? CombatGeometry.HeadCenter(o) + up * .02f : s.pos + F * .55f + up * .05f;
                     handL = Lerp(handL, hold - R * .16f, k); handR = Lerp(handR, hold + R * .16f, k);
-                    if (sprawl)
-                    {
-                        plantFeet = false;
-                        footL = s.pos - F * .95f - R * .20f; footR = s.pos - F * .95f + R * .20f;
-                        poleLegL = poleLegR = -up;
-                    }
-                    else
-                    {
-                        plantFeet = false;
-                        footL = s.pos - F * .45f - R * .17f; footR = s.pos - F * .45f + R * .17f;
-                        poleLegL = F - up * .6f; poleLegR = F - up * .6f;
-                    }
+                    plantFeet = false;
+                    Vector3 back = s.pos - F * (sprawl ? .95f : .45f), wide = R * (sprawl ? .20f : .17f), pole = sprawl ? -up : F - up * .6f;
+                    footL = Lerp(CombatGeometry.FootRest(s, leadIsLeft), back - wide, kl) + up * (.07f * Mathf.Sin(kl * Mathf.PI));
+                    footR = Lerp(CombatGeometry.FootRest(s, !leadIsLeft), back + wide, kr) + up * (.07f * Mathf.Sin(kr * Mathf.PI));
+                    poleLegL = Lerp(poleLegL, pole, kl); poleLegR = Lerp(poleLegR, pole, kr);
                     break;
                 }
                 case FighterMode.Clinch:
-                    ClinchTargets(s, o, ref pelvis, ref chest, ref head, ref handL, ref handR, ref poleArmL, ref poleArmR, ref kickFoot, ref kickTip);
+                    ClinchTargets(s, o, ref pelvis, ref chest, ref head, ref handL, ref handR, ref poleArmL, ref poleArmR, ref kickFoot, ref kickTip, ref twist);
                     break;
                 case FighterMode.Victory:
                 {
@@ -197,22 +225,25 @@ namespace TBC.Octagon
 
             // ---- lying / ground layouts
             bool groundMode = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown;
-            lyingTarget = s.mode == FighterMode.Knockdown || s.mode == FighterMode.KO ? 1f : s.mode == FighterMode.GetUp ? 1f - Mathf.Clamp01(s.modeTime / Mathf.Max(.1f, s.modeDuration)) : 0f;
+            lyingTarget = s.mode == FighterMode.Knockdown || s.mode == FighterMode.KO ? 1f : s.mode == FighterMode.GetUp && s.offMat == GrappleRole.None ? 1f - Mathf.Clamp01(s.modeTime / Mathf.Max(.1f, s.modeDuration)) : 0f;
             if (s.mode == FighterMode.Knockdown || s.mode == FighterMode.KO)
             {
-                if (lying < .05f) fallDir = new Vector3(Mathf.Sin(s.hitReactYaw), 0, Mathf.Cos(s.hitReactYaw));
+                if (lying < .05f) fallDir = -F; // straight back, like the clips and the simulation
             }
             lying = Mathf.MoveTowards(lying, lyingTarget, dt * (lyingTarget > lying ? 1.9f : 1.6f));
 
             if (groundMode && ground != null)
             {
-                GroundTargets(s, o, ground, out var gp, out var gc, out var gh, out var gl, out var gr, out var fl, out var fr,
-                    out var pal, out var par, out var pll, out var plr);
-                float k = s.mode == FighterMode.Takedown ? CombatGeometry.Smooth(s.modeTime / Mathf.Max(.1f, s.modeDuration)) : 1f;
+                Vector3 gp, gc, gh, gl, gr, fl, fr, pal, par, pll, plr;
+                bool turning = s.mode == FighterMode.Takedown && s.rolling;
+                if (turning) ReversalTargets(s, o, ground, dt, out gp, out gc, out gh, out gl, out gr, out fl, out fr, out pal, out par, out pll, out plr);
+                else GroundTargets(s, o, ground, (s.index == ground.top ? o : s).pos, dt, out gp, out gc, out gh, out gl, out gr, out fl, out fr, out pal, out par, out pll, out plr);
+                float k = s.mode == FighterMode.Takedown && !s.downed && !turning ? CombatGeometry.Smooth(s.modeTime / Mathf.Max(.1f, s.modeDuration * .74f)) : 1f; // down by the time the clips hand over
                 pelvis = Lerp(pelvis, gp, k); chest = Lerp(chest, gc, k); head = Lerp(head, gh, k);
                 handL = Lerp(handL, gl, k); handR = Lerp(handR, gr, k);
                 footL = fl; footR = fr; plantFeet = false;
                 if (k > .5f) { poleArmL = pal; poleArmR = par; poleLegL = pll; poleLegR = plr; }
+                twist = groundTwist * k;
                 kickFoot = -1;
                 if (k < 1f && feetInit)
                 {
@@ -222,7 +253,7 @@ namespace TBC.Octagon
             else if (lying > .001f)
             {
                 Vector3 side = CombatGeometry.RightOf(fallDir);
-                Vector3 lp = s.pos + fallDir * .62f + up * .13f;
+                Vector3 lp = s.pos + up * .13f; // the simulation moves the body as it falls
                 Vector3 lc = lp + fallDir * .46f + up * .03f;
                 Vector3 lh = lc + fallDir * .23f + up * .02f;
                 float k = CombatGeometry.Smooth(lying);
@@ -231,8 +262,8 @@ namespace TBC.Octagon
                 handR = Lerp(handR, lc + side * .52f + up * -.05f + fallDir * .1f, k);
                 if (feetInit)
                 {
-                    footL = Lerp(planted[0], s.pos - fallDir * .18f - side * .18f + up * .02f, k);
-                    footR = Lerp(planted[1], s.pos - fallDir * .10f + side * .22f + up * .02f, k);
+                    footL = Lerp(planted[0], s.pos - fallDir * .80f - side * .18f + up * .02f, k);
+                    footR = Lerp(planted[1], s.pos - fallDir * .72f + side * .22f + up * .02f, k);
                     plantFeet = k < .02f;
                 }
                 if (k > .3f) { poleLegL = poleLegR = up; poleArmL = -side + up * .3f; poleArmR = side + up * .3f; }
@@ -241,13 +272,17 @@ namespace TBC.Octagon
             // ---- feet
             if (plantFeet) UpdatePlanter(s, dt, out footL, out footR);
             else { planted[0] = footL; planted[1] = footR; stepT[0] = stepT[1] = 1; feetInit = true; }
+            footL += footNudgeL; footR += footNudgeR; // Build 007: dragged back by a knee in the clinch
             if (kickFoot == 0) footL = kickTip; else if (kickFoot == 1) footR = kickTip;
+            if (hasKickPole) { if (kickFoot == 0) poleLegL = kickPole; else if (kickFoot == 1) poleLegR = kickPole; }
 
             // hit reaction displaces head and chest
             head += hitOffset; chest += hitOffset * .45f;
 
             // ---- smoothing (strike tips stay exact so visuals match the hit gate)
-            float rate = 1f - Mathf.Exp(-24f * dt);
+            bool knee = s.mode == FighterMode.Clinch && (s.move != null && s.move.Path == StrikePath.Knee || o.move != null && o.move.Path == StrikePath.Knee);
+            float rate = 1f - Mathf.Exp((knee ? -70f : -24f) * dt); // a knee has its own timing: smoothed, the bodies came late and it landed short
+            if (s.mode != solvedMode || s.role != solvedRole) { smoothInit = false; solvedMode = s.mode; solvedRole = s.role; } // Build 007: the rig carries the old pose into the new one; here a third of the way went in one frame
             if (!smoothInit) { sPelvis = pelvis; sChest = chest; sHead = head; sHandL = handL; sHandR = handR; sFootL = footL; sFootR = footR; smoothInit = true; }
             bool exactL = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) < 0;
             bool exactR = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) > 0;
@@ -260,6 +295,19 @@ namespace TBC.Octagon
             // the top fighter on the ground kneels over the opponent (faces along the axis); only fighters on their back face up
             bool groundTop = groundMode && ground != null && s.index == ground.top;
             Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f, (groundMode && !groundTop) || lying > .3f);
+        }
+
+        /// <summary>Build 007: an elbow that would go through the mat swings up round the line from the shoulder to the hand.</summary>
+        static Vector3 OffTheMat(Vector3 from, Vector3 joint, Vector3 to, float floor)
+        {
+            if (joint.y >= floor) return joint;
+            Vector3 n = (to - from).normalized, c = from + n * Vector3.Dot(joint - from, n), arm = joint - c, u = Vector3.ProjectOnPlane(Vector3.up, n);
+            float r = arm.magnitude, rise = u.magnitude;
+            if (r < 1e-3f || rise < .01f) return joint;
+            u /= rise;
+            Vector3 v = Vector3.Cross(n, u);
+            float cos = Mathf.Clamp((floor - c.y) / (r * rise), -1f, 1f), sin = Mathf.Sqrt(1f - cos * cos) * (Vector3.Dot(arm, v) < 0 ? -1f : 1f);
+            return c + (u * cos + v * sin) * r;
         }
 
         void UpdatePlanter(FighterState s, float dt, out Vector3 footL, out Vector3 footR)
@@ -297,132 +345,14 @@ namespace TBC.Octagon
             footL = FootAt(0); footR = FootAt(1);
         }
 
+        /// <summary>Where a foot stands, also straight after a jump in time (a replay), when nothing is planted yet.</summary>
+        Vector3 FootNow(FighterState s, int i) => feetInit ? FootAt(i) : CombatGeometry.FootRest(s, (i == 0) == s.LeadSide < 0);
+
         Vector3 FootAt(int i)
         {
             if (stepT[i] >= 1f) return planted[i];
             float t = CombatGeometry.Smooth(stepT[i]);
             return Vector3.Lerp(stepFrom[i], stepTo[i], t) + Vector3.up * (.07f * Mathf.Sin(stepT[i] * Mathf.PI));
-        }
-
-        void ClinchTargets(FighterState s, FighterState o, ref Vector3 pelvis, ref Vector3 chest, ref Vector3 head,
-            ref Vector3 handL, ref Vector3 handR, ref Vector3 poleL, ref Vector3 poleR, ref int kickFoot, ref Vector3 kickTip)
-        {
-            Vector3 F = s.Forward, R = s.Right, up = Vector3.up;
-            Vector3 oHead = CombatGeometry.HeadCenter(o);
-            bool dom = s.role == GrappleRole.Dominant;
-            chest += F * .07f; head += F * .06f - up * .04f;
-            if (dom)
-            {
-                Vector3 neck = oHead - o.Forward * .07f - up * .10f;
-                handL = neck - o.Right * -.07f; handR = neck + o.Right * -.07f;
-                poleL = -up - R * .8f; poleR = -up + R * .8f;
-            }
-            else
-            {
-                Vector3 oChest = o.pos + up * 1.30f;
-                handL = oChest - o.Right * .17f * -1f + o.Forward * .02f;
-                handR = oChest + o.Right * .17f * -1f + o.Forward * .02f;
-                poleL = -up - R * .4f; poleR = -up + R * .4f;
-            }
-            if (s.move != null)
-            {
-                Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
-                float side = CombatGeometry.LimbSide(s, s.move.Limb);
-                if (s.move.Path == StrikePath.Knee)
-                {
-                    kickFoot = side < 0 ? 0 : 1;
-                    kickTip = tip - up * .40f - F * .10f;
-                }
-                else if (side < 0) handL = tip; else handR = tip;
-            }
-        }
-
-        void GroundTargets(FighterState s, FighterState o, GroundState ground, out Vector3 pelvis, out Vector3 chest, out Vector3 head,
-            out Vector3 handL, out Vector3 handR, out Vector3 footL, out Vector3 footR,
-            out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR)
-        {
-            var g = ground;
-            Vector3 up = Vector3.up, axis = g.axis, side = CombatGeometry.RightOf(axis);
-            bool top = s.index == g.top;
-            float breathe = Mathf.Sin(phase * .55f);
-            if (!top)
-            {
-                // bottom: on the back along the axis, head away from the top fighter
-                bool cover = s.blockHeld, guard = g.position == GroundPosition.Guard;
-                pelvis = s.pos + up * (guard ? .19f : .15f);
-                chest = pelvis + axis * .44f + up * (cover ? .15f : .08f + breathe * .01f);
-                head = chest + axis * .20f + up * (cover ? .14f : .11f);
-                Vector3 topChest = o.pos + up * (guard ? .78f : .86f) + axis * (guard ? .28f : .08f);
-                if (cover)
-                {
-                    // shell: forearms in front of the face, elbows tight
-                    handL = head - side * .08f + up * .13f - axis * .10f; handR = head + side * .08f + up * .13f - axis * .10f;
-                }
-                else if (guard)
-                {
-                    // closed guard: tying up the head and an arm
-                    handL = topChest - side * .16f + up * .06f; handR = topChest + side * .12f + up * .10f + axis * .08f;
-                }
-                else
-                {
-                    // under mount: framing on the hips to make space
-                    Vector3 topHips = o.pos + up * .38f;
-                    handL = topHips - side * .19f + axis * .05f; handR = topHips + side * .19f + axis * .05f;
-                }
-                if (guard)
-                {
-                    // legs wrapped round the waist, ankles crossed behind the back
-                    Vector3 back = o.pos + up * .42f - axis * .22f;
-                    footL = back + side * .05f; footR = back - side * .05f;
-                    poleLegL = up * .6f - side; poleLegR = up * .6f + side;
-                }
-                else
-                {
-                    // knees up, feet flat on the canvas either side of the top fighter's shins
-                    footL = pelvis - axis * .52f - side * .24f; footR = pelvis - axis * .52f + side * .24f;
-                    footL.y = .03f; footR.y = .03f;
-                    poleLegL = up - side * .25f; poleLegR = up + side * .25f;
-                }
-                poleArmL = -side - up * .3f; poleArmR = side - up * .3f;
-                if (s.move != null)
-                {
-                    Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
-                    if (CombatGeometry.LimbSide(s, s.move.Limb) < 0) handL = tip; else handR = tip;
-                }
-            }
-            else
-            {
-                bool mount = g.position == GroundPosition.Mount;
-                Vector3 botChest = o.pos + up * .22f + axis * .44f;
-                if (mount)
-                {
-                    // sitting on the hips, chest up, knees on the canvas beside the ribs, shins back along the mat
-                    pelvis = s.pos + up * (.40f + breathe * .01f);
-                    chest = pelvis + axis * .12f + up * .45f;
-                    head = chest + axis * .09f + up * .15f;
-                    handL = chest + axis * .26f - side * .13f + up * .02f; handR = chest + axis * .26f + side * .13f + up * .02f;
-                    footL = s.pos - axis * .36f - side * .30f; footR = s.pos - axis * .36f + side * .30f;
-                    poleLegL = axis * .8f - up * .5f - side * .7f; poleLegR = axis * .8f - up * .5f + side * .7f;
-                }
-                else
-                {
-                    // in the guard: kneeling, hips over the knees, chest leaning in over the opponent's body
-                    pelvis = s.pos + up * (.50f + breathe * .01f) - axis * .04f;
-                    chest = pelvis + axis * .30f + up * .32f;
-                    head = chest + axis * .16f + up * .08f;
-                    handL = botChest - side * .17f + up * .05f; handR = botChest + side * .17f + up * .05f;
-                    footL = s.pos - axis * .44f - side * .14f; footR = s.pos - axis * .44f + side * .14f;
-                    poleLegL = axis - up * .6f - side * .25f; poleLegR = axis - up * .6f + side * .25f;
-                }
-                footL.y = .03f; footR.y = .03f;
-                poleArmL = -up - side * .5f; poleArmR = -up + side * .5f;
-                if (s.move != null)
-                {
-                    Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
-                    if (CombatGeometry.LimbSide(s, s.move.Limb) < 0) handL = tip; else handR = tip;
-                    if (s.move.Path == StrikePath.GroundElbow) { poleArmL = up + side * -.3f; poleArmR = up + side * .3f; }
-                }
-            }
         }
 
         void Build(FighterState s, FighterState o, Vector3 F, float twist, Vector3 poleArmL, Vector3 poleArmR, Vector3 poleLegL, Vector3 poleLegR, bool horizontal, bool faceUp)
@@ -434,6 +364,8 @@ namespace TBC.Octagon
             if (spineUp.sqrMagnitude < 1e-4f) spineUp = up;
             spineUp.Normalize();
             Vector3 facing = faceUp ? (Vector3.Cross(spineUp, up).sqrMagnitude > .01f ? Vector3.ProjectOnPlane(up, spineUp) : F) : F;
+            if (limp) facing = Vector3.Cross(s.Right, spineUp); // on the back or on the face, whichever way they went down
+            if (hasFront) facing = front; // turning over on the mat
             if (Vector3.ProjectOnPlane(facing, spineUp).sqrMagnitude < 1e-4f) facing = Vector3.ProjectOnPlane(F, spineUp);
             if (facing.sqrMagnitude < 1e-4f) facing = F;
             p.pelvisRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, spineUp).normalized, spineUp);
@@ -445,19 +377,40 @@ namespace TBC.Octagon
             p.shoulderL = p.chest - chestRight * P.shoulderHalf;
             p.shoulderR = p.chest + chestRight * P.shoulderHalf;
             Vector3 headDir = sHead - p.chest;
-            if (headDir.sqrMagnitude < 1e-4f) headDir = spineUp;
+            // Build 007: the neck leads on from the spine, whatever was asked for: a head wanted at or behind the chest has no direction, and it spun
+            float along = Vector3.Dot(headDir, spineUp);
+            headDir += spineUp * (Mathf.Max(along, .6f * P.neck) - along);
             p.neck = p.chest + headDir.normalized * P.neck;
             p.head = p.neck + headDir.normalized * (Mathf.Max(.10f, headDir.magnitude - P.neck));
+            if (faceUp)
+            {
+                // Build 007: lying on the back the neck lifts the head and the shoulders stay on the mat (the whole upper back came up with it)
+                Vector3 at = p.chest + headDir;
+                p.neck = p.chest + (spineUp + headDir.normalized * .25f).normalized * P.neck;
+                headDir = at - p.neck;
+                along = Vector3.Dot(headDir, spineUp);
+                headDir += spineUp * (Mathf.Max(along, .04f) - along);
+                p.head = p.neck + headDir.normalized * Mathf.Max(.10f, headDir.magnitude);
+            }
             Vector3 look = (faceUp || !horizontal ? CombatGeometry.HeadCenter(o) : o.pos + up * .25f + (o.pos - s.pos).normalized * .55f) - p.head;
             if (faceUp || look.sqrMagnitude < 1e-4f) look = chestFwd;
-            p.headRot = Quaternion.LookRotation(look.normalized, headDir.normalized);
+            if (hasLook && (lookAt - p.head).sqrMagnitude > 1e-4f) look = lookAt - p.head; // Build 007: ground fighters watch each other
+            // Build 007: a head turns on a neck: it can't look along it, or behind itself. (Bent right over in a clinch, the neck and the look pointed
+            // the same way, so the roll of the head had no answer and it whipped round, 25 cm in a frame.)
+            Vector3 neckUp = headDir.normalized, ahead = Quaternion.FromToRotation(spineUp, neckUp) * chestFwd, aside = Vector3.Cross(neckUp, ahead);
+            look.Normalize();
+            look = ahead * Mathf.Max(.25f, Vector3.Dot(look, ahead)) + aside * Vector3.Dot(look, aside) + neckUp * Mathf.Clamp(Vector3.Dot(look, neckUp), -.75f, .75f);
+            p.headRot = Quaternion.LookRotation(look.normalized, neckUp);
 
             Vector3 pelvisRight = p.pelvisRot * Vector3.right;
-            p.hipL = sPelvis - pelvisRight * P.hipHalf;
-            p.hipR = sPelvis + pelvisRight * P.hipHalf;
+            // Build 007: standing legs hang from the leg joints, which sit 5 to 11 cm under the hip bone. (Taken from the hip bone they came up short: the
+            // solver lowered the hips to make them reach, and the drawn legs, longer by as much, went through the mat.)
+            Vector3 joints = horizontal ? sPelvis : sPelvis - spineUp * P.hipDrop;
+            p.hipL = joints - pelvisRight * P.hipHalf;
+            p.hipR = joints + pelvisRight * P.hipHalf;
 
             // legs: if a planted foot is out of reach, lower the pelvis instead of stretching the leg
-            Vector3 ankleL = sFootL + up * .06f, ankleR = sFootR + up * .06f;
+            Vector3 sole = up * (horizontal ? .06f : P.ankle), ankleL = sFootL + sole, ankleR = sFootR + sole;
             if (!horizontal)
             {
                 float reach = (P.thigh + P.shin) * .995f;
@@ -476,10 +429,13 @@ namespace TBC.Octagon
             p.footFwdR = Vector3.ProjectOnPlane(horizontal ? (sFootR - p.kneeR) : F, up).normalized;
             if (p.footFwdL.sqrMagnitude < .5f) p.footFwdL = F;
             if (p.footFwdR.sqrMagnitude < .5f) p.footFwdR = F;
+            p.footUpL = p.footUpR = up;
+            if (hasFootPose) { p.footFwdL = footFwdOvL; p.footFwdR = footFwdOvR; p.footUpL = footUpOvL; p.footUpR = footUpOvR; }
 
             Vector3 handL = sHandL, handR = sHandR;
             p.elbowL = SolveIK(p.shoulderL, ref handL, P.upperArm, P.foreArm, poleArmL);
             p.elbowR = SolveIK(p.shoulderR, ref handR, P.upperArm, P.foreArm, poleArmR);
+            if (horizontal) { p.elbowL = OffTheMat(p.shoulderL, p.elbowL, handL, .05f * s.Scale); p.elbowR = OffTheMat(p.shoulderR, p.elbowR, handR, .05f * s.Scale); }
             p.handL = handL; p.handR = handR;
         }
     }

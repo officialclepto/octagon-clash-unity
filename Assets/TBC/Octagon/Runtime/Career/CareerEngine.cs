@@ -14,6 +14,8 @@ namespace TBC.Octagon
         public int[] a = new int[CareerData.AttrCount];
         public int wins, losses, draws, finishes, streak, age = 25;
         public float height = 1.8f;
+        // Build 007 look (the player's own choices; everyone else's look comes from their id, see CareerEngine.LookFor)
+        public int hair, hairColor, shorts, trim = 3, shortsStyle;
 
         public string FullName => (first + " " + last).Trim();
         public string LastName => string.IsNullOrEmpty(last) ? first : last;
@@ -72,6 +74,7 @@ namespace TBC.Octagon
         public string first = "", last = "", nickname = "", hometown = "Port Huron, MI";
         public string model = "cf_ath", weightClass = "Lightweight", style = "balanced", stance = "Orthodox";
         public int[] alloc = new int[CareerData.AttrCount];
+        public int hair, hairColor, shorts, trim = 3, shortsStyle; // Build 007 look
         public int Spent { get { int n = 0; foreach (var v in alloc) n += v; return n; } }
     }
 
@@ -178,6 +181,7 @@ namespace TBC.Octagon
             me.id = MeId; me.first = spec.first.Trim(); me.last = spec.last.Trim(); me.nickname = spec.nickname.Trim();
             me.hometown = spec.hometown; me.model = spec.model; me.style = spec.style; me.stance = spec.stance;
             me.age = 22; me.height = CareerData.BodyHeight(spec.model);
+            me.hair = spec.hair; me.hairColor = spec.hairColor; me.shorts = spec.shorts; me.trim = spec.trim; me.shortsStyle = spec.shortsStyle;
             var t = CareerData.Template(spec.style);
             int budget = CareerData.CreatePoints;
             for (int i = 0; i < CareerData.AttrCount; i++)
@@ -974,7 +978,50 @@ namespace TBC.Octagon
             def.champion = c == S.me ? S.champion : RankOf(c.id) == 0 && S.phase == CareerPhase.Pro;
             def.trainingPartner = false;
             def.placeholderIdentity = baseDef == null || baseDef.placeholderIdentity;
+            // Build 007 look: invented fighters only (roster fighters keep the owner's art)
+            if (baseDef == null)
+            {
+                int hs, hc, sc, tc, ss;
+                if (me) { hs = c.hair; hc = c.hairColor; sc = c.shorts; tc = c.trim; ss = c.shortsStyle; }
+                else
+                {
+                    LookFor(c.id, S.women, out hs, out hc, out sc, out tc, out ss);
+                    // the bodies have much the same face, so an opponent with the player's hair would look like a twin, and two pairs
+                    // of the same shorts are hard to tell apart in a scramble
+                    if (hs == S.me.hair) hs = S.women ? (hs == 6 ? 8 : 6) : (hs == 3 ? 2 : 3);
+                    if (sc == S.me.shorts) { sc = tc; tc = S.me.shorts; }
+                }
+                ApplyLook(def, hs, hc, sc, tc, ss);
+            }
             return def;
+        }
+
+        /// <summary>Copies a look (palette indices) onto a fight definition.</summary>
+        public static void ApplyLook(FighterDef def, int hair, int hairColor, int shorts, int trim, int shortsStyle)
+        {
+            def.hairStyle = Mathf.Clamp(hair, 0, FighterLook.HairStyles.Length - 1);
+            def.hair = FighterLook.Pick(FighterLook.HairColors, hairColor);
+            def.shorts = FighterLook.Pick(FighterLook.ShortsColors, shorts);
+            def.shortsTrim = FighterLook.Pick(FighterLook.ShortsColors, trim);
+            def.shortsStyle = Mathf.Clamp(shortsStyle, 0, FighterLook.ShortsStyles.Length - 1);
+            def.paintShorts = true;
+        }
+
+        /// <summary>A generated fighter's look from their id: stable across saves and loads, and it never draws on the career's
+        /// random stream (so seeded careers play out exactly as before).</summary>
+        public static void LookFor(string id, bool women, out int hair, out int hairColor, out int shorts, out int trim, out int shortsStyle)
+        {
+            uint h = 2166136261;
+            foreach (char ch in id ?? "") { h ^= ch; h *= 16777619; }
+            uint Next() { h ^= h << 13; h ^= h >> 17; h ^= h << 5; return h; }
+            int[] menHair = { 0, 0, 1, 1, 2, 2, 3, 3, 5, 6, 7, 4, 9, 10 }, womenHair = { 8, 8, 6, 6, 7, 10, 5, 1 };
+            int[] natural = { 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8 };
+            var pool = women ? womenHair : menHair;
+            hair = pool[Next() % (uint)pool.Length];
+            hairColor = natural[Next() % (uint)natural.Length];
+            shorts = (int)(Next() % (uint)FighterLook.ShortsColors.Length);
+            trim = (shorts + 1 + (int)(Next() % (uint)(FighterLook.ShortsColors.Length - 1))) % FighterLook.ShortsColors.Length;
+            shortsStyle = (int)(Next() % (uint)FighterLook.ShortsStyles.Length);
         }
 
         public StyleDef ToStyle(CareerFighter c, string id, CombatData data)
@@ -1018,6 +1065,20 @@ namespace TBC.Octagon
 
         public static bool HasSave => File.Exists(SavePath);
 
+        /// <summary>Build 007: new hair or shorts for the fighter of a running career.</summary>
+        public void SetLook(CareerCreateSpec s)
+        {
+            var me = Me;
+            me.hair = s.hair; me.hairColor = s.hairColor; me.shorts = s.shorts; me.trim = s.trim; me.shortsStyle = s.shortsStyle;
+        }
+
+        /// <summary>Build 007: the picture of the created fighter, next to the save.</summary>
+        public static string PortraitPath => Path.ChangeExtension(SavePath, ".png");
+        public static void DeletePortrait()
+        {
+            try { if (File.Exists(PortraitPath)) File.Delete(PortraitPath); } catch (Exception) { }
+        }
+
         public static CareerEngine Load()
         {
             try
@@ -1037,6 +1098,7 @@ namespace TBC.Octagon
         public static void DeleteSave()
         {
             try { if (File.Exists(SavePath)) File.Delete(SavePath); } catch (Exception) { }
+            DeletePortrait();
         }
     }
 }
