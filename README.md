@@ -57,9 +57,10 @@ Verified for this commit:
 - a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: settings, all four touch layouts, a fight to the finish with its replay, a title fight with a round break, a watched fight, training, a career up to its first fight, six fights in a row and 130 seconds of random taps and swipes: 170 checks passed, no error, and the memory is free again after every fight;
 - the Android APK builds (107 MB, version 0.7.0 (7), arm64, Android 8.0 or later, debug-signed; SHA-256 `36631542021d8de35e7ad6e9646dba7d13d52e4569b81574d6b5e1ed535f5092`);
 - the iOS Xcode project exports;
-- the unsigned iPhone IPA was built from that export on a GitHub macOS runner with Xcode 26.3 (116 MB, version 0.7.0 (7), iOS 16 or later; SHA-256 `13e9a371d7c3cbc2bfa7c69e92018f803f1c847e0c9cfed150a352640f15e9d8`).
+- the unsigned iPhone IPA was built from that export on a GitHub macOS runner with Xcode 26.3 (116 MB, version 0.7.0 (7), iOS 16 or later; SHA-256 `13e9a371d7c3cbc2bfa7c69e92018f803f1c847e0c9cfed150a352640f15e9d8`);
+- the owner played that IPA on their iPhone and reports that it plays great.
 
-Not verified: interactive Play on your machine, and the APK or IPA on a phone. The touch layouts, the charge ring, the haptics, and the frame rate and heat on BALANCED need a phone test.
+Not verified: interactive Play on your machine and the Android APK on a phone. The touch layouts, the charge ring, the haptics, and the frame rate and heat on BALANCED have not been reported on one by one.
 
 ## Build 006 — Fight Feel
 The fighting, after the first iPhone test. The full list is in `CHANGELOG.md`; the open-source boxing and MMA projects studied are in `Docs/Research-Build006.md`.
