@@ -434,6 +434,12 @@ namespace TBC.Octagon
         }
         public float DebugCanvasScale => CanvasScale;
         public bool SwipePadVisible => swipePad != null && swipePad.gameObject.activeSelf;
+        /// <summary>CI: the swipe pad a moment later: its middle on the screen, and how well its how-to and the name of the last punch can be seen.</summary>
+        public (Vector2 at, float howTo, float punch) DebugSwipePad(float dt = 0)
+        {
+            UpdateSwipeVisuals(dt);
+            return (RectTransformUtility.WorldToScreenPoint(null, swipePad.TransformPoint(swipePad.rect.center)), swipePadT.color.a, swipeFx.gameObject.activeSelf ? swipeFxT.color.a : 0f);
+        }
         public bool LayoutEditorVisible => layoutRoot != null && layoutRoot.activeSelf;
         public TouchState DebugApplyGesture(Gesture g)
         {
@@ -619,7 +625,8 @@ namespace TBC.Octagon
         {
             if (swipePad == null) return;
             swipeHintAge += dt;
-            if (swipePad.gameObject.activeSelf) swipePadT.color = new Color(1, 1, 1, .9f * Mathf.Clamp01(1f - (swipeHintAge - 8f) / 2f)); // how-to fades after 8 s
+            // the how-to fades after 8 s, and it makes way while the name of a punch pops up under the finger
+            if (swipePad.gameObject.activeSelf) swipePadT.color = new Color(1, 1, 1, .9f * Mathf.Clamp01(1f - (swipeHintAge - 8f) / 2f) * Mathf.Clamp01((swipeFxAge - .45f) / .3f));
             if (swipeFxAge < 1f)
             {
                 swipeFxAge += dt;

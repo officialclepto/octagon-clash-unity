@@ -11,7 +11,7 @@ namespace TBC.Octagon
     /// Short, curly and combed hair is a stack of thin layers: every layer shows only the strands that reach its height, so the
     /// hair has real depth and a soft outline instead of the smooth cap a single shell makes. Cornrows are braids laid along the
     /// scalp, a mohawk is a crest of strand cards, a bun and a ponytail are combed toward their tie. The skin under the hair is
-    /// tinted by <see cref="FighterLook.PaintBody"/> with the same hairline, which is what makes edges and fades soft.
+    /// tinted by <see cref="FighterLook.Making"/> with the same hairline, which is what makes edges and fades soft.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // measured shapes and shared strand textures
     public static class FighterHair
@@ -54,6 +54,8 @@ namespace TBC.Octagon
         }
 
         static readonly Dictionary<string, Scalp> scalps = new Dictionary<string, Scalp>();
+
+        public static bool Knows(string body) => scalps.ContainsKey(body);
 
         /// <summary>The measured scalp of a created-fighter body, or null (roster fighters wear their own models' hair).</summary>
         public static Scalp For(string body)
@@ -173,7 +175,10 @@ namespace TBC.Octagon
         }
 
         // ------------------------------------------------------------ building
-        sealed class Part { public readonly List<int> tris = new List<int>(); public Material mat; }
+        // Nothing below touches a Unity object until Attach: the hair of a new choice is worked out on another thread, and a tap on the create
+        // screen doesn't stop the picture.
+        internal enum Strands { Stubble, Locks, Streaks, Cards, Braid }
+        internal sealed class Part { public readonly List<int> tris = new List<int>(); public Strands tex; public Color color; public float cutoff, gloss; public bool twoSided; }
 
         /// <summary>One mesh in the making: shared vertices, a submesh per material.</summary>
         sealed class Build
@@ -182,8 +187,6 @@ namespace TBC.Octagon
             public Hairline line;
             public int style;
             public Color color;
-            public Material source;
-            public List<Object> owned;
             public readonly List<Vector3> v = new List<Vector3>(16000), n = new List<Vector3>(16000);
             public readonly List<Vector2> uv = new List<Vector2>(16000);
             public readonly List<Part> parts = new List<Part>();
@@ -191,28 +194,30 @@ namespace TBC.Octagon
             public int Vert(Vector3 p, Vector3 normal, Vector2 t) { v.Add(p); n.Add(normal); uv.Add(t); return v.Count - 1; }
             /// <summary>Roots to tips: how much brighter the tips of dark hair are drawn, so black hair keeps its strands in a dark arena.</summary>
             public float Lift => Mathf.Lerp(1.9f, 1f, Mathf.Clamp01(color.grayscale / .34f));
-            public Part Add(Texture2D tex, float cutoff, float shade, float gloss, bool twoSided, Color? tint = null)
+            public Part Add(Strands tex, float cutoff, float shade, float gloss, bool twoSided, Color? tint = null)
             {
                 var c = (tint ?? color) * shade; c.a = 1f;
-                var p = new Part { mat = HairMaterial(source, tex, c, cutoff, gloss, twoSided, owned) };
+                var p = new Part { tex = tex, color = c, cutoff = cutoff, gloss = gloss, twoSided = twoSided };
                 parts.Add(p);
                 return p;
             }
         }
 
-        /// <summary>Builds the hair under the head bone. The bind pose is given in world space: head and hips positions, the head's
-        /// rotation and scale, the body's facing and up. Null for SHAVED or a body without a measured scalp.</summary>
-        public static GameObject Attach(string body, int style, Color color, Transform head, Vector3 headPos, Quaternion headRot, Vector3 headScale,
-            Vector3 hipsPos, Vector3 fwd, Vector3 up, Material source, List<Object> owned)
+        /// <summary>The hair of one choice, worked out but not made yet (see <see cref="Work"/>).</summary>
+        public sealed class Plan
         {
-            var s = style > 0 && style < FighterLook.HairStyles.Length && head != null ? For(body) : null;
-            if (s == null) return null;
-            fwd = Vector3.ProjectOnPlane(fwd, up).normalized;
-            if (fwd.sqrMagnitude < .5f) return null;
-            var right = Vector3.Cross(up, fwd).normalized;
-            float k = Vector3.Distance(headPos, hipsPos) / s.hipsHead; // this fighter's size against the measured body
+            internal Scalp s;
+            internal int style;
+            internal Sheet[] sheets; // the hair that casts shadows, then the thin top layers that only receive them
+        }
 
-            var b = new Build { s = s, line = new Hairline(s), style = style, color = color, source = source, owned = owned };
+        internal sealed class Sheet { public Vector3[] v, n; public Vector2[] uv; public int[][] tris; public Part[] parts; }
+
+        /// <summary>Works out the hair of a style for a scalp, and its strand textures. Safe on any thread. Null for SHAVED.</summary>
+        public static Plan Work(Scalp s, int style, Color color)
+        {
+            if (s == null || style <= 0 || style >= FighterLook.HairStyles.Length) return null;
+            var b = new Build { s = s, line = new Hairline(s), style = style, color = color };
             int solid; // parts up to here cast shadows; the thin top layers only receive them
             switch (style)
             {
@@ -222,44 +227,72 @@ namespace TBC.Octagon
                 default: solid = BuildCropped(b); break;
             }
             if (b.v.Count == 0) return null;
-
-            // head space (metres from the middle of the cranium) to the head bone
-            var toWorld = Matrix4x4.TRS(headPos + up * (s.up * k) + fwd * (s.fwd * k), Quaternion.LookRotation(fwd, up), Vector3.one * k);
-            var m = Matrix4x4.TRS(headPos, headRot, headScale).inverse * toWorld;
-            for (int i = 0; i < b.v.Count; i++) { b.v[i] = m.MultiplyPoint3x4(b.v[i]); b.n[i] = m.MultiplyVector(b.n[i]).normalized; }
-
-            string name = FighterLook.HairStyles[style];
-            var go = Emit(b, 0, solid, "Hair (" + name.ToLowerInvariant() + ")", head, true);
-            if (solid < b.parts.Count) Emit(b, solid, b.parts.Count, "Strands", go.transform, false);
-            return go;
+            foreach (var p in b.parts) Pixels(p.tex);
+            return new Plan { s = s, style = style, sheets = solid < b.parts.Count ? new[] { Cut(b, 0, solid), Cut(b, solid, b.parts.Count) } : new[] { Cut(b, 0, solid) } };
         }
 
-        static GameObject Emit(Build b, int from, int to, string name, Transform parent, bool shadows)
+        /// <summary>A range of parts with only the vertices they use.</summary>
+        static Sheet Cut(Build b, int from, int to)
         {
-            // only the vertices these parts use
-            var map = new Dictionary<int, int>(4096);
-            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>();
-            var mesh = new Mesh { name = name };
-            var lists = new List<int[]>();
+            var map = new int[b.v.Count]; // 0: not used yet, else its new place + 1
+            var v = new List<Vector3>(b.v.Count); var n = new List<Vector3>(b.v.Count); var uv = new List<Vector2>(b.v.Count);
+            var lists = new List<int[]>(); var parts = new List<Part>();
             for (int p = from; p < to; p++)
             {
                 var src = b.parts[p].tris;
                 var dst = new int[src.Count];
                 for (int i = 0; i < dst.Length; i++)
                 {
-                    if (!map.TryGetValue(src[i], out int at)) { at = v.Count; map[src[i]] = at; v.Add(b.v[src[i]]); n.Add(b.n[src[i]]); uv.Add(b.uv[src[i]]); }
-                    dst[i] = at;
+                    int q = src[i];
+                    if (map[q] == 0) { v.Add(b.v[q]); n.Add(b.n[q]); uv.Add(b.uv[q]); map[q] = v.Count; }
+                    dst[i] = map[q] - 1;
                 }
-                lists.Add(dst);
+                lists.Add(dst); parts.Add(b.parts[p]);
             }
-            if (v.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
-            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);
-            mesh.subMeshCount = lists.Count;
-            var mats = new Material[lists.Count];
-            for (int i = 0; i < lists.Count; i++) { mesh.SetTriangles(lists[i], i, false); mats[i] = b.parts[from + i].mat; }
+            return new Sheet { v = v.ToArray(), n = n.ToArray(), uv = uv.ToArray(), tris = lists.ToArray(), parts = parts.ToArray() };
+        }
+
+        /// <summary>Puts worked-out hair under the head bone. The bind pose is given in world space: head and hips positions, the head's
+        /// rotation and scale, the body's facing and up. Null without hair.</summary>
+        public static GameObject Attach(Plan plan, Transform head, Vector3 headPos, Quaternion headRot, Vector3 headScale,
+            Vector3 hipsPos, Vector3 fwd, Vector3 up, Material source, List<Object> owned)
+        {
+            if (plan == null || head == null) return null;
+            var s = plan.s;
+            fwd = Vector3.ProjectOnPlane(fwd, up).normalized;
+            if (fwd.sqrMagnitude < .5f) return null;
+            float k = Vector3.Distance(headPos, hipsPos) / s.hipsHead; // this fighter's size against the measured body
+
+            // head space (metres from the middle of the cranium) to the head bone
+            var toWorld = Matrix4x4.TRS(headPos + up * (s.up * k) + fwd * (s.fwd * k), Quaternion.LookRotation(fwd, up), Vector3.one * k);
+            var m = Matrix4x4.TRS(headPos, headRot, headScale).inverse * toWorld;
+            GameObject go = null;
+            for (int i = 0; i < plan.sheets.Length; i++)
+            {
+                var part = Emit(plan.sheets[i], m, i == 0 ? "Hair (" + FighterLook.HairStyles[plan.style].ToLowerInvariant() + ")" : "Strands", i == 0 ? head : go.transform, i == 0, source, owned);
+                if (i == 0) go = part;
+            }
+            return go;
+        }
+
+        static GameObject Emit(Sheet sheet, Matrix4x4 m, string name, Transform parent, bool shadows, Material source, List<Object> owned)
+        {
+            var v = new Vector3[sheet.v.Length]; var n = new Vector3[sheet.v.Length];
+            for (int i = 0; i < v.Length; i++) { v[i] = m.MultiplyPoint3x4(sheet.v[i]); n[i] = m.MultiplyVector(sheet.n[i]).normalized; }
+            var mesh = new Mesh { name = name };
+            if (v.Length > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, sheet.uv);
+            mesh.subMeshCount = sheet.tris.Length;
+            var mats = new Material[sheet.tris.Length];
+            for (int i = 0; i < mats.Length; i++)
+            {
+                mesh.SetTriangles(sheet.tris[i], i, false);
+                var p = sheet.parts[i];
+                mats[i] = HairMaterial(source, Tex(p.tex), p.color, p.cutoff, p.gloss, p.twoSided, owned);
+            }
             mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
-            b.owned.Add(mesh);
+            owned.Add(mesh);
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -326,7 +359,7 @@ namespace TBC.Octagon
         /// texture's alpha) reaches it; roots are shaded darker than tips. Layers dive under the skin outside the hairline.
         /// Strands lean along <paramref name="comb"/>, or wind up in curls of <paramref name="curl"/> texture units: every layer
         /// is moved a step further round a circle and lit as that side of the coil.</summary>
-        static void Layers(Build b, Grid g, Texture2D tex, int layers, float rootShade, float tipShade, float gloss, System.Func<Vector3, Vector3> comb = null, float combed = 0f,
+        static void Layers(Build b, Grid g, Strands tex, int layers, float rootShade, float tipShade, float gloss, System.Func<Vector3, Vector3> comb = null, float combed = 0f,
             float curl = 0f, float turns = 0f, bool open = false)
         {
             int W = g.round + 1;
@@ -376,7 +409,7 @@ namespace TBC.Octagon
         static int BuildCropped(Build b)
         {
             System.Func<Vector3, float, float> h;
-            Texture2D tex = Stubble();
+            var tex = Strands.Stubble;
             float tile = .046f, root = .62f, tip = 1.12f, gloss = .26f, combed = 0f, curl = 0f, turns = 0f;
             int layers = 8;
             System.Func<Vector3, Vector3> comb = null;
@@ -392,10 +425,10 @@ namespace TBC.Octagon
                     comb = d => new Vector3(0f, .9f, 1f); combed = .40f; layers = 10; tile = .052f; break;
                 case Afro:
                     h = (d, i) => (.048f + .010f * Noise(d * 7f + Vector3.one * 2.3f)) * Smooth(-2f, 20f, i) * Mathf.Lerp(.78f, 1f, Smooth(-10f, 50f, El(d)));
-                    tex = Locks(); tile = .050f; root = .30f; tip = 1.16f; gloss = .14f; layers = 14; curl = .0017f / tile; turns = 2.6f; break;
+                    tex = Strands.Locks; tile = .050f; root = .30f; tip = 1.16f; gloss = .14f; layers = 14; curl = .0017f / tile; turns = 2.6f; break;
                 default: // curls
                     h = (d, i) => Mathf.Lerp(.011f, .026f, Smooth(8f, 52f, El(d))) * Mathf.Lerp(.70f, 1.35f, Noise(d * 10f + Vector3.one * 5.1f)) * Mathf.Lerp(.5f, 1f, Smooth(0f, 9f, i));
-                    tex = Locks(); tile = .086f; root = .34f; tip = 1.14f; gloss = .24f; layers = 13; curl = .0030f / tile; turns = 1.35f; break;
+                    tex = Strands.Locks; tile = .086f; root = .34f; tip = 1.14f; gloss = .24f; layers = 13; curl = .0030f / tile; turns = 1.35f; break;
             }
             Layers(b, Rings(b, Crown, 114f, 34, 56, tile, 0, h), tex, layers, root, tip, gloss, comb, combed, curl, turns, b.style == BuzzCut);
             return 2;
@@ -413,13 +446,13 @@ namespace TBC.Octagon
                 layers = 8;
             }
             else h = (d, i) => Mathf.Lerp(.0046f, .0072f, Smooth(20f, 65f, El(d))) * Mathf.Lerp(.5f, 1f, Smooth(0f, 8f, i));
-            Layers(b, Rings(b, tie, b.style == SlickBack ? 166f : 132f, 42, 60, .075f, 11, h), Streaks(), layers, .74f, 1.10f, .42f);
+            Layers(b, Rings(b, tie, b.style == SlickBack ? 166f : 132f, 42, 60, .075f, 11, h), Strands.Streaks, layers, .74f, 1.10f, .42f);
             int solid = 2;
             if (b.style == SlickBack) return solid;
 
             float r = b.s.Radius(tie);
             var band = tie * (r + (b.style == ManBun ? .006f : .010f));
-            Ring(b, b.Add(Streaks(), .02f, 1f, .25f, false, new Color(.05f, .05f, .055f)), band, tie, .0155f, .0046f);
+            Ring(b, b.Add(Strands.Streaks, .02f, 1f, .25f, false, new Color(.05f, .05f, .055f)), band, tie, .0155f, .0046f);
             if (b.style == ManBun) Ball(b, tie * (r + .030f), tie, .034f, .038f);
             else Tail(b, band, tie);
             return solid;
@@ -432,7 +465,7 @@ namespace TBC.Octagon
             var e1 = Vector3.Cross(axis, Vector3.right).normalized; var e2 = Vector3.Cross(axis, e1);
             for (int l = 0; l < L; l++)
             {
-                var part = b.Add(Streaks(), l == 0 ? .04f : Mathf.Lerp(.25f, .85f, l / (L - 1f)), Mathf.Lerp(.56f, 1.12f * b.Lift, l / (L - 1f)), .42f, false);
+                var part = b.Add(Strands.Streaks, l == 0 ? .04f : Mathf.Lerp(.25f, .85f, l / (L - 1f)), Mathf.Lerp(.56f, 1.12f * b.Lift, l / (L - 1f)), .42f, false);
                 int b0 = b.v.Count;
                 for (int j = 0; j <= NE; j++)
                     for (int i = 0; i <= NA; i++)
@@ -486,7 +519,7 @@ namespace TBC.Octagon
             }
             for (int l = 0; l < L; l++)
             {
-                var part = b.Add(Streaks(), l == 0 ? .04f : Mathf.Lerp(.22f, .88f, l / (L - 1f)), Mathf.Lerp(.50f, 1.12f * b.Lift, l / (L - 1f)), .42f, false);
+                var part = b.Add(Strands.Streaks, l == 0 ? .04f : Mathf.Lerp(.22f, .88f, l / (L - 1f)), Mathf.Lerp(.50f, 1.12f * b.Lift, l / (L - 1f)), .42f, false);
                 int b0 = b.v.Count;
                 for (int i = 0; i <= NL; i++)
                 {
@@ -513,7 +546,7 @@ namespace TBC.Octagon
         /// <summary>Rows of braids from the forehead over the top to the nape, with bare partings between them.</summary>
         static int BuildCornrows(Build b)
         {
-            var part = b.Add(Braid(), .02f, 1.12f * b.Lift, .30f, false);
+            var part = b.Add(Strands.Braid, .02f, 1.12f * b.Lift, .30f, false);
             const int NS = 8;
             const float stitch = .0105f; // metres of one plait
             for (int row = -7; row <= 7; row++)
@@ -581,7 +614,7 @@ namespace TBC.Octagon
             }
 
             // the core: closed, darker, a little lower than the cards
-            var core = b.Add(Streaks(), .02f, .74f, .30f, false);
+            var core = b.Add(Strands.Streaks, .02f, .74f, .30f, false);
             const int NS = 48, NW = 9;
             int b0 = b.v.Count;
             float run = 0f; Vector3 prev = default;
@@ -607,7 +640,7 @@ namespace TBC.Octagon
                     Quad(b, core, q, q + 1, q + NW + 2, q + NW + 1, b.n[q] + b.n[q + NW + 2]);
                 }
 
-            var cards = b.Add(Cards(), .45f, 1.14f * b.Lift, .34f, true);
+            var cards = b.Add(Strands.Cards, .45f, 1.14f * b.Lift, .34f, true);
             var rnd = new System.Random(411);
             float Rnd(float lo, float hi) => Mathf.Lerp(lo, hi, (float)rnd.NextDouble());
             // along the crest: five fins, leaning together at the top
@@ -665,27 +698,46 @@ namespace TBC.Octagon
         // ------------------------------------------------------------ strand textures
         // Alpha is the strand's height (layers) or its outline (cards); the colour is grey, tinted by the material. All tile.
         const int Px = 256;
-        static Texture2D stubble, locks, streaks, cards, braid;
+        static readonly Color32[][] pixels = new Color32[5][];
+        static readonly Texture2D[] textures = new Texture2D[5];
 
-        static Texture2D Make(string name, float[] height, float[] light)
+        /// <summary>The pixels of a strand texture, drawn once. Safe on any thread.</summary>
+        static Color32[] Pixels(Strands kind)
         {
-            var px = new Color32[Px * Px];
-            for (int i = 0; i < px.Length; i++)
+            lock (pixels)
             {
-                byte g = (byte)(Mathf.Clamp01(light[i]) * 255f);
-                px[i] = new Color32(g, g, g, (byte)(Mathf.Clamp01(height[i]) * 255f));
+                if (pixels[(int)kind] != null) return pixels[(int)kind];
+                var h = new float[Px * Px]; var c = new float[Px * Px];
+                switch (kind)
+                {
+                    case Strands.Stubble: Stubble(h, c); break;
+                    case Strands.Locks: Locks(h, c); break;
+                    case Strands.Streaks: Streaks(h, c); break;
+                    case Strands.Cards: Cards(h, c); break;
+                    default: Braid(h, c); break;
+                }
+                var px = new Color32[Px * Px];
+                for (int i = 0; i < px.Length; i++)
+                {
+                    byte g = (byte)(Mathf.Clamp01(c[i]) * 255f);
+                    px[i] = new Color32(g, g, g, (byte)(Mathf.Clamp01(h[i]) * 255f));
+                }
+                return pixels[(int)kind] = px;
             }
-            var t = new Texture2D(Px, Px, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
-            t.SetPixels32(px);
+        }
+
+        static Texture2D Tex(Strands kind)
+        {
+            if (textures[(int)kind] != null) return textures[(int)kind];
+            var t = new Texture2D(Px, Px, TextureFormat.RGBA32, true) { name = "Hair " + kind.ToString().ToLowerInvariant(), wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            t.SetPixels32(Pixels(kind));
             t.Apply(true, true);
-            return t;
+            return textures[(int)kind] = t;
         }
 
         /// <summary>Cropped hair seen end on: a field of strands of different heights.</summary>
-        static Texture2D Stubble()
+        static void Stubble(float[] h, float[] c)
         {
-            if (stubble != null) return stubble;
-            var h = new float[Px * Px]; var c = new float[Px * Px];
             for (int i = 0; i < h.Length; i++) { h[i] = .24f; c[i] = .52f; }
             var rnd = new System.Random(71);
             const int cells = 50;
@@ -698,7 +750,6 @@ namespace TBC.Octagon
             }
             // tufts: from a few metres away the single strands are gone, and a crop in one flat tone looked like a swim cap
             for (int i = 0; i < c.Length; i++) c[i] *= .66f + .42f * Tufts(i % Px, i / Px, 7, 3) + .26f * Tufts(i % Px, i / Px, 17, 5);
-            return stubble = Make("Hair stubble", h, c);
         }
 
         /// <summary>Smooth noise that repeats with the texture, 0..1.</summary>
@@ -729,10 +780,8 @@ namespace TBC.Octagon
 
         /// <summary>Curly hair seen end on: locks of a few strands each. The layers move round in circles on the way up, which
         /// draws every lock out into a corkscrew.</summary>
-        static Texture2D Locks()
+        static void Locks(float[] h, float[] c)
         {
-            if (locks != null) return locks;
-            var h = new float[Px * Px]; var c = new float[Px * Px];
             for (int i = 0; i < h.Length; i++) { h[i] = .20f; c[i] = .40f; }
             var rnd = new System.Random(505);
             float R(float lo, float hi) => Mathf.Lerp(lo, hi, (float)rnd.NextDouble());
@@ -748,14 +797,11 @@ namespace TBC.Octagon
                 }
             }
             for (int i = 0; i < c.Length; i++) c[i] *= .80f + .30f * (float)rnd.NextDouble(); // single strands within a lock
-            return locks = Make("Hair locks", h, c);
         }
 
         /// <summary>Combed hair: locks of strands running along v.</summary>
-        static Texture2D Streaks()
+        static void Streaks(float[] h, float[] c)
         {
-            if (streaks != null) return streaks;
-            var h = new float[Px * Px]; var c = new float[Px * Px];
             var rnd = new System.Random(88);
             float[] Wave(int knots)
             {
@@ -773,14 +819,11 @@ namespace TBC.Octagon
                     h[y * Px + x] = Mathf.Clamp01(.18f + 1.02f * a);
                     c[y * Px + x] = Mathf.Lerp(.58f, 1.04f, Mathf.Clamp01(a * 1.2f)) * Mathf.Lerp(.82f, 1.06f, hue[sx]);
                 }
-            return streaks = Make("Hair streaks", h, c);
         }
 
         /// <summary>Standing strands, roots at v = 0: locks that narrow to points of different heights.</summary>
-        static Texture2D Cards()
+        static void Cards(float[] h, float[] c)
         {
-            if (cards != null) return cards;
-            var h = new float[Px * Px]; var c = new float[Px * Px];
             var rnd = new System.Random(1971);
             float R(float lo, float hi) => Mathf.Lerp(lo, hi, (float)rnd.NextDouble());
             for (int n = 0; n < 46; n++)
@@ -803,14 +846,11 @@ namespace TBC.Octagon
             }
             for (int x = 0; x < Px * 3; x++) h[x] = 1f; // closed at the roots
             for (int x = 0; x < Px; x++) h[(Px - 1) * Px + x] = 0f; // and never at the very top (the texture repeats)
-            return cards = Make("Hair cards", h, c);
         }
 
         /// <summary>One stitch of a plait: u round the braid (.5 on top), v along it.</summary>
-        static Texture2D Braid()
+        static void Braid(float[] h, float[] c)
         {
-            if (braid != null) return braid;
-            var h = new float[Px * Px]; var c = new float[Px * Px];
             for (int y = 0; y < Px; y++)
                 for (int x = 0; x < Px; x++)
                 {
@@ -820,7 +860,6 @@ namespace TBC.Octagon
                     float light = Mathf.Lerp(.22f, 1f, Mathf.Pow(bulge, .7f)) * Mathf.Lerp(.84f, 1f, strand) * Mathf.Lerp(.62f, 1f, Smooth(0f, .14f, w)) * Mathf.Lerp(1f, .5f, Smooth(.55f, 1f, w));
                     h[y * Px + x] = 1f; c[y * Px + x] = light;
                 }
-            return braid = Make("Hair braid", h, c);
         }
 
         // ------------------------------------------------------------ material

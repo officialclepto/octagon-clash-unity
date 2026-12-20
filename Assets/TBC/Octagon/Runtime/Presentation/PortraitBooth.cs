@@ -10,6 +10,7 @@ namespace TBC.Octagon
     /// portraits) or the full body (framed like the pose photos), on a transparent background, with its own three lights so it
     /// looks the same on every quality setting.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // tables that never change
     public static class PortraitBooth
     {
         public const int Width = 320, Height = 400, PoseWidth = 540, PoseHeight = 960;
@@ -113,21 +114,39 @@ namespace TBC.Octagon
             return t;
         }
 
-        /// <summary>One pixel over black and over white (sRGB) to straight colour and alpha, with a little contrast and warmth so
-        /// it sits next to the roster's pictures.</summary>
+        // one full-body picture has half a million pixels, and the start of a career fight takes three pictures: the curves are worked out once
+        const int Steps = 8192;
+        static readonly float[] linear = Linear();
+        static readonly byte[] toneR = Tone(1.02f), toneG = Tone(1f), toneB = Tone(.97f);
+
+        /// <summary>A colour value (sRGB) as light.</summary>
+        static float[] Linear()
+        {
+            var t = new float[256];
+            for (int i = 0; i < t.Length; i++) t[i] = Mathf.GammaToLinearSpace(i / 255f);
+            return t;
+        }
+
+        /// <summary>Light as a colour value, with a little contrast and warmth so that the picture sits next to the roster's.</summary>
+        static byte[] Tone(float warm)
+        {
+            var t = new byte[Steps + 1];
+            for (int i = 0; i < t.Length; i++)
+            {
+                float g = Mathf.Clamp01(Mathf.LinearToGammaSpace(i / (float)Steps) * warm);
+                t[i] = (byte)(Mathf.Lerp(g, g * g * (3f - 2f * g), .35f) * 255f);
+            }
+            return t;
+        }
+
+        /// <summary>One pixel over black and over white (sRGB) to straight colour and alpha.</summary>
         static Color32 Cut(Color32 b, Color32 w)
         {
-            float br = Mathf.GammaToLinearSpace(b.r / 255f), bg = Mathf.GammaToLinearSpace(b.g / 255f), bb = Mathf.GammaToLinearSpace(b.b / 255f);
-            float seen = ((Mathf.GammaToLinearSpace(w.r / 255f) - br) + (Mathf.GammaToLinearSpace(w.g / 255f) - bg) + (Mathf.GammaToLinearSpace(w.b / 255f) - bb)) / 3f;
-            float a = Mathf.Clamp01(1f - seen);
-            if (a < .004f) return new Color32(0, 0, 0, 0);
-            float Tone(float lin, float warm)
-            {
-                float g = Mathf.LinearToGammaSpace(Mathf.Clamp01(lin / a)) * warm;
-                g = Mathf.Clamp01(g);
-                return Mathf.Lerp(g, g * g * (3f - 2f * g), .35f);
-            }
-            return new Color32((byte)(Tone(br, 1.02f) * 255f), (byte)(Tone(bg, 1f) * 255f), (byte)(Tone(bb, .97f) * 255f), (byte)(a * 255f));
+            float r = linear[b.r], g = linear[b.g], u = linear[b.b];
+            float a = Mathf.Min(1f, 1f - (linear[w.r] - r + linear[w.g] - g + linear[w.b] - u) / 3f);
+            if (a < .004f) return default;
+            float k = Steps / a;
+            return new Color32(toneR[(int)Mathf.Min(Steps, r * k + .5f)], toneG[(int)Mathf.Min(Steps, g * k + .5f)], toneB[(int)Mathf.Min(Steps, u * k + .5f)], (byte)(a * 255f));
         }
     }
 }

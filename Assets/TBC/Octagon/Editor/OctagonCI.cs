@@ -43,9 +43,15 @@ namespace TBC.Octagon.Editor
                 try { Capture(); } catch (Exception e) { Fail("capture: " + e); }
             }
             catch (Exception e) { Fail("exception: " + e); }
+            TextsRead();
             OctagonHud.DebugSafeArea = null;
             PlayerSettings.productName = name;
             Finish(Application.isBatchMode);
+        }
+
+        static void TextsRead()
+        {
+            if (textPictures > 0) Check(textTrouble.Count == 0, $"texts: no words lie over other words or stick out of their button in {textPictures} pictures" + (textTrouble.Count > 0 ? ":\n      " + string.Join("\n      ", textTrouble) : ""));
         }
 
         /// <summary>The whole run takes over ten minutes, so two Unity processes can share it, each on its own copy of the project:
@@ -995,10 +1001,19 @@ namespace TBC.Octagon.Editor
         /// linear space (ui_black + scene x (ui_white - ui_black)). This matches the overlay canvas in the game, where depth of
         /// field, lens distortion and grain never touch the HUD.
         /// </summary>
+        static int textPictures; static readonly List<string> textTrouble = new List<string>();
+        /// <summary>Every picture with a HUD is also read for words written over other words.</summary>
+        static void ReadTexts(string name)
+        {
+            textPictures++;
+            string bad = hudRef.DebugTextProblems();
+            if (bad.Length > 0) textTrouble.Add(name + ": " + bad);
+        }
+
         static void Shot(Camera cam, RenderTexture rt, string name)
         {
             var scene = ReadScene(cam, rt);
-            if (ReadHud(cam, rt, out var uiB, out var uiW)) Overlay(scene, uiB, uiW);
+            if (ReadHud(cam, rt, out var uiB, out var uiW)) { Overlay(scene, uiB, uiW); ReadTexts(name); }
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             tex.SetPixels32(scene); tex.Apply();
             File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), tex.EncodeToPNG());

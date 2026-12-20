@@ -88,7 +88,7 @@ namespace TBC.Octagon
             if (Attached || sourceMaterial == null) return;
             Attached = true;
             var glove = Leather(leather, .52f, "Glove leather");
-            var band = Leather(Color.Lerp(strap, Color.white, .08f), .40f, "Glove strap");
+            band = Leather(StrapColour(strap), .40f, "Glove strap");
             for (int s = 0; s < 2; s++)
             {
                 var h = hands[s];
@@ -98,6 +98,16 @@ namespace TBC.Octagon
                 var c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, Cuff(), shadows, glove, band);
                 owned.Add(f); owned.Add(c);
             }
+        }
+
+        Material band;
+        static Color StrapColour(Color c) => Color.Lerp(c, Color.white, .08f);
+        /// <summary>Straps in another colour (a created fighter's match the shorts).</summary>
+        public void Strap(Color c)
+        {
+            if (band == null) return;
+            if (band.HasProperty("_BaseColor")) band.SetColor("_BaseColor", StrapColour(c));
+            if (band.HasProperty("_Color")) band.SetColor("_Color", StrapColour(c));
         }
 
         public void Destroy()

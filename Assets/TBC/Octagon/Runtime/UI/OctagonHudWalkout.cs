@@ -92,7 +92,7 @@ namespace TBC.Octagon
             {
                 tapePose[i].sprite = Pose(f[i], i == 0 && altA);
                 tapePose[i].enabled = tapePose[i].sprite != null;
-                tapeName[i].text = (string.IsNullOrEmpty(f[i].fullName) ? f[i].name : f[i].fullName).ToUpperInvariant();
+                FitName(tapeName[i], (string.IsNullOrEmpty(f[i].fullName) ? f[i].name : f[i].fullName).ToUpperInvariant(), 30, 258f); // up to the VS between them
             }
             string[] Facts(FighterDef d) => new[]
             {

@@ -92,27 +92,29 @@ namespace TBC.Octagon
             else swing = Mathf.MoveTowards(swing, 0, 90f * dt);
             Vector3 camDir = Quaternion.AngleAxis(swing, Vector3.up) * baseDir;
             float dist = Mathf.Min(want, Mathf.Max(1.6f, RoomInside(mid, camDir, CageRoom)));
-            height += Mathf.Min(.9f, (want - dist) * .35f);
+            // between the fighters and the fence there is no room to back out: the camera goes up like a crane and looks down on them (at eye height, a step
+            // away, not even the widest lens showed their feet)
+            float tight = want - dist;
+            height += Mathf.Min(1.9f, tight * .35f + Mathf.Max(0, tight - .9f) * .8f);
 
             Vector3 targetLook = mid + Vector3.up * lookY;
             Vector3 target = mid + camDir * dist + Vector3.up * height - axis * .15f;
             float fov = BaseFov;
+            int n = 0;
             if (shot == Shot.Broadcast)
             {
-                int n = 0;
                 AddKeys(a, axis, ref n); AddKeys(b, axis, ref n);
                 float need = NeededTan(target, targetLook, n, cam.aspect, out float top, out float bottom);
                 // heads belong under the callouts. Close up (by the fence, or over a fallen fighter) the aim rises first, as far as the feet
                 // allow, and the lens opens for what is left: opening alone ran into its limit with the heads behind the callout
-                float over = top - TopRoom * Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad);
-                if (over > 0)
+                // (and it goes down for the feet, when the camera looks down on them by the fence)
+                float half = Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad), over = top - TopRoom * half, under = bottom - BottomRoom * half;
+                float even = (BottomRoom * top - TopRoom * bottom) / (TopRoom + BottomRoom); // up by this much, heads and feet are equally close to their limits
+                float shift = over > 0 && even > 0 ? Mathf.Min(over, even) : under > 0 && even < 0 ? -Mathf.Min(under, -even) : 0;
+                if (shift != 0)
                 {
-                    float up = Mathf.Min(over, (BottomRoom * top - TopRoom * bottom) / (TopRoom + BottomRoom));
-                    if (up > 0)
-                    {
-                        targetLook += Vector3.up * (up * CombatGeometry.Flat(targetLook - target).magnitude);
-                        need = NeededTan(target, targetLook, n, cam.aspect, out top, out bottom);
-                    }
+                    targetLook += Vector3.up * (shift * CombatGeometry.Flat(targetLook - target).magnitude);
+                    need = NeededTan(target, targetLook, n, cam.aspect, out top, out bottom);
                 }
                 fov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, BaseFov, MaxFov);
             }
@@ -267,12 +269,20 @@ namespace TBC.Octagon
             JustCut = !init || cut;
             if (!init || cut) { pos = target; look = targetLook; fovS = fov; init = true; if (cut) Cuts++; }
             else fovS = shot == Shot.Broadcast || shot == Shot.Menu ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-3.5f * dt)) : shot == Shot.ReplayLow || shot == Shot.Finish ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-8f * dt)) : fov;
-            float kp = 1f - Mathf.Exp(-(shot == Shot.Broadcast ? 4.5f : 2.5f) * dt), kl = 1f - Mathf.Exp(-8f * dt);
+            // when the fighters get ahead of the camera, it hurries
+            float behind = shot == Shot.Broadcast ? Mathf.Clamp01((LensFor(pos, look, n) - fov - 2f) / 12f) : 0;
+            float kp = 1f - Mathf.Exp(-(shot == Shot.Broadcast ? 4.5f + 5f * behind : 2.5f) * dt), kl = 1f - Mathf.Exp(-8f * dt);
             if (shot == Shot.Stage) kp = kl = 1f - Mathf.Exp(-6f * dt); // one rate: the lens glides in and out without swinging
             if (shot == Shot.Finish) kp = kl;
             if (shot == Shot.Menu) kl = kp = 1f - Mathf.Exp(-3.5f * dt);
             pos = Vector3.Lerp(pos, target, kp);
             look = Vector3.Lerp(look, targetLook, kl);
+            if (shot == Shot.Broadcast)
+            {
+                // Fighters who circle fast are ahead of the camera for a moment, and the one who comes closer to it lost their feet at the lower edge. The lens
+                // opens at once as far as it takes for what the camera sees from where it really is; after that it closes slowly again
+                fovS = Mathf.Max(fovS, Mathf.Min(LensFor(pos, look, n), MaxFov + 8f));
+            }
             shake = Mathf.MoveTowards(shake, 0, dt * .5f);
             fovKick = Mathf.MoveTowards(fovKick, 0, dt * 18f);
             Vector3 jitter = shake > 0 ? new Vector3(Mathf.PerlinNoise(Time.time * 37f, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 41f) - .5f, 0) * shake : Vector3.zero;
@@ -443,12 +453,16 @@ namespace TBC.Octagon
             keys[n++] = s.pos + Vector3.up * h;
             keys[n++] = s.pos + axis * reach + Vector3.up * (lying ? .15f : 1.25f);
             keys[n++] = s.pos - axis * reach + Vector3.up * (lying ? .15f : 1.25f);
-            keys[n++] = s.pos + axis * reach * .6f + Vector3.up * .03f;
-            keys[n++] = s.pos - axis * reach * .6f + Vector3.up * .03f;
+            float stance = lying ? reach * .6f : .43f; // how far the feet stand from the middle of the body
+            keys[n++] = s.pos + axis * stance + Vector3.up * .03f;
+            keys[n++] = s.pos - axis * stance + Vector3.up * .03f;
         }
 
+        /// <summary>The lens (degrees) that just keeps both fighters in the picture from this place, up to its edges.</summary>
+        float LensFor(Vector3 camPos, Vector3 lookAt, int n) => 2f * Mathf.Atan(NeededTan(camPos, lookAt, n, cam.aspect, out _, out _, .68f, .91f, .95f)) * Mathf.Rad2Deg;
+
         /// <summary>tan(vertical half-FOV) needed for every key point to sit inside the picture area (below the HUD bars, off the edges).</summary>
-        float NeededTan(Vector3 camPos, Vector3 lookAt, int n, float aspect, out float top, out float bottom)
+        float NeededTan(Vector3 camPos, Vector3 lookAt, int n, float aspect, out float top, out float bottom, float topRoom = TopRoom, float bottomRoom = BottomRoom, float sideRoom = SideRoom)
         {
             top = bottom = 0;
             Vector3 f = lookAt - camPos;
@@ -467,9 +481,9 @@ namespace TBC.Octagon
                 if (z < .25f) continue;
                 float x = Vector3.Dot(d, r) / z, y = Vector3.Dot(d, u) / z;
                 top = Mathf.Max(top, y); bottom = Mathf.Max(bottom, -y);
-                need = Mathf.Max(need, Mathf.Abs(x) / (aspect * SideRoom));
+                need = Mathf.Max(need, Mathf.Abs(x) / (aspect * sideRoom));
             }
-            return Mathf.Max(need, Mathf.Max(top / TopRoom, bottom / BottomRoom)); // two at a time: the three-value Max makes garbage every frame
+            return Mathf.Max(need, Mathf.Max(top / topRoom, bottom / bottomRoom)); // two at a time: the three-value Max makes garbage every frame
         }
     }
 

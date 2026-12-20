@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 
 namespace TBC.Octagon
 {
@@ -34,14 +35,17 @@ namespace TBC.Octagon
 
         /// <summary>The texels of one body's texture that can be painted, ready to use: changing a colour on the create screen only
         /// touches these.</summary>
-        sealed class BodyMap
+        internal sealed class BodyMap
         {
             public string body;
             public int w, h;
             public int[] cloth; public Color32[] clothMask; public float[] shade;
             public int[] skin; public Vector3[] where; public float[] cover, inside;
+            public uint[] bare; // the body's own texture, kept while a fighter is being created
         }
         static readonly List<BodyMap> maps = new List<BodyMap>(); // the last two bodies (both corners of a fight)
+        /// <summary>Tests: how many looks have been started.</summary>
+        public static int Begun { get; private set; }
 
         static BodyMap MapOf(string body, int w, int h)
         {
@@ -52,52 +56,143 @@ namespace TBC.Octagon
             return m;
         }
 
-        /// <summary>The body's albedo with the chosen shorts and the roots of the chosen hair painted in, or null when there is
-        /// nothing to paint (black shorts and the body's own shaved head). The texture is read back through the GPU, so the
-        /// body textures need no readable import.</summary>
-        public static Texture2D PaintBody(Texture albedo, string body, FighterDef def, out bool shorts)
+        /// <summary>On while a fighter is being created: the body's own texture stays at hand, so a new choice doesn't read it back from the graphics chip.</summary>
+        public static bool KeepBare { get => keepBare; set { keepBare = value; if (!value) foreach (var m in maps) m.bare = null; } }
+        static bool keepBare;
+
+        /// <summary>The look of one created fighter in the making: the body's own texture with the chosen shorts and the roots of the chosen hair painted
+        /// in, and that hair. <see cref="Begin"/> reads what is needed and <see cref="Finish"/> makes the texture, both on the main thread; the work
+        /// between them is safe on any thread, so the create screen goes on while a new choice is worked out.</summary>
+        public sealed class Making
         {
-            shorts = false;
-            if (albedo == null || def == null || string.IsNullOrEmpty(body)) return null;
-            bool plain = def.shortsStyle == 0 && ((Vector4)def.shorts - (Vector4)ShortsColors[0]).sqrMagnitude < 1e-4f;
-            var map = MapOf(body, albedo.width, albedo.height);
+            internal BodyMap map;
+            internal FighterHair.Scalp scalp;
+            internal Texture2D tex;
+            internal NativeArray<uint>[] mips;
+            internal bool shorts, roots;
+            internal uint[] bare; // the body's own pixels, when the texture doesn't hold them yet
+            internal Color32[] clothMap, scalpMap; internal int cw, ch, sw, sh; // not measured yet
+            internal Color main, trim, hairColor; internal int shortsStyle, hairStyle;
+            /// <summary>The hair, worked out (null for SHAVED).</summary>
+            public FighterHair.Plan Hair { get; private set; }
+            public bool Shorts { get; private set; }
+
+            /// <summary>The work. Safe on any thread, once.</summary>
+            public void Work()
+            {
+                try
+                {
+                    if (mips != null)
+                        lock (map)
+                        {
+                            var px = mips[0];
+                            if (bare != null) px.CopyFrom(bare);
+                            if (shorts) Shorts = map.cloth != null || clothMap != null && MeasureCloth(map, px, clothMap, cw, ch);
+                            if (roots) roots = map.skin != null || scalpMap != null && MeasureScalp(map, scalp, scalpMap, sw, sh);
+                            if (Shorts) PaintShorts(map, px, main, trim, shortsStyle);
+                            if (roots) PaintRoots(map, px, hairStyle, hairColor);
+                            if (Shorts || roots) Smaller(mips, map.w, map.h);
+                        }
+                    Hair = FighterHair.Work(scalp, hairStyle, hairColor);
+                }
+                catch (System.Exception e) { Shorts = roots = false; Hair = null; Debug.LogWarning("[Octagon] fighter look skipped: " + e.Message); }
+            }
+
+            /// <summary>The painted texture, or null when there was nothing to paint (black shorts and the body's own shaved head). Main thread, once.</summary>
+            public Texture2D Finish()
+            {
+                var t = tex; tex = null; mips = null;
+                if (t == null) return null;
+                if (!Shorts && !roots) { OctagonUtil.Kill(t); return null; }
+                t.Apply(false, true);
+                return t;
+            }
+
+            /// <summary>A look nobody will wear after all (its work is done). Main thread.</summary>
+            public void Drop() { if (tex != null) OctagonUtil.Kill(tex); tex = null; mips = null; }
+        }
+
+        /// <summary>Shorts to paint? (The bodies come in plain black ones.)</summary>
+        static bool Paints(FighterDef def) => def.paintShorts && (def.shortsStyle != 0 || ((Vector4)def.shorts - (Vector4)ShortsColors[0]).sqrMagnitude >= 1e-4f);
+
+        /// <summary>The files a look on this body needs for the first time, on their way from the disk. <see cref="Begin"/> can be called before they have arrived, but then the
+        /// game stands still until they are there: up to a second on a hard drive, whenever the create screen opened.</summary>
+        public static List<ResourceRequest> Fetch(string body, FighterDef def)
+        {
+            var files = new List<ResourceRequest>();
+            if (!Application.isPlaying || def == null || string.IsNullOrEmpty(body)) return files; // a test has no frames to wait in
+            var map = maps.Find(m => m.body == body);
+            if (Paints(def) && map?.cloth == null) files.Add(Resources.LoadAsync<Texture2D>("Octagon/ShortsMasks/" + body));
+            if (def.hairStyle > 0 && map?.skin == null) files.Add(Resources.LoadAsync<Texture2D>("Octagon/ScalpMaps/" + body));
+            if (def.hairStyle > 0 && !FighterHair.Knows(body)) files.Add(Resources.LoadAsync<TextAsset>("Octagon/ScalpMaps/" + body + "_shape"));
+            return files;
+        }
+
+        /// <summary>Starts the look of a created fighter on a body's albedo: reads the texture and the masks it needs. The texture is read back through the
+        /// graphics chip, so the body textures need no readable import. Main thread. Null when there is nothing to make.</summary>
+        public static Making Begin(Texture albedo, string body, FighterDef def)
+        {
+            if (def == null || string.IsNullOrEmpty(body) || !def.paintShorts && def.hairStyle <= 0) return null;
+            Begun++;
+            var k = new Making
+            {
+                scalp = def.hairStyle > 0 ? FighterHair.For(body) : null, shorts = Paints(def), main = def.shorts, trim = def.shortsTrim, shortsStyle = def.shortsStyle,
+                hairStyle = def.hairStyle, hairColor = def.hair,
+            };
+            k.roots = k.scalp != null;
+            if (albedo == null || !k.shorts && !k.roots) return k;
+            var map = k.map = MapOf(body, albedo.width, albedo.height);
             RenderTexture rt = null;
-            Texture2D tex = null;
             var prev = RenderTexture.active;
             try
             {
-                rt = RenderTexture.GetTemporary(map.w, map.h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                Graphics.Blit(albedo, rt);
-                RenderTexture.active = rt;
-                tex = new Texture2D(map.w, map.h, TextureFormat.RGBA32, true, false)
+                k.tex = new Texture2D(map.w, map.h, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.MipChain | TextureCreationFlags.DontInitializePixels | TextureCreationFlags.DontUploadUponCreate)
                 { name = albedo.name + " (look)", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 2 };
-                tex.ReadPixels(new Rect(0, 0, map.w, map.h), 0, 0, false);
-                RenderTexture.active = prev;
-                var px = tex.GetPixelData<Color32>(0);
-                bool roots = false;
-                if (def.paintShorts && !plain && (map.cloth != null || MeasureCloth(map, px)))
+                k.bare = map.bare;
+                if (k.bare == null)
                 {
-                    PaintShorts(map, px, def.shorts, def.shortsTrim, def.shortsStyle);
-                    shorts = true;
+                    rt = RenderTexture.GetTemporary(map.w, map.h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    Graphics.Blit(albedo, rt);
+                    RenderTexture.active = rt;
+                    k.tex.ReadPixels(new Rect(0, 0, map.w, map.h), 0, 0, false);
+                    RenderTexture.active = prev;
+                    if (keepBare) { foreach (var m in maps) m.bare = null; map.bare = k.tex.GetPixelData<uint>(0).ToArray(); }
                 }
-                if (def.hairStyle > 0 && (map.skin != null || MeasureScalp(map)))
-                {
-                    PaintRoots(map, px, def.hairStyle, def.hair);
-                    roots = true;
-                }
-                if (!shorts && !roots) { OctagonUtil.Kill(tex); return null; }
-                tex.Apply(true, true);
-                return tex;
+                if (k.shorts && map.cloth == null) k.clothMap = ReadMap("Octagon/ShortsMasks/" + body, out k.cw, out k.ch);
+                if (k.roots && map.skin == null) k.scalpMap = ReadMap("Octagon/ScalpMaps/" + body, out k.sw, out k.sh);
+                k.mips = new NativeArray<uint>[k.tex.mipmapCount];
+                for (int i = 0; i < k.mips.Length; i++) k.mips[i] = k.tex.GetPixelData<uint>(i);
             }
             catch (System.Exception e)
             {
                 Debug.LogWarning("[Octagon] fighter look skipped: " + e.Message);
                 RenderTexture.active = prev;
-                if (tex != null) OctagonUtil.Kill(tex);
-                shorts = false;
-                return null;
+                k.Drop();
             }
             finally { if (rt != null) RenderTexture.ReleaseTemporary(rt); }
+            return k;
+        }
+
+        /// <summary>The smaller versions of a texture, each texel the mean of four.</summary>
+        static void Smaller(NativeArray<uint>[] mips, int w, int h)
+        {
+            for (int m = 1; m < mips.Length; m++)
+            {
+                var from = mips[m - 1]; var to = mips[m];
+                int w2 = Mathf.Max(1, w >> 1), h2 = Mathf.Max(1, h >> 1), dx = w > 1 ? 1 : 0, dy = h > 1 ? w : 0;
+                for (int y = 0; y < h2; y++)
+                {
+                    int a = (h > 1 ? y * 2 : y) * w, o = y * w2;
+                    for (int x = 0; x < w2; x++, a += 1 + dx)
+                    {
+                        uint p = from[a], q = from[a + dx], r = from[a + dy], s = from[a + dx + dy];
+                        uint even = ((p & 0xff00ff) + (q & 0xff00ff) + (r & 0xff00ff) + (s & 0xff00ff) + 0x20002) >> 2 & 0xff00ff;
+                        uint odd = ((p >> 8 & 0xff00ff) + (q >> 8 & 0xff00ff) + (r >> 8 & 0xff00ff) + (s >> 8 & 0xff00ff) + 0x20002) >> 2 & 0xff00ff;
+                        to[o + x] = even | odd << 8;
+                    }
+                }
+                w = w2; h = h2;
+            }
         }
 
         static float Grain(int i, int salt)
@@ -116,10 +211,8 @@ namespace TBC.Octagon
             return p;
         }
 
-        static bool MeasureCloth(BodyMap m, NativeArray<Color32> px)
+        static bool MeasureCloth(BodyMap m, NativeArray<uint> px, Color32[] mp, int mw, int mh)
         {
-            var mp = ReadMap("Octagon/ShortsMasks/" + m.body, out int mw, out int mh);
-            if (mp == null) return false;
             int w = m.w, h = m.h;
             var at = new List<int>(220000); var mask = new List<Color32>(220000);
             // folds and highlights are shaded relative to the cloth's average brightness, so the chosen colour shows true on the
@@ -137,8 +230,8 @@ namespace TBC.Octagon
                     int i = y * w + x;
                     at.Add(i); mask.Add(c);
                     if (c.r < 250) continue;
-                    var o = px[i];
-                    float l = (o.r * .30f + o.g * .59f + o.b * .11f) / 255f;
+                    uint o = px[i];
+                    float l = ((o & 255) * .30f + (o >> 8 & 255) * .59f + (o >> 16 & 255) * .11f) / 255f;
                     if (l > .32f) continue;
                     lum[i] = l; wt[i] = 1f; sum += l; count++;
                 }
@@ -178,7 +271,7 @@ namespace TBC.Octagon
         }
 
         /// <summary>Style 0 solid, 1 side stripe, 2 waistband and hem trim, 3 two-tone halves.</summary>
-        static void PaintShorts(BodyMap m, NativeArray<Color32> px, Color main, Color trim, int style)
+        static void PaintShorts(BodyMap m, NativeArray<uint> px, Color main, Color trim, int style)
         {
             for (int k = 0; k < m.cloth.Length; k++)
             {
@@ -192,12 +285,8 @@ namespace TBC.Octagon
             }
         }
 
-        static bool MeasureScalp(BodyMap m)
+        static bool MeasureScalp(BodyMap m, FighterHair.Scalp s, Color32[] mp, int mw, int mh)
         {
-            var s = FighterHair.For(m.body);
-            if (s == null) return false;
-            var mp = ReadMap("Octagon/ScalpMaps/" + m.body, out int mw, out int mh);
-            if (mp == null) return false;
             int w = m.w, h = m.h;
             var line = new FighterHair.Hairline(s);
             var at = new List<int>(60000); var where = new List<Vector3>(60000); var cover = new List<float>(60000); var inside = new List<float>(60000);
@@ -219,7 +308,7 @@ namespace TBC.Octagon
         }
 
         /// <summary>The hair's roots on the skin: stubble where it is cropped, a dark bed under long hair.</summary>
-        static void PaintRoots(BodyMap m, NativeArray<Color32> px, int style, Color hair)
+        static void PaintRoots(BodyMap m, NativeArray<uint> px, int style, Color hair)
         {
             bool cropped = style == FighterHair.BuzzCut || style == FighterHair.CrewCut || style == FighterHair.HighFade || style == FighterHair.Mohawk;
             var root = hair * (cropped ? .86f : .62f);
@@ -233,9 +322,10 @@ namespace TBC.Octagon
             }
         }
 
-        static Color32 Over(Color32 o, Color c, float k) => new Color32(
-            (byte)Mathf.Clamp(Mathf.Lerp(o.r, c.r * 255f, k) + .5f, 0f, 255f),
-            (byte)Mathf.Clamp(Mathf.Lerp(o.g, c.g * 255f, k) + .5f, 0f, 255f),
-            (byte)Mathf.Clamp(Mathf.Lerp(o.b, c.b * 255f, k) + .5f, 0f, 255f), o.a);
+        /// <summary>A colour over a texel (red in the lowest byte, then green, blue and alpha).</summary>
+        static uint Over(uint o, Color c, float k) =>
+            (uint)Mathf.Clamp(Mathf.Lerp(o & 255, c.r * 255f, k) + .5f, 0f, 255f) |
+            (uint)Mathf.Clamp(Mathf.Lerp(o >> 8 & 255, c.g * 255f, k) + .5f, 0f, 255f) << 8 |
+            (uint)Mathf.Clamp(Mathf.Lerp(o >> 16 & 255, c.b * 255f, k) + .5f, 0f, 255f) << 16 | o & 0xff000000;
     }
 }

@@ -209,6 +209,76 @@ namespace TBC.Octagon
             return parts.Count == 0 ? "nothing to check on " + screen : bad.ToString();
         }
 
+        /// <summary>The lines of a text, where its letters really are: after wrapping, in the units of the free part of the screen.</summary>
+        void LettersOf(Text t, TextGenerator gen, System.Collections.Generic.List<Rect> lines)
+        {
+            lines.Clear();
+            gen.PopulateWithErrors(t.text, t.GetGenerationSettings(t.rectTransform.rect.size), t.gameObject);
+            float unit = 1f / t.pixelsPerUnit; var corners = gen.verts; var rows = gen.lines;
+            for (int k = 0; k < rows.Count; k++)
+            {
+                int end = k + 1 < rows.Count ? rows[k + 1].startCharIdx : corners.Count / 4;
+                Vector2 low = Vector2.one * 1e6f, high = Vector2.one * -1e6f;
+                for (int c = rows[k].startCharIdx; c < end && c * 4 + 2 < corners.Count; c++)
+                {
+                    Vector2 a = corners[c * 4].position, b = corners[c * 4 + 2].position;
+                    if (Mathf.Abs(a.x - b.x) < .01f) continue; // a space, or a part of a tag
+                    low = Vector2.Min(low, Vector2.Min(a, b)); high = Vector2.Max(high, Vector2.Max(a, b));
+                }
+                if (high.x < low.x) continue;
+                Vector3 p = safe.InverseTransformPoint(t.transform.TransformPoint(low * unit)), q = safe.InverseTransformPoint(t.transform.TransformPoint(high * unit));
+                lines.Add(Rect.MinMaxRect(p.x, p.y, q.x, q.y));
+            }
+        }
+
+        /// <summary>CI: words written over other words on the current screen, and words that stick out of their button.</summary>
+        public string DebugTextProblems()
+        {
+            Canvas.ForceUpdateCanvases();
+            var bad = new StringBuilder(); var gen = new TextGenerator(); var lines = new System.Collections.Generic.List<Rect>();
+            var all = new System.Collections.Generic.List<(Text t, Rect r)>();
+            string Says(Text t) { string s = t.text.Replace('\n', ' '); return "'" + (s.Length > 26 ? s.Substring(0, 26) + "..." : s) + "'"; }
+            bool Seen(Text t) => t.isActiveAndEnabled && t.text.Length > 0 && t.color.a * t.canvasRenderer.GetInheritedAlpha() > .1f;
+            foreach (var t in canvasGo.GetComponentsInChildren<Text>())
+            {
+                if (!Seen(t)) continue;
+                LettersOf(t, gen, lines);
+                foreach (var r in lines) all.Add((t, r));
+            }
+            bool OnPlate(Text t) => cToastRt != null && t.transform.IsChildOf(cToastRt); // a message of the career lies on a plate of its own, over whatever is there
+            for (int i = 0; i < all.Count; i++)
+                for (int k = i + 1; k < all.Count; k++)
+                {
+                    if (all[i].t == all[k].t || OnPlate(all[i].t) != OnPlate(all[k].t)) continue;
+                    Rect r = all[i].r, q = all[k].r;
+                    float ox = Mathf.Min(r.xMax, q.xMax) - Mathf.Max(r.xMin, q.xMin), oy = Mathf.Min(r.yMax, q.yMax) - Mathf.Max(r.yMin, q.yMin);
+                    if (ox > 3f && oy > .25f * Mathf.Min(r.height, q.height)) bad.Append(Says(all[i].t)).Append(" over ").Append(Says(all[k].t)).Append($" by {ox:0} x {oy:0}; ");
+                }
+            foreach (var b in menuButtons)
+            {
+                if (b.label == null || !b.rt.gameObject.activeInHierarchy || !Seen(b.label)) continue;
+                var place = InSafe(b.rt);
+                LettersOf(b.label, gen, lines);
+                foreach (var r in lines) if (r.xMin < place.xMin - 1f || r.xMax > place.xMax + 1f) { bad.Append(Says(b.label)).Append($" wider than its button by {r.width - place.width:0}; "); break; }
+            }
+            return bad.ToString();
+        }
+
+        /// <summary>CI: where the words of the callout (KNOCKDOWN!, END OF ROUND 1) stand in the picture, 0..1; empty while there is none to see.</summary>
+        public Rect DebugCallout
+        {
+            get
+            {
+                if (!calloutT.isActiveAndEnabled || calloutT.text.Length == 0 || calloutT.color.a * calloutT.canvasRenderer.GetInheritedAlpha() < .05f) return default;
+                Canvas.ForceUpdateCanvases();
+                var lines = new System.Collections.Generic.List<Rect>(); LettersOf(calloutT, new TextGenerator(), lines);
+                if (lines.Count == 0) return default;
+                var all = (RectTransform)canvasGo.transform; Rect r = all.rect;
+                Vector3 a = all.InverseTransformPoint(safe.TransformPoint(lines[0].min)), b = all.InverseTransformPoint(safe.TransformPoint(lines[0].max));
+                return Rect.MinMaxRect((a.x - r.xMin) / r.width, (a.y - r.yMin) / r.height, (b.x - r.xMin) / r.width, (b.y - r.yMin) / r.height);
+            }
+        }
+
         /// <summary>CI: parts of the pause screen that leave the screen or touch each other, and help text that does not fit.</summary>
         public string DebugPauseProblems()
         {

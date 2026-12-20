@@ -71,6 +71,48 @@ namespace TBC.Octagon
 
         public Sprite Portrait(FighterDef f) => Spr("Portraits/" + (string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait));
 
+        // Pictures ahead of time. The first look at one used to stop the game while it was read, a third of a second each from a hard drive: under LOOK, on the tale of
+        // the tape, and in the middle of the first round break.
+        readonly Queue<(string path, System.Type type)> toRead = new Queue<(string, System.Type)>();
+        readonly List<Object> held = new List<Object>(); // what has been read stays, so that Resources.Load finds it
+        ResourceRequest reading;
+
+        /// <summary>The pictures of these fighters and the cards for the rounds will be needed: <see cref="ReadAhead"/> gets them while the game goes on.</summary>
+        public void WillNeed(IEnumerable<FighterDef> fighters)
+        {
+            var seen = new HashSet<string>();
+            void Add(string path, System.Type type) { if (seen.Add(path)) toRead.Enqueue((path, type)); }
+            foreach (var f in fighters)
+                foreach (string key in new[] { string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait, f.altModel })
+                    if (!string.IsNullOrEmpty(key)) { Add("Portraits/" + key, typeof(Sprite)); Add("Poses/" + key, typeof(Sprite)); }
+            for (int round = 2; round <= 5; round++) Add("Cards/card_" + round, typeof(Texture2D));
+        }
+
+        /// <summary>Every frame: one picture after another, read beside the game.</summary>
+        /// <param name="now">Tests: all of them at once.</param>
+        public void ReadAhead(bool now = false)
+        {
+            do
+            {
+                if (reading != null)
+                {
+                    if (!now && !reading.isDone) return;
+                    if (reading.asset != null) held.Add(reading.asset);
+                    reading = null;
+                }
+                if (toRead.Count == 0) return;
+                var (path, type) = toRead.Dequeue();
+                if (now) { var o = Resources.Load("Octagon/UI/" + path, type); if (o != null) held.Add(o); }
+                else reading = Resources.LoadAsync("Octagon/UI/" + path, type);
+            }
+            while (now);
+        }
+
+        /// <summary>Tests: has this picture been read ahead?</summary>
+        public bool DebugHeld(Object picture) => picture != null && held.Contains(picture);
+        /// <summary>The portrait in the other look (LOOK on fighter select).</summary>
+        public Sprite AltPortrait(FighterDef f) => Spr("Portraits/" + f.altModel) ?? Portrait(f);
+
         Image Picture(Transform parent, string name, Sprite s, Vector2 anchor, Vector2 pos, Vector2 size, bool keepAspect = true)
         {
             var img = Img(parent, name, Color.white, null);
@@ -330,11 +372,14 @@ namespace TBC.Octagon
         static float Ease(float x) => 1 - (1 - x) * (1 - x) * (1 - x);
 
         const float FeatMiddle = 172f; // between the two photos of the main event
-        /// <summary>A long name gets smaller letters instead of running into the photos.</summary>
-        static void FitName(Text t, string name)
+        /// <summary>A long name gets smaller letters instead of a second line, or of running into what stands beside it. Without a room it may fill its field.</summary>
+        static void FitName(Text t, string name, int size, float room = 0)
         {
-            t.text = name; t.fontSize = 28;
-            while (t.fontSize > 14 && t.preferredWidth > FeatMiddle) t.fontSize--;
+            if (room <= 0) room = t.rectTransform.rect.width;
+            t.text = name; t.fontSize = size;
+            float w = t.preferredWidth;
+            if (w > room) t.fontSize = Mathf.Max(12, Mathf.FloorToInt(size * room / w));
+            while (t.fontSize > 12 && t.preferredWidth > room) t.fontSize--;
         }
 
         const float MenuColumn = 480f; // how far the menu reaches into the free part of the screen
@@ -369,7 +414,7 @@ namespace TBC.Octagon
             sBlood.label.text = blood ? "BLOOD: ON" : "BLOOD: OFF";
             featA.sprite = Portrait(p); featA.enabled = featA.sprite != null;
             featB.sprite = Portrait(c); featB.enabled = featB.sprite != null;
-            FitName(featRed, p.name); FitName(featBlue, c.name);
+            FitName(featRed, p.name, 28, FeatMiddle); FitName(featBlue, c.name, 28, FeatMiddle);
             featInfo.text = p.champion || c.champion ? "CHAMPION IN ACTION" : "McMORRAN ARENA";
             feat.gameObject.SetActive(!settingsOpen); // the settings need the room on a tablet
             buildLabel.text = build;
@@ -443,7 +488,7 @@ namespace TBC.Octagon
                 var d = f[i];
                 bigPortrait[i].sprite = i == 0 && alt ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
                 bigPortrait[i].enabled = bigPortrait[i].sprite != null;
-                selName[i].text = d.name;
+                FitName(selName[i], d.name, 36);
                 selNick[i].text = d.champion ? "LIGHTWEIGHT CHAMPION" : d.nickname;
                 string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;
                 selInfo[i].text = (d.fullName != d.name && !string.IsNullOrEmpty(d.fullName) ? d.fullName + "\n" : "") +
@@ -485,7 +530,7 @@ namespace TBC.Octagon
                     prt.anchoredPosition = new Vector2(0, -230); prt.sizeDelta = new Vector2(360, 450);
                 }
                 vsPort[i].enabled = vsPort[i].sprite != null;
-                vsName[i].text = d.name;
+                FitName(vsName[i], d.name, 58, 530f);
                 string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;
                 vsInfo[i].text = (string.IsNullOrEmpty(d.nickname) ? "" : d.nickname + "\n") + $"{d.heightText} · {d.weightText}{rec}\n{d.hometown.ToUpperInvariant()}";
             }

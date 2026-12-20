@@ -29,7 +29,7 @@ namespace TBC.Octagon
         // round banner
         RectTransform roundBanner;
         Text roundBannerT, roundBannerSub;
-        Image roundLineA, roundLineB;
+        Image roundLineA, roundLineB, roundSubBack;
         float roundBannerAge = 9;
         // combos
         readonly Text[] comboT = new Text[2];
@@ -99,6 +99,8 @@ namespace TBC.Octagon
             roundLineA = Img(roundBanner, "Line A", CornerRed, null); Place(roundLineA.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 62), new Vector2(620, 4));
             roundLineB = Img(roundBanner, "Line B", CornerBlue, null); Place(roundLineB.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -62), new Vector2(620, 4));
             roundBannerT = Big(roundBanner, "", 110, TextAnchor.MiddleCenter, Color.white); Stretch(roundBannerT.rectTransform, 0, 30, 0, 30);
+            roundSubBack = Img(roundBanner, "Names plate", new Color(.01f, .01f, .02f, .9f), rounded); roundSubBack.type = Image.Type.Sliced; // gold on the white canvas could hardly be read
+            Place(roundSubBack.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -88), new Vector2(600, 36));
             roundBannerSub = Label(roundBanner, "", 22, TextAnchor.MiddleCenter, BroadcastGold, FontStyle.Normal);
             Place(roundBannerSub.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -88), new Vector2(900, 30));
             roundBanner.gameObject.SetActive(false);
@@ -275,6 +277,7 @@ namespace TBC.Octagon
         public void RoundBanner(string text, string sub)
         {
             roundBannerT.text = text; roundBannerSub.text = sub; roundBannerAge = 0;
+            roundSubBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(900f, roundBannerSub.preferredWidth + 44f), 36); roundSubBack.enabled = sub.Length > 0;
             roundBanner.gameObject.SetActive(true);
         }
 
@@ -310,7 +313,7 @@ namespace TBC.Octagon
                 float a = roundBannerAge < .15f ? roundBannerAge / .15f : Mathf.Clamp01((1.75f - roundBannerAge) / .35f);
                 float s = roundBannerAge < .18f ? Mathf.Lerp(1.4f, 1f, roundBannerAge / .18f) : 1f + (roundBannerAge - .18f) * .025f;
                 roundBanner.localScale = Vector3.one * s;
-                SetAlpha(roundBannerT, a); SetAlpha(roundBannerSub, a);
+                SetAlpha(roundBannerT, a); SetAlpha(roundBannerSub, a); SetAlpha(roundSubBack, a * .9f);
                 float line = Mathf.Clamp01(roundBannerAge / .35f);
                 roundLineA.rectTransform.sizeDelta = new Vector2(760 * line, 4); roundLineB.rectTransform.sizeDelta = new Vector2(760 * line, 4);
                 SetAlpha(roundLineA, a); SetAlpha(roundLineB, a);
@@ -358,7 +361,7 @@ namespace TBC.Octagon
                 var d = f[i];
                 talePortrait[i].sprite = i == 0 && altA && !string.IsNullOrEmpty(d.altModel) ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
                 talePortrait[i].enabled = talePortrait[i].sprite != null;
-                taleName[i].text = string.IsNullOrEmpty(d.fullName) ? d.name : d.fullName;
+                FitName(taleName[i], string.IsNullOrEmpty(d.fullName) ? d.name : d.fullName, 58);
                 taleNick[i].text = string.IsNullOrEmpty(d.nickname) ? (d.Style != null ? d.Style.name.ToUpperInvariant() : "") : "“" + d.nickname.Trim('"', '“', '”') + "”";
                 taleInfo[i].text = Join(d.record, d.weightClass, d.heightText, d.weightText) + "\n" + Join(d.hometown, d.Style != null ? d.Style.name : "", d.stance);
             }
@@ -393,7 +396,7 @@ namespace TBC.Octagon
 
         public void SetBreakStats(string header, string nameA, string nameB, Stat[] stats, string judges, string next)
         {
-            breakHeader.text = header; breakNames[0].text = nameA; breakNames[1].text = nameB;
+            breakHeader.text = header; FitName(breakNames[0], nameA, 30, 380f); FitName(breakNames[1], nameB, 30, 380f);
             for (int k = 0; k < breakRows.Count; k++)
             {
                 bool on = k < stats.Length;
@@ -421,9 +424,9 @@ namespace TBC.Octagon
             if (artGlow != null) resBelt.sprite = artGlow;
             resBelt.color = new Color(1f, .72f, .24f, belt != null ? .62f : .16f);
             resTag.text = winner == null ? "OFFICIAL RESULT" : belt != null ? belt + " UNDISPUTED CHAMPION" : "WINNER";
-            resWinner.text = title;
+            FitName(resWinner, title, 72);
             resMethod.text = method;
-            resNames[0].text = nameA; resNames[1].text = nameB;
+            FitName(resNames[0], nameA, 24, 290f); FitName(resNames[1], nameB, 24, 290f);
             for (int k = 0; k < resultRows.Count; k++)
             {
                 bool on = k < stats.Length;

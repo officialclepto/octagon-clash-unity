@@ -44,7 +44,8 @@ namespace TBC.Octagon
         readonly HumanoidBinding binding;
         public readonly AnimatedFighterRig rig;
 
-        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows, bool useAlt = false)
+        /// <param name="look">A created fighter's look that has been worked out already; without it, it is made here.</param>
+        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows, bool useAlt = false, FighterLook.Making look = null)
         {
             root = new GameObject("Fighter " + def.name).transform;
             root.SetParent(parent, false);
@@ -58,7 +59,7 @@ namespace TBC.Octagon
                 if (rig.Valid)
                 {
                     rig.PutOnGloves(def.gloves, def.shorts);
-                    rig.ApplyLook(def); // Build 007: created-fighter hair and shorts
+                    rig.ApplyLook(def, look); // Build 007: created-fighter hair and shorts
                     Mode = ViewMode.Animated;
                     ModelKey = key;
                     ModelNote = rig.Note;
@@ -70,6 +71,7 @@ namespace TBC.Octagon
                 rig = null;
             }
             else if (lib == null) ModelNote = "animation library not generated";
+            look?.Drop();
             var prefab = string.IsNullOrEmpty(def.resource) ? null : Resources.Load<GameObject>(def.resource);
             float scale = def.height / 1.80f;
             if (prefab != null && rig == null)
@@ -109,6 +111,14 @@ namespace TBC.Octagon
         {
             poser.Snap();
             for (int k = 0; k < 10; k++) Render(view, other, ground, .04f);
+        }
+
+        /// <summary>The same fighter in another look (create-a-fighter).</summary>
+        public void Relook(FighterDef def, FighterLook.Making look)
+        {
+            if (rig == null) { look?.Drop(); return; }
+            rig.StrapColour(def.shorts);
+            rig.ApplyLook(def, look);
         }
 
         public void SetVisible(bool v) => root.gameObject.SetActive(v);

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -21,8 +23,9 @@ namespace TBC.Octagon
         bool StageOn => state == AppState.Menu && fe == "career" && (cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look) && spec != null && PreviewUp;
         float StageFace => Mathf.Atan2(fcam.stageSide.x, fcam.stageSide.z) * Mathf.Rad2Deg;
 
-        /// <summary>Builds the fighter being created. The first call sets up the stage; after that only the fighter is swapped, so
-        /// the camera and the turn carry on.</summary>
+        /// <summary>The fighter being created, as the player has them now. The first call sets up the stage; after that only what they wear changes (or the
+        /// body), so the camera and the turn carry on. Everything slow is worked out on another thread while the picture goes on: every tap
+        /// on HAIR used to stop the game for a moment.</summary>
         void PreviewCreated()
         {
             if (spec == null) return;
@@ -33,26 +36,160 @@ namespace TBC.Octagon
                 fullName = (spec.first + " " + spec.last).Trim().ToUpperInvariant(), hometown = spec.hometown, placeholderIdentity = true,
             };
             CareerEngine.ApplyLook(def, spec.hair, spec.hairColor, spec.shorts, spec.trim, spec.shortsStyle);
-            Data.SetRuntimeFighter(def, Data.Style(spec.style));
+            attractP = -1; // the main menu rebuilds its own pair on the way back
+            FighterLook.KeepBare = true;
+            if (!PreviewUp)
+            {
+                // an empty stage: they come on once they are dressed, a few frames later
+                lookStage++;
+                bool paint = def.paintShorts; int hair = def.hairStyle;
+                def.paintShorts = false; def.hairStyle = 0;
+                BuildFight(PreviewFight(def, spec.style), true);
+                def.paintShorts = paint; def.hairStyle = hair;
+                stageT = 0; stageYaw = StageFace + 14f; stageHands = false; stageView = "";
+                stageFresh = true; wears = "";
+            }
+            lookNext = def; lookNextStyle = spec.style;
+            if (lookJob == null) NextLook();
+        }
+
+        FightConfig PreviewFight(FighterDef def, string style)
+        {
+            Data.SetRuntimeFighter(def, Data.Style(style));
             var c = MakeConfig(true);
             c.fighterA = def.id;
             if (c.fighterB == def.id || string.IsNullOrEmpty(c.fighterB)) c.fighterB = Data.fighters[0].id;
-            if (PreviewUp)
+            return c;
+        }
+
+        /// <summary>A created fighter's look on its way: its files come from the disk, then it is worked out on another thread.</summary>
+        sealed class LookJob
+        {
+            public readonly FighterDef def; public readonly string style, outfit;
+            readonly OctagonAnimLibrary.CharacterInfo body; // null: nothing to make
+            readonly List<ResourceRequest> files;
+            FighterLook.Making made; Task work;
+
+            /// <param name="wears">What they have on already: when that is the same, only another name or stance is on its way.</param>
+            public LookJob(FighterDef d, string fightStyle = null, string wears = "")
             {
-                Sim = new FightSim(Data, c);
-                views[0].Destroy();
-                views[0] = new FighterView(transform, Sim.f[0].def, mats, true);
-                for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]); }
-                if (views[0].rig != null && views[1].rig != null) { views[0].rig.Opponent = views[1].rig; views[1].rig.Opponent = views[0].rig; }
-                views[0].poser.Snap();
+                def = d; style = fightStyle; outfit = Outfit(d);
+                if (outfit != wears) { var lib = OctagonAnimLibrary.Load(); body = lib != null ? lib.Character(d.model) : null; }
+                if (body == null) { work = Task.CompletedTask; return; }
+                files = FighterLook.Fetch(body.key, d);
+                if (files.Count == 0) Begin();
             }
+
+            void Begin()
+            {
+                made = FighterLook.Begin(AnimatedFighterRig.SkinOf(body), body.key, def);
+                work = made != null ? Task.Run(made.Work) : Task.CompletedTask;
+            }
+
+            public bool Makes => body != null;
+            /// <summary>Asked every frame.</summary>
+            public bool Ready
+            {
+                get
+                {
+                    if (work == null) { foreach (var f in files) if (!f.isDone) return false; Begin(); }
+                    return work.IsCompleted;
+                }
+            }
+            /// <summary>The finished look (waits for it, if need be).</summary>
+            public FighterLook.Making Take() { if (work == null) Begin(); work.Wait(); return made; }
+            public void Drop() { if (work != null) Take()?.Drop(); }
+        }
+
+        static string Outfit(FighterDef d) => d.model + (d.paintShorts ? "|" + d.shorts + d.shortsTrim + d.shortsStyle : "") + "|" + d.hairStyle + (d.hairStyle > 0 ? "|" + d.hair : "");
+
+        // the look in the making, and the newest choice after it: who taps through the choices skips the ones in between
+        LookJob lookJob; int lookJobStage, lookStage; FighterDef lookNext; string lookNextStyle;
+        string wears = ""; // what the fighter on the stage has on; nothing: they are not on yet
+
+        void NextLook()
+        {
+            lookJob = new LookJob(lookNext, lookNextStyle, wears); lookJobStage = lookStage; lookNext = null;
+            if (lookJob.Makes) DebugLooksMade++;
+        }
+
+        /// <summary>Every frame: a look that is worked out is put on, and the next one begins if the player has gone on choosing.</summary>
+        /// <param name="now">Wait for it (a photo is due, or a test looks at the result).</param>
+        void TakeLook(bool now = false)
+        {
+            while (lookJob != null && (now || lookJob.Ready))
+            {
+                var job = lookJob; lookJob = null;
+                if (PreviewUp && lookJobStage == lookStage) Dress(job.def, job.style, job.Take()); else job.Drop();
+                if (!PreviewUp) lookNext = null; else if (lookNext != null) NextLook();
+            }
+            if (lookJob == null && FighterLook.KeepBare && !StageOn) FighterLook.KeepBare = false;
+            LooksAhead();
+        }
+
+        // ---- the looks of the next bout
+        readonly List<LookJob> ahead = new List<LookJob>();
+        readonly List<(FighterDef def, string outfit)> wanted = new List<(FighterDef, string)>();
+
+        /// <summary>On the career pages the player's own fighter, and in fight week the opponent, are painted beside the picture. (A drill or a fight used to
+        /// begin with the picture standing still for that.)</summary>
+        void WantLooks()
+        {
+            wanted.Clear();
+            if (state != AppState.Menu || fe != "career" || career == null || career.Retired || cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look) return;
+            void Want(FighterDef d) { if (d.paintShorts || d.hairStyle > 0) wanted.Add((d, Outfit(d))); }
+            Want(career.ToDef(career.Me, CareerMeId, Data, true));
+            if (career.FightWeek && career.Opponent != null) Want(career.ToDef(career.Opponent, CareerOppId, Data, true));
+        }
+
+        /// <summary>Every frame: one look at a time is worked out; one that nobody wants any more goes.</summary>
+        void LooksAhead()
+        {
+            bool busy = false;
+            for (int i = ahead.Count - 1; i >= 0; i--)
+            {
+                if (!ahead[i].Ready) { busy = true; continue; }
+                bool keep = false;
+                foreach (var w in wanted) keep |= w.outfit == ahead[i].outfit;
+                if (!keep) { ahead[i].Drop(); ahead.RemoveAt(i); }
+            }
+            if (busy || lookJob != null) return;
+            foreach (var w in wanted)
+            {
+                bool has = false;
+                foreach (var job in ahead) has |= job.outfit == w.outfit;
+                if (!has) { ahead.Add(new LookJob(w.def)); return; }
+            }
+        }
+
+        /// <summary>The look of a fighter who is about to come on, if it has been worked out ahead; otherwise null, and it is made on the spot.</summary>
+        FighterLook.Making LookAhead(FighterDef def)
+        {
+            if (ahead.Count == 0) return null;
+            string outfit = Outfit(def);
+            int i = ahead.FindIndex(job => job.outfit == outfit);
+            if (i < 0) return null;
+            var found = ahead[i]; ahead.RemoveAt(i);
+            return found.Take();
+        }
+
+        void Dress(FighterDef def, string style, FighterLook.Making made)
+        {
+            var c = PreviewFight(def, style);
+            bool snap = Sim.f[0].def.stance != def.stance;
+            Sim = new FightSim(Data, c);
+            string outfit = Outfit(def);
+            if (views[0].rig != null && views[0].rig.Body == def.model) { if (outfit != wears) views[0].Relook(def, made); }
             else
             {
-                BuildFight(c, true);
-                stageT = 0; stageYaw = StageFace + 14f; stageHands = false; stageView = "";
+                views[0].Destroy();
+                views[0] = new FighterView(transform, Sim.f[0].def, mats, true, false, made);
+                Face();
+                stageFresh = snap = true;
             }
-            stageFresh = true;
-            attractP = -1; // the main menu rebuilds its own pair on the way back
+            for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]); }
+            if (snap) views[0].poser.Snap();
+            wears = outfit;
         }
 
         void RenderStage(float dt)
@@ -78,6 +215,7 @@ namespace TBC.Octagon
             view[0].pos = Vector3.zero; view[0].yaw = stageYaw * Mathf.Deg2Rad;
             view[1].pos = view[0].Forward * 2.4f; view[1].yaw = view[0].yaw + Mathf.PI;
             views[1].SetHidden(true);
+            views[0].SetHidden(wears == "");
             if (shown == "guard") views[0].Override(null, 0); else views[0].Stand(stageT, stageFresh);
             stageFresh = false;
             views[0].Render(view[0], view[1], null, dt);
@@ -122,7 +260,9 @@ namespace TBC.Octagon
         {
             CareerEngine.DeletePortrait();
             hud.SetPortrait(CareerMeId, null);
+            TakeLook(true); // in what they have just chosen
             if (!PreviewUp) return;
+            views[0].SetHidden(false); // saved before the stage had its first picture
             var picture = Photograph(0);
             if (picture == null) return;
             try { File.WriteAllBytes(CareerEngine.PortraitPath, picture.EncodeToPNG()); }
@@ -172,6 +312,14 @@ namespace TBC.Octagon
         /// <summary>Tests: the fighter preview's rig (hair, painted shorts).</summary>
         public AnimatedFighterRig DebugPreviewRig => views[0]?.rig;
         public bool DebugStageOn => StageOn;
+        /// <summary>Tests: looks arrive when they are ready, like in the game; otherwise a test's frame waits for them.</summary>
+        public bool DebugLookLive;
+        public int DebugLooksMade { get; private set; }
+        public bool DebugLookBusy => lookJob != null;
+        public bool DebugLookReady => lookJob == null || lookJob.Ready;
+        /// <summary>Tests: how many looks of the next bout lie ready, and whether one is being worked out.</summary>
+        public (int ready, bool busy) DebugLooksAhead { get { int n = 0; foreach (var job in ahead) if (job.Ready) n++; return (n, n < ahead.Count); } }
+        public void DebugTakeLook() => TakeLook();
         public Rect DebugStageArea => hud.CareerStageArea(cam.aspect);
         public float DebugStageYaw => stageYaw;
         /// <summary>Tests: turn the fighter by hand, like a drag (degrees).</summary>
@@ -180,9 +328,9 @@ namespace TBC.Octagon
         {
             if (spec == null) BeginCreate();
             spec.hair = hair; spec.hairColor = hairColor; spec.shorts = shorts; spec.trim = trim; spec.shortsStyle = style;
-            PreviewCreated();
+            PreviewCreated(); TakeLook(true);
             RefreshCareer();
         }
-        public void DebugCreateBody(int body) { if (spec == null) BeginCreate(); bodyIdx = Mathf.Clamp(body, 0, CareerData.Bodies.Length - 1); ApplySpecChoices(); PreviewCreated(); RefreshCareer(); }
+        public void DebugCreateBody(int body) { if (spec == null) BeginCreate(); bodyIdx = Mathf.Clamp(body, 0, CareerData.Bodies.Length - 1); ApplySpecChoices(); PreviewCreated(); TakeLook(true); RefreshCareer(); }
     }
 }

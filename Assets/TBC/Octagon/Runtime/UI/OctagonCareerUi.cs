@@ -48,6 +48,7 @@ namespace TBC.Octagon
 
         const int CareerRows = 10;
         const float CareerRowH = 46f, CareerRowStep = 50f, CareerListTop = 84f;
+        float cStep = CareerRowStep; // from one row to the next; see SpaceRows
         GameObject careerRoot;
         RectTransform cHeader, cList, cPanel, cAttrBlock, cToastRt;
         Image cHeaderPortrait, cPanelPortrait, cPanelPortraitBg, cHypeFill, cListAccent, cPanelAccent, cToastBg;
@@ -55,6 +56,8 @@ namespace TBC.Octagon
         readonly Image[] cPips = new Image[4];
         readonly Btn[] cRows = new Btn[CareerRows], cDec = new Btn[CareerRows], cInc = new Btn[CareerRows];
         readonly Text[] cRowValue = new Text[CareerRows];
+        readonly RectTransform[] cRowLine = new RectTransform[CareerRows]; // a row with its buttons: it slides with the thumb
+        readonly CanvasGroup[] cRowFade = new CanvasGroup[CareerRows];
         Btn cUp, cDown;
         GameObject cShade;
         Text cStageHint;
@@ -125,26 +128,29 @@ namespace TBC.Octagon
             for (int k = 0; k < CareerRows; k++)
             {
                 int row = k;
-                var b = MakeButton(cList, "", new Vector2(.5f, 1), new Vector2(-2, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(404, CareerRowH), false, false, 21, menuButtons);
+                var line = cRowLine[k] = R(cList, "Row " + k, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                cRowFade[k] = line.gameObject.AddComponent<CanvasGroup>();
+                var b = MakeButton(line, "", new Vector2(.5f, 1), new Vector2(-2, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(404, CareerRowH), false, false, 21, menuButtons);
                 b.label.alignment = TextAnchor.MiddleLeft; b.label.font = display; b.label.fontSize = 22;
                 Stretch(b.label.rectTransform, 16, 0, 16, 0);
                 b.label.horizontalOverflow = HorizontalWrapMode.Overflow;
                 b.idle = new Color(.07f, .09f, .13f, .92f); b.bg.color = b.idle; b.active = new Color(.85f, .2f, .22f, .95f);
-                b.click = () => OnAction?.Invoke("career-item-" + (cFirst + row));
+                b.click = () => OnAction?.Invoke("career-item-" + RowItem(row));
                 cRows[k] = b;
                 cRowValue[k] = Label(b.rt, "", 18, TextAnchor.MiddleRight, BroadcastGold, FontStyle.Normal); Stretch(cRowValue[k].rectTransform, 16, 0, 16, 0);
                 cRowValue[k].horizontalOverflow = HorizontalWrapMode.Overflow;
-                cDec[k] = MakeButton(cList, "-", new Vector2(.5f, 1), new Vector2(124, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
-                cDec[k].click = () => OnAction?.Invoke("career-dec-" + (cFirst + row));
-                cInc[k] = MakeButton(cList, "+", new Vector2(.5f, 1), new Vector2(176, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
-                cInc[k].click = () => OnAction?.Invoke("career-inc-" + (cFirst + row));
+                cDec[k] = MakeButton(line, "-", new Vector2(.5f, 1), new Vector2(124, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
+                cDec[k].click = () => OnAction?.Invoke("career-dec-" + RowItem(row));
+                cInc[k] = MakeButton(line, "+", new Vector2(.5f, 1), new Vector2(176, -(CareerListTop + CareerRowH * .5f + k * CareerRowStep)), new Vector2(46, CareerRowH), false, false, 28, menuButtons);
+                cInc[k].click = () => OnAction?.Invoke("career-inc-" + RowItem(row));
                 cDec[k].idle = cInc[k].idle = new Color(.12f, .14f, .2f, .95f); cDec[k].bg.color = cInc[k].bg.color = cDec[k].idle;
             }
             cUp = MakeButton(cList, "UP", new Vector2(1, 1), new Vector2(-48, -30), new Vector2(64, 34), false, false, 15, menuButtons);
             cUp.click = () => OnAction?.Invoke("career-scroll-up");
-            cDown = MakeButton(cList, "MORE", new Vector2(1, 0), new Vector2(-48, 30), new Vector2(64, 34), false, false, 15, menuButtons);
+            cDown = MakeButton(cList, "MORE", new Vector2(1, 0), new Vector2(-64, 31), new Vector2(98, 38), false, false, 17, menuButtons);
+            cDown.label.color = BroadcastGold;
             cDown.click = () => OnAction?.Invoke("career-scroll-down");
-            cFooter = Label(cList, "", 14, TextAnchor.LowerLeft, new Color(.8f, .85f, .95f, .85f), FontStyle.Normal); Stretch(cFooter.rectTransform, 22, 0, 90, 10);
+            cFooter = Label(cList, "", 14, TextAnchor.LowerLeft, new Color(.8f, .85f, .95f, .85f), FontStyle.Normal); Stretch(cFooter.rectTransform, 22, 0, 122, 10);
 
             // ---- detail panel
             cPanel = R(root, "Detail", Vector2.zero, Vector2.one, new Vector2(472, 12), new Vector2(-16, -104));
@@ -189,8 +195,8 @@ namespace TBC.Octagon
             cStageHint.gameObject.SetActive(false);
 
             // ---- toast (training gains, bookings, story results)
-            cToastRt = Anchored(root, "Toast", new Vector2(.5f, 1), new Vector2(0, -52), new Vector2(700, 60)); // over the header, not over the page's heading
-            cToastBg = Img(cToastRt, "Plate", new Color(.02f, .03f, .05f, .95f), rounded); Stretch(cToastBg.rectTransform, 0, 0, 0, 0);
+            cToastRt = Anchored(root, "Toast", new Vector2(.5f, 1), new Vector2(0, ToastY), new Vector2(700, 60)); // over the header, not over the page's heading
+            cToastBg = Img(cToastRt, "Plate", new Color(.02f, .03f, .05f, 1f), rounded); Stretch(cToastBg.rectTransform, 0, 0, 0, 0);
             var tEdge = Img(cToastRt, "Edge", BroadcastGold, null); tEdge.rectTransform.anchorMin = Vector2.zero; tEdge.rectTransform.anchorMax = new Vector2(0, 1);
             tEdge.rectTransform.offsetMin = Vector2.zero; tEdge.rectTransform.offsetMax = new Vector2(5, 0);
             cToast = Label(cToastRt, "", 19, TextAnchor.MiddleCenter, Color.white, FontStyle.Normal); Stretch(cToast.rectTransform, 18, 8, 18, 8);
@@ -212,6 +218,7 @@ namespace TBC.Octagon
             if (s != "career") { cToastAge = 9; cToastRt.gameObject.SetActive(false); }
         }
 
+        const float ToastY = -52f;
         public void CareerToast(string text)
         {
             if (cToast == null || string.IsNullOrEmpty(text)) return;
@@ -219,7 +226,8 @@ namespace TBC.Octagon
             float w = Mathf.Clamp(cToast.preferredWidth + 60, 360, 1100);
             int lines = 1; foreach (var ch in text) if (ch == '\n') lines++;
             cToastRt.sizeDelta = new Vector2(w, 30 + lines * 25);
-            cToastAge = 0;
+            cToastAge = CareerToastVisible ? .2f : 0f; // one more while the last is still up: only the words change
+            cToastRt.anchoredPosition = new Vector2(0, CareerToastVisible ? ToastY : cToastRt.sizeDelta.y * .5f + 24f);
             cToastRt.gameObject.SetActive(true);
         }
 
@@ -231,7 +239,9 @@ namespace TBC.Octagon
 
         public void SetCareer(CareerView v, bool resetScroll = false)
         {
-            if (resetScroll) cFirst = 0;
+            if (resetScroll) { cFirst = 0; cPos = cFling = 0; listPointer = int.MinValue; listMoves = false; }
+            if (resetScroll || v.focus != cKept) cKept = int.MinValue;
+            int was = cFirst;
             cView = v;
             var accent = v.accent;
             cListAccent.color = accent; cPanelAccent.color = new Color(accent.r, accent.g, accent.b, .9f);
@@ -261,15 +271,25 @@ namespace TBC.Octagon
             cTitle.text = v.title; cSubtitle.text = v.subtitle;
             int n = v.items.Count;
             // rows that fit above the footer (fewer on screens whose safe area is shorter)
-            float h = cList.rect.height;
-            cVisible = h > 1 ? Mathf.Clamp(Mathf.FloorToInt((h - CareerListTop - 58f + (CareerRowStep - CareerRowH)) / CareerRowStep), 4, CareerRows) : CareerRows;
+            float h = cList.rect.height, room = h - CareerListTop - 58f + (CareerRowStep - CareerRowH), step = CareerRowStep;
+            cVisible = h > 1 ? Mathf.Clamp(Mathf.FloorToInt(room / CareerRowStep), 4, CareerRows) : CareerRows;
+            // when only one is left over, they stand a little closer: THIS WEEK has ten rows, and on an iPhone with a notch SAVE & EXIT was the one out of sight
+            if (n == cVisible + 1 && n <= CareerRows && room / n >= 46f) { step = room / n; cVisible = n; }
+            SpaceRows(step);
             v.focus = n == 0 ? 0 : Mathf.Clamp(v.focus, 0, n - 1);
-            if (v.focus < cFirst) cFirst = v.focus;
-            if (v.focus >= cFirst + cVisible) cFirst = v.focus - cVisible + 1;
-            cFirst = Mathf.Clamp(cFirst, 0, Mathf.Max(0, n - cVisible));
+            int moving = cVisible - Staying; // the rows that scroll
+            if (cKept == int.MinValue && (n <= cVisible || v.focus < n - Staying))
+            {
+                if (v.focus < cFirst) cFirst = v.focus;
+                if (v.focus >= cFirst + moving) cFirst = v.focus - moving + 1;
+            }
+            cFirst = Mathf.Clamp(cFirst, 0, LastFirst);
+            if (cFirst != was) { cPos = cFirst; cFling = 0; }
             LayoutCareerRows();
+            SlideRows();
             cUp.visible = cFirst > 0; cUp.rt.gameObject.SetActive(cUp.visible);
-            cDown.visible = cFirst + cVisible < n; cDown.rt.gameObject.SetActive(cDown.visible);
+            cDown.visible = cFirst < LastFirst; cDown.rt.gameObject.SetActive(cDown.visible);
+            if (cDown.visible) cDown.label.text = "MORE (" + (LastFirst - cFirst) + ")";
             var focused = n > 0 ? v.items[v.focus] : null;
             cFooter.text = !string.IsNullOrEmpty(v.footer) ? v.footer : focused != null ? focused.hint : "";
 
@@ -426,21 +446,35 @@ namespace TBC.Octagon
         static Color SkillColor(int v) =>
             v >= 90 ? new Color(1f, .8f, .3f) : v >= 75 ? new Color(.35f, .9f, .55f) : v >= 60 ? new Color(.55f, .78f, 1f) : v >= 45 ? new Color(.92f, .92f, .95f) : new Color(1f, .5f, .4f);
 
+        void SpaceRows(float step)
+        {
+            if (Mathf.Abs(step - cStep) < .01f) return;
+            cStep = step;
+            float high = step - (CareerRowStep - CareerRowH);
+            for (int k = 0; k < CareerRows; k++)
+                foreach (var b in new[] { cRows[k], cDec[k], cInc[k] })
+                {
+                    b.rt.sizeDelta = new Vector2(b.rt.sizeDelta.x, high);
+                    b.rt.anchoredPosition = new Vector2(b.rt.anchoredPosition.x, -(CareerListTop + high * .5f + k * step));
+                }
+        }
+
         void LayoutCareerRows()
         {
             var v = cView;
             for (int k = 0; k < CareerRows; k++)
             {
-                int idx = cFirst + k;
+                int idx = RowItem(k);
                 bool on = v != null && k < cVisible && idx < v.items.Count;
                 var b = cRows[k];
+                b.idle = k >= cVisible - Staying ? new Color(.11f, .15f, .22f, .96f) : new Color(.07f, .09f, .13f, .92f);
                 b.visible = on; b.rt.gameObject.SetActive(on);
                 bool adj = on && v.items[idx].adjust;
                 cDec[k].visible = cInc[k].visible = adj;
                 cDec[k].rt.gameObject.SetActive(adj); cInc[k].rt.gameObject.SetActive(adj);
                 if (!on) continue;
                 var it = v.items[idx];
-                b.rt.sizeDelta = new Vector2(adj ? 300 : 404, CareerRowH);
+                b.rt.sizeDelta = new Vector2(adj ? 300 : 404, b.rt.sizeDelta.y);
                 b.rt.anchoredPosition = new Vector2(adj ? -54 : -2, b.rt.anchoredPosition.y);
                 b.label.text = it.label;
                 b.label.color = it.enabled ? Color.white : new Color(.5f, .54f, .62f);
@@ -457,19 +491,19 @@ namespace TBC.Octagon
             {
                 var b = cRows[k];
                 if (!b.visible || b.pointer != int.MinValue) continue;
-                bool f = cFirst + k == cView.focus;
+                bool f = RowItem(k) == cView.focus;
                 b.bg.color = f ? new Color(cView.accent.r * .75f, cView.accent.g * .75f, cView.accent.b * .75f, .96f) : b.idle;
                 b.rt.localScale = Vector3.one * (f ? 1.02f : 1f);
             }
             if (cView.editing) LayoutCareerRows();
+            RollList(dt);
             if (cToastAge < 9)
             {
                 cToastAge += dt;
-                float a = Mathf.Clamp01(3.4f - cToastAge);
-                cToastBg.color = new Color(.02f, .03f, .05f, .95f * a);
-                var tc = cToast.color; tc.a = a; cToast.color = tc;
-                cToastRt.localScale = Vector3.one * (cToastAge < .12f ? Mathf.Lerp(1.15f, 1f, cToastAge / .12f) : 1f);
-                if (a <= 0) cToastRt.gameObject.SetActive(false);
+                // drops in from above and leaves the same way: a plate that faded out let the header's words through its own
+                float inside = cToastAge < .2f ? Mathf.Sin(cToastAge / .2f * Mathf.PI * .5f) : 1f - Mathf.Pow(Mathf.Clamp01((cToastAge - 3f) / .25f), 2f);
+                cToastRt.anchoredPosition = new Vector2(0, Mathf.Lerp(cToastRt.sizeDelta.y * .5f + 24f, ToastY, inside));
+                if (inside <= 0) cToastRt.gameObject.SetActive(false);
             }
         }
 
@@ -477,11 +511,108 @@ namespace TBC.Octagon
         public void CareerScroll(int dir)
         {
             if (cView == null) return;
-            cFirst = Mathf.Clamp(cFirst + dir * 3, 0, Mathf.Max(0, cView.items.Count - cVisible));
-            if (cView.focus < cFirst) cView.focus = cFirst;
-            if (cView.focus >= cFirst + cVisible) cView.focus = cFirst + cVisible - 1;
+            cFirst = Mathf.Clamp(cFirst + dir * 3, 0, LastFirst); cPos = cFirst; cFling = 0; cKept = cView.focus;
             SetCareer(cView);
         }
+
+        // ---- Build 007: a list longer than the screen follows the thumb, and the way on and the way out stay in view. (It had only two small buttons: on an
+        // iPhone the hair and the shorts of a new fighter, and BACK in the training list, were out of sight behind MORE.)
+        float cPos, cFling; // the first row shown as a fraction; rows a second once the thumb has let go
+        int cKept = int.MinValue; // the row in focus when a thumb scrolled: it stays the one, also out of sight, until another is picked
+        int listPointer = int.MinValue;
+        float listFrom, listPos, listAt;
+        bool listMoves;
+
+        int LastFirst => cView == null ? 0 : Mathf.Max(0, cView.items.Count - cVisible);
+
+        /// <summary>How many rows at the end of a longer list don't scroll: BACK, and the button that goes on.</summary>
+        int Staying
+        {
+            get
+            {
+                int n = cView == null ? 0 : cView.items.Count;
+                if (n <= cVisible || cView.items[n - 1].label != "BACK") return 0;
+                string on = cView.items[n - 2].label;
+                return on.StartsWith("NEXT: ") || on.StartsWith("START ") ? 2 : 1;
+            }
+        }
+
+        /// <summary>The item in row k of the screen.</summary>
+        int RowItem(int k) => k >= cVisible - Staying && k < cVisible ? cView.items.Count - cVisible + k : cFirst + k;
+
+        /// <summary>From ProcessPointers, before the buttons see the touches: a swipe over the list scrolls it and presses nothing.</summary>
+        void ListPointers()
+        {
+            bool held = false;
+            float row = cStep * CanvasScale, dt = DebugFingers != null ? 1f / 60 : Mathf.Max(Time.unscaledDeltaTime, 1f / 120);
+            foreach (var p in pointers)
+            {
+                if (p.began && listPointer == int.MinValue && LastFirst > 0 && !cView.editing && RectTransformUtility.RectangleContainsScreenPoint(cList, p.pos, null))
+                {
+                    listPointer = p.id; listFrom = listAt = p.pos.y; listPos = cPos;
+                    listMoves = Mathf.Abs(cFling) > 2f; cFling = 0; // a thumb on a rolling list stops it, and presses nothing
+                }
+                if (p.id != listPointer) continue;
+                held = p.held;
+                if (!listMoves && Mathf.Abs(p.pos.y - listFrom) > .35f * row)
+                {
+                    listMoves = true; listFrom = listAt = p.pos.y; listPos = cPos;
+                    foreach (var b in menuButtons) if (b.pointer == p.id) { b.pointer = int.MinValue; b.bg.color = b.idle; }
+                }
+                if (!listMoves) continue;
+                float to = listPos + (p.pos.y - listFrom) / row, over = to - Mathf.Clamp(to, 0, LastFirst);
+                if (!p.ended) { cFling = Mathf.Clamp(Mathf.Lerp(cFling, (p.pos.y - listAt) / row / dt, .5f), -25f, 25f); listAt = p.pos.y; }
+                ScrollTo(to - over + Mathf.Clamp(over * .3f, -.4f, .4f)); // past the end it gives a little
+            }
+            if (!held) { listPointer = int.MinValue; listMoves = false; } // and what speed it has left, it rolls out
+        }
+
+        void ScrollTo(float pos)
+        {
+            cPos = pos;
+            int first = Mathf.Clamp(Mathf.RoundToInt(pos), 0, LastFirst);
+            if (first == cFirst) { SlideRows(); return; }
+            cFirst = first; cKept = cView.focus;
+            SetCareer(cView);
+        }
+
+        /// <summary>After a swipe the list rolls out and settles on a row.</summary>
+        void RollList(float dt)
+        {
+            if (listPointer != int.MinValue || cFling == 0 && cPos == cFirst) return;
+            float to = cPos + cFling * dt;
+            cFling *= Mathf.Exp(-4.5f * dt);
+            if (to < 0 || to > LastFirst || Mathf.Abs(cFling) < 1.6f)
+            {
+                cFling = 0;
+                float rest = Mathf.Clamp(Mathf.RoundToInt(cPos), 0, LastFirst);
+                to = Mathf.MoveTowards(Mathf.Lerp(cPos, rest, 1f - Mathf.Exp(-14f * dt)), rest, .01f);
+            }
+            ScrollTo(to);
+        }
+
+        void SlideRows()
+        {
+            float slide = Mathf.Clamp(cPos - cFirst, -.5f, .5f);
+            int moving = cVisible - Staying;
+            for (int k = 0; k < CareerRows; k++)
+            {
+                bool moves = k < moving;
+                cRowLine[k].anchoredPosition = new Vector2(0, moves ? slide * cStep : moving < cVisible ? -4f : 0);
+                // a row goes out at one end while the next one comes in at the other
+                cRowFade[k].alpha = !moves ? 1 : k == 0 && slide > 0 ? 1f - 1.8f * slide : k == moving - 1 && slide < 0 ? 1f + 1.8f * slide : 1;
+            }
+        }
+
+        /// <summary>Tests: what the rows of the list say now, from top to bottom, and where a row is on the screen.</summary>
+        public string[] DebugCareerRows()
+        {
+            var rows = new System.Collections.Generic.List<string>();
+            for (int k = 0; k < CareerRows; k++) if (cRows[k].visible) rows.Add(cRows[k].label.text);
+            return rows.ToArray();
+        }
+        public Vector2 DebugCareerRowAt(int k) { var c = new Vector3[4]; cRows[k].rt.GetWorldCorners(c); return (c[0] + c[2]) * .5f; }
+        public float DebugCareerScrollAt => cPos;
 
         /// <summary>Configurable results buttons (career fights show CONTINUE instead of REMATCH / FIGHTER SELECT).</summary>
         public void SetResultButtons(string labelA, string actionA, string labelB, string actionB)

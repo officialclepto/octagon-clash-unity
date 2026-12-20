@@ -182,6 +182,25 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - The hints of the settings and of CREATE A FIGHTER speak of taps on a phone ("Tap to type a first name"), no longer of CONFIRM and arrow keys.
 - **Edge swipes:** a thumb that slides over the edge of an iPhone in a fight no longer leaves the game. The first swipe belongs to the game, a second one does what iOS does with it.
 
+### Found by playing the finished app (`Tools/robot`, `OctagonCareerUi.cs`, `OctagonFrontEnd.cs`, `FightPresentation.cs`, `OctagonHud.cs`)
+A robot now plays the built game from the title screen to the next week of a career, by touch like a person, and looks at every screen on the way (`python Tools/robot/robot.py <copy of the project> <results>`). It found these:
+- **Career lists scroll with a thumb.** Swipe, and the list rolls out and settles on a row. BACK and the button that goes on (NEXT: SKILLS, START CAREER) always stay at the bottom. There were only two small buttons to scroll with, and on an iPhone the shorts and BACK were out of sight. The row you picked stays the one while you scroll.
+- **THIS WEEK fits on one screen** of an iPhone with a notch, all ten rows. SAVE & EXIT was the one out of sight.
+- **Hair and shorts come first** in CREATE A FIGHTER, right below BODY.
+- **Long names stay on one line:** JUSTUS HORNBUCKLE ran over the record on the walkout card, and a name in career mode can be longer still. The letters get smaller instead, on the walkout card, the tale of the tape, fighter select, the versus screen, the fight bars, the round break and the results.
+- **Feet stay in the picture.** With both fighters by the fence on the camera's side, the camera was squeezed against the fence and cut their feet off for a moment (2 % of a CPU fight). Now it rises over them like a crane, and aims so that heads and feet are equally far from the edge.
+- **The round break has the screen to itself:** the touch buttons go away until the next round, and END OF ROUND 1 stands at the bottom. Both used to lie over the ring girl and her card.
+- The gold line under ROUND 1 stands on a dark plate; it could hardly be read on the white canvas. The announcer's line no longer says the same names right below it.
+- In training the hit counter stands beside the tip of the day, not on top of it.
+- Two bars of the round statistics: CONTROL TIME showed a red bar at 0 s against 0 s, and the bar of HEAD · BODY · LEG did not count all three.
+- **Nobody stands like a scarecrow.** For a single picture after the versus screen, both fighters stood with their arms stretched out to the sides, until their animation had begun. Now everybody is in their pose before the first picture is drawn.
+- **Choosing hair and shorts no longer stops the picture** (`FighterLook.Making`, `FighterHair.Plan`). Every tap in CREATE A FIGHTER and CHANGE LOOK froze the screen for a tenth of a second up to half a second. The look is now worked out beside the running game and put on when it is ready, and quick taps go straight to the last choice.
+- **A career fight starts sooner** (0.3 seconds instead of 0.6 on the test computer): the hair and shorts of both fighters are made while you are still on the career pages.
+- **Nothing is read from the disk while you wait for it.** The fighters' photos, the round cards and the maps for hair and shorts now come in one by one beside the game. On a hard drive each of them used to stop it for a third of a second: under LOOK, on the way into a fight, in the first round break, and when CREATE A FIGHTER opened.
+- The jolt of the picture on a hard hit is prepared behind the start screen. The first one used to be prepared in the middle of the first fight.
+- A career message stands on a solid plate and slides in; it used to lie over the words under it. On the swipe pad the how-to makes way for the name of the punch.
+- New tests: 16 fighters and the longest names a player can type in 142 places on three screen shapes; no words over other words on any screen the tests draw; six minutes of CPU fights without a head or a foot leaving the picture; and the career lists under a thumb.
+
 ### Pause screen and training (`OctagonHudPause.cs`)
 - **How to fight, for the device in your hands:** the touch buttons of the chosen layout, a gamepad's buttons or the keyboard's keys, with the new moves (power punches, parries, slips, counters). It used to list keyboard keys on a phone.
 - The menu and the help sit side by side on any screen. The old screen ran off both sides of a 4:3 tablet.

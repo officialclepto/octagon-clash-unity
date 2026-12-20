@@ -46,7 +46,14 @@ namespace TBC.Octagon
             get => watching;
             set { if (watching == value) return; watching = value; promptKey = -1; touchRoot.SetActive(TouchOn(screen)); }
         }
-        bool TouchOn(string s) => s == "fight" && ShowTouchControls && !watching || s == "layout";
+        bool resting;
+        /// <summary>Between two rounds there is nothing to press either: the buttons go with the bell and come back with the next one, so the card girl has the picture to herself.</summary>
+        public bool Resting
+        {
+            get => resting;
+            set { if (resting == value) return; resting = value; touchRoot.SetActive(TouchOn(screen)); HomeCallout(); }
+        }
+        bool TouchOn(string s) => s == "fight" && ShowTouchControls && !watching && !resting || s == "layout";
         public bool TouchControlsVisible => touchRoot.activeInHierarchy;
 
         readonly GameObject canvasGo;
@@ -408,7 +415,7 @@ namespace TBC.Octagon
             bool bars = s != "finish" && s != "replay"; // so do the slow-motion finish and its replay: no bars, clock or buttons over them
             bool low = s == "finish"; // and the announcer's line goes into the lower black bar (it lay across the winner's back)
             if (announceT != null) Place(announceT.rectTransform, new Vector2(.5f, low ? 0 : 1), new Vector2(0, low ? InLowerBar : -190), new Vector2(1100, 40));
-            PlaceCallout(1, low ? -116f : CalloutY); // "KNOCKOUT!" stands under the upper black bar, clear of the winner's head
+            HomeCallout();
             foreach (var g in barGroup) if (g != null) g.gameObject.SetActive(bars);
             if (clockT != null) clockT.transform.parent.gameObject.SetActive(bars);
             if (bPause != null) bPause.rt.gameObject.SetActive(bars);
@@ -596,9 +603,10 @@ namespace TBC.Octagon
             else if (screen == "layout") ProcessLayoutEditor();
             else
             {
+                if (screen == "career") ListPointers(); // Build 007: a long list follows the thumb
                 foreach (var p in pointers)
                 {
-                    if (p.began) foreach (var b in menuButtons) if (Hit(b, p.pos)) { b.pointer = p.id; b.bg.color = b.active; }
+                    if (p.began && !(listMoves && p.id == listPointer)) foreach (var b in menuButtons) if (Hit(b, p.pos)) { b.pointer = p.id; b.bg.color = b.active; }
                     if (p.ended)
                         foreach (var b in menuButtons)
                             if (b.pointer == p.id)
@@ -658,15 +666,16 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 var s = sim.f[i];
-                nameT[i].text = s.def.name;
+                bool refit = nameT[i].text != s.def.name;
                 var ps = Portrait(s.def);
                 if (barPortrait[i].sprite != ps) { barPortrait[i].sprite = ps; barPortrait[i].enabled = ps != null; }
                 if (styleKey[i] != s.style || stanceKey[i] != s.stance || styleText[i] == null)
                 {
                     styleKey[i] = s.style; stanceKey[i] = s.stance;
                     styleText[i] = s.style.name.ToUpperInvariant() + " · " + (s.stance == Stance.Orthodox ? "ORTHODOX" : "SOUTHPAW");
+                    styleT[i].text = styleText[i]; refit = true;
                 }
-                styleT[i].text = styleText[i];
+                if (refit) FitName(nameT[i], s.def.name, 34, nameT[i].rectTransform.rect.width - styleT[i].preferredWidth - 14f); // the style stands on the same line
                 float hp = Mathf.Clamp01(s.hp / 100f);
                 // chip damage: the light trail holds for a moment, then drains (classic fighting-game read of a big shot)
                 if (hp < lastHp[i] - .001f) ghostHold[i] = .45f;
@@ -707,6 +716,9 @@ namespace TBC.Octagon
             if (busy && announceAge < .6f && announceWait < 2.5f) { announceWait += dt; announceAge = 0; } else announceAge += dt;
             var ac = announceT.color; ac.a = busy ? 0 : Mathf.Clamp01(announceAge / .25f) * Mathf.Clamp01(3.2f - announceAge); announceT.color = ac;
             trainingT.gameObject.SetActive(showTraining);
+            // the training text stands where your hit counter goes: the counter moves beside it, or stays away where a tablet has no room for that
+            comboT[0].rectTransform.anchoredPosition = new Vector2(showTraining ? 344 : 24, -150);
+            comboT[0].enabled = !showTraining || safe.rect.width > 1250f;
             if (showTraining)
             {
                 trainingT.text = trainingText;
@@ -778,6 +790,15 @@ namespace TBC.Octagon
 
         static void SetFill(RectTransform rt, float v, float width) { rt.sizeDelta = new Vector2(width * Mathf.Clamp01(v), rt.sizeDelta.y); }
 
+        /// <summary>Where a callout stands: between the clock and the fighters' heads; "KNOCKOUT!" under the upper black bar, clear of the winner's head; and "END OF
+        /// ROUND 1" at the bottom, where the touch buttons have just gone (at the top it covered the sign of the card girl).</summary>
+        void HomeCallout()
+        {
+            if (screen == "finish") PlaceCallout(1, -116f);
+            else if (resting) PlaceCallout(0, 92f);
+            else PlaceCallout(1, CalloutY);
+        }
+
         void PlaceCallout(float anchor, float y)
         {
             if (calloutRt != null) Place(calloutRt, new Vector2(.5f, anchor), new Vector2(0, y), calloutRt.sizeDelta);
@@ -791,6 +812,8 @@ namespace TBC.Octagon
         }
 
         public void Announce(string text) { announceT.text = text; announceAge = announceWait = 0; }
+        /// <summary>The announcer's line fades now instead of standing for its three seconds.</summary>
+        public void EndAnnounce() { announceAge = Mathf.Max(announceAge, 2.6f); }
         public void ClearCallouts() { calloutT.text = ""; announceT.text = ""; }
         public void SetDebug(string text) { debugT.text = text; }
 

@@ -93,6 +93,7 @@ namespace TBC.Octagon
             cs = s;
             if (s == CScreen.Train && changed) trainGhost = career != null ? (int[])career.Me.a.Clone() : null;
             if (s == CScreen.Skills && changed) skillsGhost = career != null ? (int[])career.Me.a.Clone() : null;
+            WantLooks();
             RefreshCareer(changed);
         }
 
@@ -153,16 +154,17 @@ namespace TBC.Octagon
                     v.title = "CREATE A FIGHTER"; v.subtitle = "STEP 1 OF 2  ·  WHO ARE YOU?";
                     bool women = CareerData.IsWomen(spec.model);
                     string press = input.Device == PromptDevice.Touch ? "Tap" : "Confirm";
+                    // the looks come first: on an iPhone the list has room for ten rows, and the shorts were below them
+                    Item(v, "body", "BODY", CareerData.BodyNames[bodyIdx], "Five body types. WOMEN'S DIVISION uses the women's weight classes", true, true);
+                    LookItems(v);
                     Item(v, "first", "FIRST NAME", Field(0, spec.first), press + " to type a first name");
                     Item(v, "last", "LAST NAME", Field(1, spec.last), press + " to type a last name");
                     Item(v, "nick", "NICKNAME", Field(2, spec.nickname), "Optional. " + press + " to type one");
                     Item(v, "random", "RANDOM NAME", "", "Roll a random name and nickname");
                     Item(v, "home", "HOMETOWN", spec.hometown.ToUpperInvariant(), "Where the announcer says you fight out of", true, true);
-                    Item(v, "body", "BODY", CareerData.BodyNames[bodyIdx], "Five body types. WOMEN'S DIVISION uses the women's weight classes", true, true);
                     Item(v, "class", "DIVISION", spec.weightClass.ToUpperInvariant() + " · " + CareerData.LimitLbs(spec.weightClass, women) + " LB", "Your weight class for the whole career", true, true);
                     Item(v, "style", "STYLE", CareerData.StyleNames[styleIdx], "Sets your starting skills and how you fight", true, true);
                     Item(v, "stance", "STANCE", spec.stance.ToUpperInvariant(), "Orthodox leads with the left, southpaw with the right", true, true);
-                    LookItems(v);
                     Item(v, "next", "NEXT: SKILLS", "", "Spend 15 points on your skills");
                     Item(v, "back", "BACK", "", "Back to the main menu");
                     var st = Data.Style(spec.style);
@@ -580,7 +582,7 @@ namespace TBC.Octagon
             }
             else if (id.StartsWith("career-dec-") && int.TryParse(id.Substring(11), out k)) { cFocus[(int)cs] = k; CareerAdjust(k, -1); }
             else if (id.StartsWith("career-inc-") && int.TryParse(id.Substring(11), out k)) { cFocus[(int)cs] = k; CareerAdjust(k, 1); }
-            else if (id == "career-scroll-up" || id == "career-scroll-down") { hud.CareerScroll(id.EndsWith("up") ? -1 : 1); cFocus[(int)cs] = hud.CareerFocus; RefreshCareer(); }
+            else if (id == "career-scroll-up" || id == "career-scroll-down") hud.CareerScroll(id.EndsWith("up") ? -1 : 1);
             else if (id == "career-continue") ContinueAfterCareerFight();
             else if (id == "career-forfeit") ForfeitCareerBout();
         }

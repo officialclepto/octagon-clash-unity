@@ -130,7 +130,9 @@ namespace TBC.Octagon
             if (Application.isMobilePlatform) input.SetDevice(hud.Device = PromptDevice.Touch);
             hud.OnAction = OnHudAction;
             ApplyQuality();
+            look.Hit(1f); // seen by nobody behind the start picture: a phone prepares this version of the picture's shader when it is first drawn, and that was the first hard hit of the first fight
             EnterMenu();
+            hud.WillNeed(Data.fighters);
         }
 
         // ------------------------------------------------------------ setup
@@ -165,15 +167,14 @@ namespace TBC.Octagon
             Sim = new FightSim(Data, config);
             for (int i = 0; i < 2; i++)
             {
-                views[i] = new FighterView(transform, Sim.f[i].def, mats, true, i == 0 && altLook && !cpuA);
+                views[i] = new FighterView(transform, Sim.f[i].def, mats, true, i == 0 && altLook && !cpuA, LookAhead(Sim.f[i].def));
                 prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]);
             }
-            // Build 006: each rig aims its strikes at the other fighter's rendered head and body
-            if (views[0].rig != null && views[1].rig != null) { views[0].rig.Opponent = views[1].rig; views[1].rig.Opponent = views[0].rig; }
-            views[0].poser.rival = views[1].poser; views[1].poser.rival = views[0].poser; // Build 007: the measure of both bodies for a knee in the clinch
+            wanted.Clear();
+            Face();
             brainB = new CpuBrain(1, config.difficulty, config.seed) { drill = config.drill };
             brainA = cpuA ? new CpuBrain(0, config.difficulty, config.seed + 99) : null;
-            if (hud != null) hud.Watching = cpuA;
+            if (hud != null) { hud.Watching = cpuA; hud.Resting = false; }
             acc = 0;
             input.Clear();
             ring = new FighterState[RingTicks, 2];
@@ -182,6 +183,25 @@ namespace TBC.Octagon
             ringHead = ringCount = 0; finishAt = -1; haveBlow = false;
             fcam.Snap();
             foreach (var v in views) v.poser.Snap();
+            undrawn = true;
+        }
+
+        /// <summary>The two views know each other.</summary>
+        void Face()
+        {
+            // Build 006: each rig aims its strikes at the other fighter's rendered head and body
+            if (views[0].rig != null && views[1].rig != null) { views[0].rig.Opponent = views[1].rig; views[1].rig.Opponent = views[0].rig; }
+            views[0].poser.rival = views[1].poser; views[1].poser.rival = views[0].poser; // Build 007: the measure of both bodies for a knee in the clinch
+        }
+
+        /// <summary>A new fight gets its first picture in the frame that makes it. From the versus screen into a walkout or into training nothing else drew one, so for a
+        /// frame both fighters stood there the way they were modelled, with their arms stretched out, under name cards that had no place yet.</summary>
+        bool undrawn;
+        void FirstPicture()
+        {
+            if (!undrawn) return;
+            if (state == AppState.Walkout) { if (rampWalk) UpdateRampWalkout(0); else UpdateWalkout(0); }
+            else if (state == AppState.Fight) ShowFight(0);
         }
 
         public void StartFightFromMenu()
@@ -257,6 +277,7 @@ namespace TBC.Octagon
             fe = screen;
             feTimer = 0;
             settingsOpen = false;
+            wanted.Clear();
             if (screen == "select") pickingOpp = false;
             bool needAttract = Sim == null || attractP != pIdx || attractC != cIdx || brainA == null;
             if (screen != "select" && screen != "vs" && needAttract)
@@ -698,6 +719,8 @@ namespace TBC.Octagon
             if (editingLayout && (input.BackPressed || input.PausePressed || input.ConfirmPressed)) { OnHudAction("layout-done"); editingLayout = false; layoutClosed = true; input.Clear(); }
             if (input.DebugPressed) debug = !debug;
             if (input.MutePressed && !CareerTyping) OnHudAction("mute");
+            TakeLook();
+            hud.ReadAhead();
 
             switch (state)
             {
@@ -734,12 +757,14 @@ namespace TBC.Octagon
                 case AppState.Results:
                     if (input.ConfirmPressed) OnHudAction(careerFight ? "career-continue" : "rematch");
                     else if (input.ResetPressed && !careerFight) OnHudAction("rematch");
+                    if (state != AppState.Results) break;
                     StepSim(dt, false);
                     UpdateBelt(); // skipped ahead before the winner was up
                     UpdateCorners(dt);
                     RenderWorld(dt, FightCamera.Shot.Broadcast, 0);
                     break;
             }
+            FirstPicture();
             if (state == AppState.Menu || state == AppState.Results || state == AppState.Paused) hud.UpdateBroadcastOnly(dt); // letterbox / flash settle
             music.Update(state == AppState.Menu, dt);
             fx.Update(dt, cam.transform);
@@ -798,6 +823,7 @@ namespace TBC.Octagon
         void ShowFight(float dt)
         {
             bool panel = Sim.phase == FightPhase.RoundBreak && Sim.phaseTimer < Data.rules.breakSeconds - BreakPanelAfter;
+            hud.Resting = Sim.phase == FightPhase.RoundBreak;
             hud.ShowScreenIfChanged(panel ? "break" : "fight");
             if (panel) UpdateBreak();
             UpdateCorners(dt);
@@ -846,6 +872,7 @@ namespace TBC.Octagon
         void RenderWorld(float dt, FightCamera.Shot shot, float shotTime, float pace = 1f)
         {
             if (Sim == null) return;
+            undrawn = false;
             float alpha = Mathf.Clamp01(acc / FightSim.Dt);
             for (int i = 0; i < 2; i++)
             {
@@ -1086,7 +1113,12 @@ namespace TBC.Octagon
                         {
                             announceCache = e.text;
                             if (Sim.config.training) hud.Callout(e.text, Color.white);
-                            else hud.RoundBanner(e.text, (titleFight ? "TITLE FIGHT  ·  " : "") + Sim.f[0].def.name + "  vs  " + Sim.f[1].def.name + "  ·  ROUND " + Sim.round + " OF " + Sim.config.rounds);
+                            else
+                            {
+                                int rounds = Sim.config.rounds; bool first = Sim.round == 1;
+                                hud.RoundBanner(e.text, (titleFight ? "TITLE FIGHT  ·  " : "") + Sim.f[0].def.name + "  vs  " + Sim.f[1].def.name + "  ·  " + (first ? rounds + (rounds > 1 ? " ROUNDS" : " ROUND") : "ROUND " + Sim.round + " OF " + rounds));
+                                if (first && !careerFight) hud.EndAnnounce(); // it says the same names
+                            }
                         }
                         break;
                     case FightEventType.RoundEnd:
@@ -1272,7 +1304,7 @@ namespace TBC.Octagon
             {
                 new OctagonHud.Stat("STRIKES LANDED", a.stats.landed.ToString(), b.stats.landed.ToString(), a.stats.landed, b.stats.landed),
                 new OctagonHud.Stat("ACCURACY", $"{a.stats.Accuracy * 100f:0}%", $"{b.stats.Accuracy * 100f:0}%", a.stats.Accuracy, b.stats.Accuracy),
-                new OctagonHud.Stat("HEAD · BODY · LEG", $"{a.stats.headLanded}·{a.stats.bodyLanded}·{a.stats.legLanded}", $"{b.stats.headLanded}·{b.stats.bodyLanded}·{b.stats.legLanded}", a.stats.headLanded, b.stats.headLanded),
+                new OctagonHud.Stat("HEAD · BODY · LEG", $"{a.stats.headLanded}·{a.stats.bodyLanded}·{a.stats.legLanded}", $"{b.stats.headLanded}·{b.stats.bodyLanded}·{b.stats.legLanded}", a.stats.headLanded + a.stats.bodyLanded + a.stats.legLanded, b.stats.headLanded + b.stats.bodyLanded + b.stats.legLanded),
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
                 new OctagonHud.Stat("HEALTH", $"{a.hp:0}", $"{b.hp:0}", a.hp, b.hp),
                 new OctagonHud.Stat("STAMINA", $"{a.stamina:0}", $"{b.stamina:0}", a.stamina, b.stamina),
@@ -1345,11 +1377,11 @@ namespace TBC.Octagon
             hud.SetResultsRich(winner, titleFight && winner != null && !Sim.config.training ? BeltCall(r.winner) : null, title, detail, a.def.name, b.def.name, new[]
             {
                 new OctagonHud.Stat("STRIKES LANDED", $"{a.stats.landed}/{a.stats.thrown}", $"{b.stats.landed}/{b.stats.thrown}", a.stats.landed, b.stats.landed),
-                new OctagonHud.Stat("HEAD · BODY · LEG", $"{a.stats.headLanded}·{a.stats.bodyLanded}·{a.stats.legLanded}", $"{b.stats.headLanded}·{b.stats.bodyLanded}·{b.stats.legLanded}", a.stats.headLanded + a.stats.bodyLanded, b.stats.headLanded + b.stats.bodyLanded),
+                new OctagonHud.Stat("HEAD · BODY · LEG", $"{a.stats.headLanded}·{a.stats.bodyLanded}·{a.stats.legLanded}", $"{b.stats.headLanded}·{b.stats.bodyLanded}·{b.stats.legLanded}", a.stats.headLanded + a.stats.bodyLanded + a.stats.legLanded, b.stats.headLanded + b.stats.bodyLanded + b.stats.legLanded),
                 new OctagonHud.Stat("COUNTERS", a.stats.counters.ToString(), b.stats.counters.ToString(), a.stats.counters, b.stats.counters),
                 new OctagonHud.Stat("KNOCKDOWNS", a.stats.knockdowns.ToString(), b.stats.knockdowns.ToString(), a.stats.knockdowns, b.stats.knockdowns),
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
-                new OctagonHud.Stat("CONTROL TIME", $"{a.stats.controlTime:0}s", $"{b.stats.controlTime:0}s", a.stats.controlTime, b.stats.controlTime),
+                new OctagonHud.Stat("CONTROL TIME", $"{a.stats.controlTime:0}s", $"{b.stats.controlTime:0}s", Mathf.Round(a.stats.controlTime), Mathf.Round(b.stats.controlTime)),
                 new OctagonHud.Stat("BEST COMBO", a.stats.bestCombo.ToString(), b.stats.bestCombo.ToString(), a.stats.bestCombo, b.stats.bestCombo),
             }, cards.ToString().TrimEnd());
         }
@@ -1358,6 +1390,7 @@ namespace TBC.Octagon
         public void DebugRender(float dt, bool menuShot = false)
         {
             hud.UpdateSafeArea(); // like Update: the tests change the shape of the screen
+            TakeLook(!DebugLookLive);
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             if (StageOn) RenderStage(dt); else RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
@@ -1386,6 +1419,8 @@ namespace TBC.Octagon
             if (screen == "select") { pickingOpp = true; RefreshMenu(); }
         }
         public string DebugFrontEndScreen => state == AppState.Menu ? fe : "";
+        /// <summary>CI: the versus screen's time is up in this frame, the way it happens in the game (mode as in DebugStartFight).</summary>
+        public void DebugVersusOver(int mode) { modeIdx = mode; feTimer = 99; Update(); }
         /// <summary>CI: the same action ids the buttons send.</summary>
         public void DebugHudAction(string id) => OnHudAction(id);
         /// <summary>CI: drive the settings panel like a gamepad (dy +1 = up, -1 = down).</summary>
@@ -1528,6 +1563,9 @@ namespace TBC.Octagon
         {
             Haptics.Stop();
             if (textHooked && UnityEngine.InputSystem.Keyboard.current != null) UnityEngine.InputSystem.Keyboard.current.onTextInput -= OnCareerText;
+            lookJob?.Drop(); lookJob = null;
+            foreach (var job in ahead) job.Drop();
+            ahead.Clear();
             for (int i = 0; i < 2; i++) views[i]?.Destroy();
             ClearCeremony();
             hud?.Dispose();

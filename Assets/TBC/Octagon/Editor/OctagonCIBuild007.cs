@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 
@@ -108,6 +109,9 @@ namespace TBC.Octagon.Editor
                     if (filter != null && filter.Contains("tablet")) TabletTour(dir, cam);
                     if (Want("look")) { LookBuild007(dir, cam); Lap("look"); }
                     if (Want("create")) { StageBuild007(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("create"); }
+                    if (Want("first")) { dir.DebugAttachHud(); hudRef = dir.DebugHud; FirstPictureBuild007(dir, cam, rt); PicturesBuild007(dir); hudRef = null; Lap("first"); }
+                    if (Want("lists")) { dir.DebugAttachHud(); hudRef = dir.DebugHud; ListBuild007(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("lists"); }
+                    if (filter != null && filter.Contains("letters")) { LettersBuild007(dir, cam); hudRef = null; cam.targetTexture = rt; dir.DebugAttachHud(); Lap("letters"); }
                     if (Want("session")) { SessionBuild007(dir); Lap("session"); }
                     if (filter != null && filter.Contains("poses")) PosePictures(dir);
                     if (Want("venue")) VenueLab(dir, cam, rt);
@@ -126,6 +130,7 @@ namespace TBC.Octagon.Editor
                 finally { desktop?.Invoke(); OctagonHud.DebugSafeArea = null; BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
             }
             catch (Exception e) { Fail("labs: " + e); }
+            TextsRead();
             PlayerSettings.productName = name;
             Finish(Application.isBatchMode);
         }
@@ -1167,6 +1172,7 @@ namespace TBC.Octagon.Editor
             var pairs = new[] { (0, 4), (1, 7), (10, 5), (8, 9) };
             var found = new Dictionary<string, (int n, float hips, float head, string first)>();
             float worst = 0, whip = 0, low = 9; string where = "", whipAt = "", lowAt = ""; int frames = 0;
+            var eye = dir.FightCam; int seen = 0, cut = 0; float footLow = 1, headHigh = 0, lens = 0, widest = 0; string cutAt = ""; // what the broadcast camera shows of them
             // only bones are measured: without skin and crowd the test doesn't fill the graphics memory (batch mode never ends a frame)
             bool held = dir.DebugArena.crowd.Hold;
             void Draw(bool on) { dir.DebugArena.crowd.Hold = held || !on; foreach (var v in dir.Views) foreach (var smr in v.root.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.enabled = on; }
@@ -1184,7 +1190,27 @@ namespace TBC.Octagon.Editor
                 {
                     sim.Tick(ba.Finalize(ba.Think(sim)), bb.Finalize(bb.Think(sim))); ba.PostTick(sim); bb.PostTick(sim);
                     dir.DebugProcessEvents(); dir.DebugRender(FightSim.Dt);
+                    if (list && n == 1 && (t == 3840 || t == 3900 || t == 3960 || t == 3984)) { Draw(true); PlayerView(eye, eye.targetTexture); ReadScene(eye, eye.targetTexture); Shot(eye, eye.targetTexture, $"squeezed_{t}"); Draw(false); } // both of them by the fence on the camera's side
                     if (sim.phase != FightPhase.Fighting) { ready = false; continue; }
+                    seen++; lens += eye.fieldOfView; widest = Mathf.Max(widest, eye.fieldOfView);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Vector3 top = eye.WorldToViewportPoint(head[i].position + Vector3.up * (.16f * sim.f[i].Scale));
+                        Vector3 l = eye.WorldToViewportPoint(dir.DebugView(i).Bone(HumanBodyBones.LeftFoot).position), r = eye.WorldToViewportPoint(dir.DebugView(i).Bone(HumanBodyBones.RightFoot).position);
+                        float foot = Mathf.Min(l.y, r.y), side = Mathf.Max(Mathf.Abs(top.x - .5f), Mathf.Max(Mathf.Abs(l.x - .5f), Mathf.Abs(r.x - .5f)));
+                        if (foot < footLow) { footLow = foot; cutAt = $"fight {n}, {t / 60f:0.0} s, {sim.f[i].mode} {sim.f[i].role}, lens {eye.fieldOfView:0}"; }
+                        headHigh = Mathf.Max(headHigh, top.y);
+                        if (foot < .01f || top.y > .99f || side > .49f)
+                        {
+                            cut++;
+                            if (list && cut % 6 == 1)
+                            {
+                                Vector3 c = eye.transform.position, A = sim.f[0].pos, B = sim.f[1].pos, mid = (A + B) * .5f, ax = CombatGeometry.Flat(B - A).normalized, to = CombatGeometry.Flat(c - mid);
+                                Info($"camera: cut in fight {n} at {t / 60f:0.00} s: foot {foot:0.00}, head {top.y:0.00}, side {side:0.00}; lens {eye.fieldOfView:0}; camera {to.magnitude:0.0} m away at {c.y:0.0} m height, {Vector3.Angle(to, ax):0} degrees to their line; they stand {CombatGeometry.Flat(mid).magnitude:0.0} m from the middle of the cage, {CombatGeometry.Flat(B - A).magnitude:0.0} m apart, camera {CombatGeometry.Flat(c).magnitude:0.0} m; {sim.f[0].mode}, {sim.f[1].mode}");
+                            }
+                            break;
+                        }
+                    }
                     for (int i = 0; i < 2; i++)
                     {
                         var s = sim.f[i]; Vector3 a = hips[i].position, b = head[i].position;
@@ -1217,6 +1243,7 @@ namespace TBC.Octagon.Editor
             if (list) foreach (var e in found.OrderByDescending(e => Mathf.Max(e.Value.hips, e.Value.head * .5f)).Take(60)) Info($"pops: {e.Key}: {e.Value.n} times, hips {e.Value.hips:0.00} m, head {e.Value.head:0.00} m in a frame ({e.Value.first})");
             Check(frames > 1000 && worst < .16f, $"pops: in {frames / 120f:0} s of fighting nobody's hips move more than {worst:0.00} m in a frame ({where})");
             Check(frames > 1000 && whip < .22f, $"pops: nobody's head moves more than {whip:0.00} m in a frame ({whipAt})");
+            Check(seen > 500 && cut == 0, $"camera: in {seen / 60f:0} s of fighting no head and no foot leaves the picture (the lowest foot {footLow:0.00} above the lower edge: {cutAt}; the highest head {1 - headHigh:0.00} below the upper one; cut in {100f * cut / Mathf.Max(1, seen):0.0}% of the frames; lens {lens / Mathf.Max(1, seen):0} on average, {widest:0} at most)");
             Check(frames > 1000 && low > .62f, $"pops: a fighter on their feet is drawn on their feet (hips never under {low:0.00} m: {lowAt})");
         }
 
@@ -1446,12 +1473,30 @@ namespace TBC.Octagon.Editor
             var tiles = new List<Color32[]>(); var gait = new GaitMeter(); var feet = new[] { new GaitMeter(), new GaitMeter() };
             var arrived = new[] { -1f, -1f }; var hand = new Vector3[2]; float restless = 0; int restN = 0;
             float len = dir.Data.rules.breakSeconds;
+            var hud = dir.DebugHud; var device = hud.Device; hud.Device = PromptDevice.Touch; int words = 0; float covered = 0; bool buttons = false; string bell = "";
             for (int t = 2; t < (len + 1.5f) * 60 && sim.round == round; t += 2)
             {
                 dir.DebugFightFrame(2, 1f / 30);
                 if (sim.phase != FightPhase.RoundBreak) continue;
                 float into = len - sim.phaseTimer;
                 var girl = dir.DebugCardGirl;
+                // "END OF ROUND 1" used to lie over her sign, and the touch buttons over her
+                buttons |= hud.TouchControlsVisible;
+                Rect line = hud.DebugCallout;
+                if (line.width > 0 && dir.DebugRoundCard != null)
+                {
+                    Vector2 low = Vector2.one * 9, high = -low;
+                    foreach (var r in dir.DebugRoundCard.GetComponentsInChildren<Renderer>())
+                        for (int c = 0; c < 8; c++)
+                        {
+                            Vector3 p = cam.WorldToViewportPoint(r.bounds.center + Vector3.Scale(r.bounds.extents, new Vector3(c % 2 * 2 - 1, c / 2 % 2 * 2 - 1, c / 4 * 2 - 1)));
+                            low = Vector2.Min(low, p); high = Vector2.Max(high, p);
+                        }
+                    words++; float wide = Mathf.Min(high.x, line.xMax) - Mathf.Max(low.x, line.xMin), tall = Mathf.Min(high.y, line.yMax) - Mathf.Max(low.y, line.yMin);
+                    if (wide > 0 && tall > 0) covered = Mathf.Max(covered, tall / (high.y - low.y));
+                    bell = $"words at {line.yMin:0.00}-{line.yMax:0.00} of the height, the card at {low.y:0.00}-{high.y:0.00}";
+                    if (words == 13) { ReadScene(cam, rt); Shot(cam, rt, "10f_round_bell"); } // the broadcast wipe has gone by then
+                }
                 for (int i = 0; i < 2; i++)
                 {
                     var v = dir.DebugView(i); var h = v.Bone(HumanBodyBones.Hips); if (h == null) { Fail("round break: no fighter models"); return; }
@@ -1485,7 +1530,9 @@ namespace TBC.Octagon.Editor
                     if (frame == 54 || frame == 60) { var c = dir.DebugCardGirl; if (c != null && c.Valid) tiles.Add(SideView(cam, rt, c.instance.transform.position, c.instance.transform.forward * 2.2f + Vector3.right * .8f, 1.5f, 1.15f, 40)); }
                 }
             }
+            hud.Device = device;
             if (film) WriteTiles("finish_break_film", tiles, rt.width, rt.height, 4);
+            Check(covered == 0 && !buttons, $"round break: nothing lies over the ring girl's card ({words} pictures with the bell's words and the card together, {covered:0%} of it covered; {bell}; touch buttons {(buttons ? "in the way" : "away")})");
             Check(sim.round == round + 1 && arrived[0] > 0 && arrived[1] > 0 && Mathf.Max(arrived[0], arrived[1]) < len - .6f && closest > .45f,
                 $"round break: both fighters walk back to their corners (there after {arrived[0]:0.0} and {arrived[1]:0.0} s of {len:0}, never closer than {closest:0.00} m)");
             Check(feet[0].Slide < .45f * feet[0].Pace && feet[1].Slide < .45f * feet[1].Pace && feet[0].Steps + feet[1].Steps >= 3, $"round break: their feet step instead of sliding ({feet[0]}; {feet[1]})");
@@ -2427,6 +2474,8 @@ namespace TBC.Octagon.Editor
             PauseBuild007(dir, cam, rt, ia, ib); Lap("pause and controls");
             LookBuild007(dir, cam); Lap("hair and shorts");
             StageBuild007(dir, cam, rt); Lap("create a fighter");
+            ListBuild007(dir, cam, rt); Lap("career lists");
+            FirstPictureBuild007(dir, cam, rt); PicturesBuild007(dir); Lap("first pictures");
             SessionBuild007(dir); Lap("long session");
             try
             {
@@ -2978,6 +3027,7 @@ namespace TBC.Octagon.Editor
                 cam.targetTexture = rt;
                 dir.DebugFrontEnd("main", 0, 1);
                 dir.DebugAttachHud(); hudRef = h;
+                cam.Render(); // the canvas learns the shape of this picture when its camera draws
                 dir.DebugCareerOpen();
                 Check(dir.DebugCareerScreen == "Create" && dir.DebugStageOn && h.CareerStageOn && !h.CoversWorld, "create stage: the fighter being made is on screen (no picture over the 3D view)");
                 dir.DebugCreateBody(0);
@@ -3014,10 +3064,10 @@ namespace TBC.Octagon.Editor
                 Check(hair.crown < open.yMax && hair.head > full.head * 1.8f && Mathf.Abs(hair.hips - open.center.x) < .06f, $"create stage: HAIR moves in on the head ({hair.head / full.head:0.0}x larger, crown at {hair.crown:0.00})");
                 Shot(cam, rt, "26b_create_hair");
                 int cuts = dir.DebugFightCamera.Cuts;
-                var rig0 = dir.DebugPreviewRig;
+                var rig0 = dir.DebugPreviewRig; var hair0 = rig0.Hair;
                 dir.DebugCareerAdjust(1);
                 Run(.1f);
-                Check(dir.DebugFightCamera.Cuts == cuts && dir.DebugPreviewRig != rig0 && dir.DebugPreviewRig.Hair != null && dir.DebugStageOn, "create stage: the next hair style appears without a camera cut");
+                Check(dir.DebugFightCamera.Cuts == cuts && dir.DebugPreviewRig == rig0 && hair0 == null && rig0.Hair != null && dir.DebugStageOn, "create stage: the next hair style appears on the same fighter, without a camera cut");
                 Run(.6f);
                 dir.DebugStageTurn(150f);
                 float turned = dir.DebugStageYaw;
@@ -3123,14 +3173,285 @@ namespace TBC.Octagon.Editor
                 Run(.3f);
                 Snap(rt, "26k_hub_new_look");
                 dir.DebugFrontEnd("main", 0, 1);
+
+                // ---- in the game a choice is worked out beside the running picture: a tap never stops it
+                CareerEngine.DeleteSave();
+                dir.DebugLookLive = true;
+                dir.DebugCareerOpen();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                double Passed() { double ms = clock.Elapsed.TotalMilliseconds; clock.Restart(); return ms; }
+                void Wait(int ms) { var w = System.Diagnostics.Stopwatch.StartNew(); while (!dir.DebugLookReady && w.ElapsedMilliseconds < ms) System.Threading.Thread.Sleep(1); }
+                bool bare = dir.DebugView(0).rig.Hair == null;
+                dir.DebugRender(1f / 60); bool away = dir.DebugView(0).Hidden;
+                Wait(8000); dir.DebugRender(1f / 60);
+                Check(bare && away && !dir.DebugView(0).Hidden && dir.DebugView(0).rig.Hair != null && dir.DebugView(0).rig.ShortsPainted, "create stage: the fighter comes on once their hair and shorts are on, not before");
+                double taps = 0, works = 0, puts = 0, most = 0; int n = 0, wrong = 0; string named = "";
+                foreach (string row in new[] { "hair", "shorts", "haircolor", "hair", "shortsstyle", "trim", "hair" })
+                {
+                    dir.DebugCareerFocus(Row(row)); dir.DebugRender(1f / 60);
+                    var was = dir.DebugView(0).rig.Hair; var def = dir.Sim.f[0].def;
+                    Passed(); dir.DebugCareerAdjust(1); double tap = Passed();
+                    if (dir.Sim.f[0].def != def || dir.DebugView(0).rig.Hair != was) wrong++; // the old look stays until the new one is ready
+                    Wait(8000); double work = Passed();
+                    dir.DebugTakeLook(); double put = Passed();
+                    var spec = dir.DebugCareerSpec; var now = dir.Sim.f[0].def;
+                    if (now == def || now.hairStyle != spec.hair || now.shortsStyle != spec.shortsStyle || now.shorts != FighterLook.ShortsColors[spec.shorts]) wrong++;
+                    taps += tap; works += work; puts += put; n++;
+                    if (Math.Max(tap, put) > most) { most = Math.Max(tap, put); named = row; }
+                }
+                Info($"create a fighter, one choice on this PC in the editor: {taps / n:0} ms for the tap, {works / n:0} ms beside the picture, {puts / n:0} ms to put it on (longest stop {most:0} ms, {named})");
+                Check(wrong == 0, $"create stage: hair and shorts are worked out while the picture goes on, then put on ({wrong} wrong of {n})");
+                // fast fingers: only the newest choice counts
+                int made0 = dir.DebugLooksMade; dir.DebugCareerFocus(Row("hair"));
+                for (int k = 0; k < 12; k++) { dir.DebugCareerAdjust(1); if (k % 3 == 2) dir.DebugRender(1f / 60); }
+                int tries = 0;
+                for (; tries < 20 && dir.DebugLookBusy; tries++) { Wait(8000); dir.DebugRender(1f / 60); }
+                int built = dir.DebugLooksMade - made0;
+                Check(!dir.DebugLookBusy && dir.Sim.f[0].def.hairStyle == dir.DebugCareerSpec.hair && built < 12, $"create stage: twelve quick taps on HAIR end on the last one, with {built} of them worked out");
+                // another stance changes the fighter, not what they wear
+                made0 = dir.DebugLooksMade; var rig1 = dir.DebugView(0).rig; var hair1 = rig1.Hair; string stance = dir.Sim.f[0].def.stance;
+                dir.DebugCareerFocus(Row("stance")); dir.DebugCareerAdjust(1); dir.DebugRender(1f / 60);
+                Check(dir.DebugLooksMade == made0 && dir.DebugView(0).rig == rig1 && rig1.Hair == hair1 && dir.Sim.f[0].def.stance != stance, "create stage: another stance needs no new look");
+                // gone before the look is ready: nobody wears it, and it doesn't stay behind
+                dir.DebugCareerFocus(Row("hair")); dir.DebugCareerAdjust(1);
+                dir.DebugFrontEnd("main", 0, 1);
+                Wait(8000); dir.DebugRender(1f / 60);
+                int Painted() => Resources.FindObjectsOfTypeAll<Texture2D>().Count(t => t.name.EndsWith(" (look)"));
+                int left = Painted();
+                Check(!dir.DebugLookBusy && left == 0 && !FighterLook.KeepBare, $"create stage: leaving in the middle of a change leaves nothing behind ({left} textures)");
+
+                // ---- in fight week both looks are worked out on the career pages, so the fight begins without a pause for them
+                dir.DebugCareerCreate(new CareerCreateSpec { first = "Ray", last = "Novak", hair = 5, hairColor = 3, shorts = 2, trim = 4, shortsStyle = 1 }, 11);
+                var week = dir.DebugCareer;
+                while (!week.FightWeek && week.S.hasFight) { week.S.pendingEvent = ""; week.EndWeek(); }
+                week.S.pendingEvent = "";
+                int painted = week.ToDef(week.Opponent, "x", dir.Data, true).paintShorts ? 2 : 1; // a roster fighter comes as they are
+                double[] start = new double[2]; int[] spot = new int[2]; bool dressed = true;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    dir.DebugFrontEnd("main", 0, 1); dir.DebugCareerShow("Hub");
+                    if (pass == 1) // the player reads the page for a moment
+                        for (int k = 0; k < 400 && dir.DebugLooksAhead.ready < painted; k++) { dir.DebugRender(1f / 60); System.Threading.Thread.Sleep(5); }
+                    int begun = FighterLook.Begun;
+                    Passed(); dir.DebugCareerStartFight(); start[pass] = Passed(); spot[pass] = FighterLook.Begun - begun;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var d = dir.Sim.f[i].def; var rig = dir.DebugView(i).rig; bool black = d.shortsStyle == 0 && d.shorts == FighterLook.ShortsColors[0];
+                        dressed &= !d.paintShorts || rig.ShortsPainted != black && (rig.Hair != null) == (d.hairStyle > 0);
+                    }
+                }
+                Info($"career fight: the start takes {start[0]:0} ms when both looks are made on the spot, {start[1]:0} ms when they lie ready (on this PC in the editor, with the pictures for the tape)");
+                Check(dressed && spot[0] == painted && spot[1] == 0 && dir.DebugLooksAhead == (0, false), $"career: in fight week both looks are ready before the fight begins ({spot[0]} made on the spot without it, {spot[1]} with it)");
+                dir.DebugFrontEnd("main", 0, 1); dir.DebugCareerShow("Hub"); dir.DebugRender(1f / 60);
+                dir.DebugFrontEnd("main", 0, 1);
+                for (int k = 0; k < 400 && (dir.DebugLooksAhead.ready > 0 || dir.DebugLooksAhead.busy); k++) { dir.DebugRender(1f / 60); System.Threading.Thread.Sleep(5); }
+                left = Painted();
+                Check(left == 0 && dir.DebugLooksAhead == (0, false), $"career: looks made ahead go when the player leaves the career ({left} textures)");
             }
             catch (Exception e) { Fail("build 007 create stage: " + e); }
             finally
             {
+                dir.DebugLookLive = false;
                 CareerEngine.DeleteSave();
                 CareerEngine.SavePathOverride = null;
                 cam.targetTexture = rt;
                 if (tablet != null) { tablet.Release(); UnityEngine.Object.DestroyImmediate(tablet); }
+            }
+        }
+
+        /// <summary>No picture is read from disk in the middle of a fight, or when a fighter is picked: all of them are read behind the start screen, one by one.</summary>
+        static void PicturesBuild007(OctagonFightDirector dir)
+        {
+            try
+            {
+                var h = dir.DebugHud; h.ReadAhead(true);
+                var late = new List<string>(); int looked = 0;
+                void Look(string what, UnityEngine.Object picture) { looked++; if (!h.DebugHeld(picture)) late.Add(what); }
+                foreach (var f in dir.Data.fighters)
+                {
+                    Look(f.name + ", portrait", h.Portrait(f)); Look(f.name + ", full body", h.Pose(f));
+                    if (!string.IsNullOrEmpty(f.altModel)) { Look(f.name + " in the other look, portrait", h.AltPortrait(f)); Look(f.name + " in the other look, full body", h.Pose(f, true)); }
+                }
+                for (int round = 2; round <= 5; round++) Look("the card for round " + round, Resources.Load<Texture2D>("Octagon/UI/Cards/card_" + round));
+                Check(late.Count == 0 && looked >= 34, $"all {looked} pictures of the fighters and the round cards are read ahead, none in the middle of a fight" + (late.Count > 0 ? " (missing: " + string.Join("; ", late) + ")" : ""));
+            }
+            catch (Exception e) { Fail("build 007 pictures: " + e); }
+        }
+
+        /// <summary>The frame in which the versus screen turns into the walkout, or into training, shows the fighters in their first pose. (They stood there for a frame
+        /// with their arms stretched out, the way they were modelled. The tests had only ever looked at the frames after it; a robot playing the app saw it.)</summary>
+        static void FirstPictureBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            try
+            {
+                foreach (var (mode, words) in new[] { (0, "walkout"), (1, "training") })
+                {
+                    dir.DebugFrontEnd("vs", 0, 1); dir.DebugVersusOver(mode);
+                    string bad = "";
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var v = dir.DebugView(i);
+                        Vector3 l = v.Bone(HumanBodyBones.LeftHand).position - v.Bone(HumanBodyBones.LeftUpperArm).position, r = v.Bone(HumanBodyBones.RightHand).position - v.Bone(HumanBodyBones.RightUpperArm).position;
+                        if (Vector3.Dot(l.normalized, r.normalized) < -.9f && Mathf.Abs(l.normalized.y) < .3f) bad += $"fighter {i} has the arms stretched out; ";
+                    }
+                    bool on = mode == 0 ? dir.DebugInWalkout && dir.DebugWalkPart == 0 && CombatGeometry.Flat(dir.DebugView(0).root.position).magnitude > 5f : dir.DebugFrontEndScreen == "" && !dir.DebugInWalkout;
+                    string texts = dir.DebugHud.DebugTextProblems();
+                    Check(on && bad.Length == 0 && texts.Length == 0, $"the very first picture after the versus screen ({words}): everybody in their pose and place ({bad}{texts}red corner {CombatGeometry.Flat(dir.DebugView(0).root.position).magnitude:0.0} m from the middle of the cage)");
+                    ReadScene(cam, rt); Shot(cam, rt, "13f_first_" + words);
+                }
+            }
+            catch (Exception e) { Fail("build 007 first picture: " + e); }
+            finally { dir.DebugFrontEnd("main", 0, 1); }
+        }
+
+        /// <summary>Letters are drawn when a size is used for the first time, into one picture per font; when that is full, all of them are drawn again in a larger one, and the
+        /// game stands still meanwhile. A walk through the screens at an iPhone's resolution counts how often that happens and what it costs.</summary>
+        static void LettersBuild007(OctagonFightDirector dir, Camera cam)
+        {
+            var phone = new RenderTexture(2556, 1179, 24, RenderTextureFormat.ARGB32);
+            int again = 0; var said = new List<string>(); double all = 0, worst = 0;
+            Action<Font> count = _ => again++;
+            string Size(Font f) { var t = f.material.mainTexture; return t != null ? t.width + " x " + t.height : "none"; }
+            CareerEngine.SavePathOverride = CareerTestSave; CareerEngine.DeleteSave();
+            Font.textureRebuilt += count;
+            try
+            {
+                cam.targetTexture = phone; dir.DebugAttachHud(); cam.Render();
+                Info($"letters: the canvas draws {dir.DebugHud.RootCanvas.scaleFactor:0.00} pixels a unit; after the start: titles {Size(OctagonFonts.Display)}, text {Size(OctagonFonts.Body)}");
+                var clock = new System.Diagnostics.Stopwatch();
+                void Show(string name, Action act)
+                {
+                    int n = again; clock.Restart(); act(); double set = clock.Elapsed.TotalMilliseconds;
+                    Canvas.ForceUpdateCanvases(); double ms = clock.Elapsed.TotalMilliseconds - set; all += ms; worst = Math.Max(worst, ms);
+                    said.Add($"{name} {set:0} + {ms:0} ms{(again > n ? " (" + (again - n) + " x drawn again)" : "")}");
+                }
+                for (int round = 0; round < 2; round++)
+                {
+                    said.Clear(); all = worst = 0; int before = again;
+                    Show("title", () => dir.DebugFrontEnd("title", 0, 1));
+                    Show("menu", () => dir.DebugFrontEnd("main", 0, 1));
+                    Show("settings", () => dir.DebugHudAction("settings"));
+                    Show("select", () => dir.DebugFrontEnd("select", 0, 1));
+                    for (int k = 0; k < dir.Data.fighters.Length; k++) { int f = k; Show("pick " + f, () => { dir.DebugHudAction("pick-" + f); dir.DebugHudAction("side"); }); }
+                    Show("versus", () => dir.DebugFrontEnd("vs", 0, 1));
+                    Show("versus 2", () => dir.DebugFrontEnd("vs", 3, 5));
+                    Show("walkout", () => { dir.DebugStartFight(0, 0, 1, true); if (dir.DebugWalkPart >= 0) dir.DebugRampWalkout(0, 2f, 1f / 30); });
+                    Show("tape", () => { if (dir.DebugWalkPart >= 0) dir.DebugRampWalkout(2, 2.4f, 1f / 30); });
+                    Show("fight", () => { dir.DebugStartFight(0, 0, 1); dir.DebugRender(1f / 30); });
+                    foreach (string shout in new[] { "JAB", "COUNTER!", "ROCKED!", "KNOCKDOWN", "TAKEDOWN" }) Show(shout, () => { dir.DebugHud.Callout(shout, Color.white); dir.DebugRender(1f / 30); });
+                    Show("training", () => { dir.DebugStartFight(1, 0, 1); dir.DebugRender(1f / 30); });
+                    Show("pause", () => dir.DebugPause());
+                    CareerEngine.DeleteSave();
+                    Show("create", () => { dir.DebugFrontEnd("main", 0, 1); dir.DebugCareerOpen(); });
+                    Show("skills", () => dir.DebugCareerShow("Attributes"));
+                    Show("career", () => dir.DebugCareerCreate(new CareerCreateSpec { first = "Ray", last = "Novak" }, 11));
+                    foreach (string page in new[] { "Hub", "Train", "Rankings", "Skills", "News" }) Show(page.ToLowerInvariant(), () => dir.DebugCareerShow(page));
+                    dir.DebugFrontEnd("main", 0, 1);
+                    Info($"letters, walk {round + 1}: {all:0} ms for the canvases, the longest {worst:0} ms, {again - before} times all letters again; titles {Size(OctagonFonts.Display)}, text {Size(OctagonFonts.Body)}: " + string.Join(", ", said));
+                }
+            }
+            catch (Exception e) { Fail("build 007 letters: " + e); }
+            finally
+            {
+                Font.textureRebuilt -= count;
+                CareerEngine.DeleteSave(); CareerEngine.SavePathOverride = null;
+                dir.DebugFrontEnd("main", 0, 1);
+                cam.targetTexture = null; phone.Release(); UnityEngine.Object.DestroyImmediate(phone);
+            }
+        }
+
+        /// <summary>The long lists of career mode under a thumb, on an iPhone with a notch (room for nine or ten rows): a swipe scrolls and presses nothing, the list rolls
+        /// out and settles on a row, every row can be reached, a tap still presses, and BACK and the button that goes on never leave the screen. (There were only
+        /// two small buttons to scroll with, and hair, shorts and BACK were out of sight.)</summary>
+        static void ListBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            var h = dir.DebugHud; var canvas = h.RootCanvas; var area = OctagonHud.DebugSafeArea; var device = h.Device;
+            CareerEngine.SavePathOverride = CareerTestSave; CareerEngine.DeleteSave();
+            void Finger(Vector2 p, int phase) { h.DebugFingers = new List<(int, Vector2, int)> { (7, p, phase) }; h.ProcessPointers(); }
+            void Away() { h.DebugFingers = new List<(int, Vector2, int)>(); h.ProcessPointers(); }
+            int RowOf(string words) => Array.FindIndex(h.DebugCareerRows(), r => r.StartsWith(words));
+            string Choices() => JsonUtility.ToJson(dir.DebugCareerSpec);
+            try
+            {
+                OctagonHud.DebugSafeArea = _ => NotchArea(2.2f); h.Device = PromptDevice.Touch;
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay; Canvas.ForceUpdateCanvases(); h.UpdateSafeArea(true);
+                dir.DebugCareerCreate(new CareerCreateSpec { first = "Ray", last = "Novak" }, 11);
+                // the main page of a career has ten rows: all of them on one screen
+                dir.DebugCareerShow("Hub"); h.UpdateCareer(.02f);
+                {
+                    float unit = h.DebugCanvasScale, step = (h.DebugCareerRowAt(0).y - h.DebugCareerRowAt(1).y) / unit; string[] rows = h.DebugCareerRows();
+                    Check(rows.Length == dir.DebugCareerIds.Count && step >= 46f, $"career: the whole week fits on an iPhone with a notch ({rows.Length} of {dir.DebugCareerIds.Count} rows, {step:0.0} units apart, the last one {rows[rows.Length - 1]})");
+                }
+                foreach (var (page, on) in new[] { ("Create", "NEXT: "), ("Attributes", "START "), ("Train", ""), ("Skills", "") })
+                {
+                    dir.DebugCareerShow(page); h.UpdateCareer(.02f);
+                    int all = dir.DebugCareerIds.Count, first = h.DebugCareerRows().Length; var seen = new HashSet<string>(); string before = Choices(), bad = ""; float row = 50f * h.DebugCanvasScale;
+                    if (page == "Create") Check(RowOf("HAIR") >= 0 && RowOf("SHORTS") >= 0, "create a fighter (iPhone with a notch): hair and shorts are in view without scrolling (" + string.Join(", ", h.DebugCareerRows()) + ")");
+                    void Look()
+                    {
+                        var rows = h.DebugCareerRows(); foreach (var r in rows) seen.Add(r);
+                        if (rows.Length != first || !rows[rows.Length - 1].StartsWith("BACK") || !rows[rows.Length - 2].StartsWith(on)) bad = "lost the way out: " + string.Join(", ", rows);
+                        if (dir.DebugCareerScreen != page) bad = "a swipe pressed something: " + dir.DebugCareerScreen;
+                    }
+                    void Swipe(float rows)
+                    {
+                        Vector2 at = h.DebugCareerRowAt(rows > 0 ? 5 : 1); Finger(at, 0); Look();
+                        for (int s = 1; s <= 12; s++) { Finger(at + new Vector2(s, rows * row * s / 12f), 1); Look(); }
+                        Finger(at + new Vector2(12, rows * row), 2); Away(); Look();
+                        for (int k = 0; k < 120; k++) { h.UpdateCareer(1f / 60); Look(); }
+                        if (Mathf.Abs(h.DebugCareerScrollAt - Mathf.Round(h.DebugCareerScrollAt)) > .001f || Mathf.RoundToInt(h.DebugCareerScrollAt) != h.CareerFirstRow) bad = $"stands between two rows ({h.DebugCareerScrollAt:0.00})";
+                    }
+                    Look(); Swipe(3.4f);
+                    bool moved = h.CareerFirstRow > 0;
+                    for (int k = 0; k < 5; k++) Swipe(4f);
+                    bool down = h.CareerFirstRow == all - first;
+                    for (int k = 0; k < 6; k++) Swipe(-4f);
+                    bool up = h.CareerFirstRow == 0;
+                    if (Choices() != before) bad = "a swipe changed a choice";
+                    Check(first < all && moved && down && up && seen.Count == all && bad.Length == 0, $"career list ({page}): {first} of {all} rows on the screen, a swipe brings the others and presses nothing, BACK stays ({seen.Count} seen{(bad.Length > 0 ? "; " + bad : "")}{(moved && down && up ? "" : $"; moved {moved}, to the end {down}, and back {up}")})");
+                }
+                // a quick flick rolls on when the thumb has left, and a thumb on the rolling list stops it without pressing anything
+                dir.DebugCareerShow("Create"); h.UpdateCareer(.02f);
+                {
+                    string before = Choices(); float row = 50f * h.DebugCanvasScale; Vector2 at = h.DebugCareerRowAt(5);
+                    void Flick() { Finger(at, 0); for (int s = 1; s <= 8; s++) Finger(at + new Vector2(0, s * row * .25f), 1); Finger(at + new Vector2(0, 2f * row), 2); Away(); }
+                    Flick(); float left = h.DebugCareerScrollAt; for (int k = 0; k < 120; k++) { h.UpdateCareer(1f / 60); Away(); }
+                    float rolled = h.DebugCareerScrollAt; int focus = h.CareerFocus;
+                    Check(left < 2f && rolled >= left + 2f && focus == 0, $"career list: a flick rolls on when the thumb has left (from row {left:0.0} to {rolled:0.0}), and the choice in red stays the one (row {focus})");
+                    for (int s = 0; s < 4; s++) { Finger(at - new Vector2(0, 3 * row), 0); for (int k = 1; k <= 8; k++) Finger(at - new Vector2(0, (3 + k * .5f) * row), 1); Finger(at - new Vector2(0, 7 * row), 2); Away(); for (int k = 0; k < 90; k++) h.UpdateCareer(1f / 60); }
+                    Flick(); for (int k = 0; k < 4; k++) h.UpdateCareer(1f / 60);
+                    float rolling = h.DebugCareerScrollAt; Finger(at, 0); Finger(at, 1); for (int k = 0; k < 20; k++) h.UpdateCareer(1f / 60); float held = h.DebugCareerScrollAt; Finger(at, 2); Away(); for (int k = 0; k < 60; k++) h.UpdateCareer(1f / 60);
+                    Check(Mathf.Abs(held - rolling) < .01f && Mathf.Abs(h.DebugCareerScrollAt - held) <= .51f && h.CareerFocus == 0 && Choices() == before && dir.DebugCareerScreen == "Create",
+                        $"career list: a thumb on the rolling list stops it and presses nothing (at {rolling:0.0}, held at {held:0.0}, rests at {h.DebugCareerScrollAt:0.0})");
+                }
+                // keys still bring the row they are on into view
+                dir.DebugCareerNav(1); bool there = false; foreach (var r in h.DebugCareerRows()) there |= r == "BACK"; dir.DebugCareerNav(-1); dir.DebugCareerNav(-1);
+                Check(there && h.CareerFirstRow == 0 && h.CareerFocus == 1, $"career list: the keys bring their row into view (row {h.CareerFocus}, the list from {h.CareerFirstRow})");
+                // and a tap is still a tap
+                dir.DebugCareerShow("Train"); h.UpdateCareer(.02f);
+                Vector2 back = h.DebugCareerRowAt(RowOf("BACK")); Finger(back, 0); Finger(back + new Vector2(2, 4) * h.DebugCanvasScale, 1); Finger(back + new Vector2(2, 4) * h.DebugCanvasScale, 2); Away();
+                Check(dir.DebugCareerScreen == "Hub", $"career list: a tap on BACK goes back ({dir.DebugCareerScreen})");
+                // a look at it, with the fighter beside the list: at rest, and in the middle of a swipe
+                cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render(); dir.DebugCareerShow("Hub"); dir.DebugRender(1f / 30); dir.DebugRender(1f / 30);
+                ReadScene(cam, rt); Shot(cam, rt, "26n_hub_iphone");
+                CareerEngine.DeleteSave(); dir.DebugFrontEnd("main", 0, 1); dir.DebugCareerOpen();
+                cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render();
+                for (int k = 0; k < 45; k++) dir.DebugRender(1f / 30);
+                Check(dir.DebugCareerScreen == "Create" && dir.DebugStageOn, "create a fighter (iPhone with a notch): the fighter stands beside the list");
+                ReadScene(cam, rt); Shot(cam, rt, "26l_create_iphone");
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay; Canvas.ForceUpdateCanvases(); h.UpdateSafeArea(true);
+                { Vector2 at = h.DebugCareerRowAt(6); float row = 50f * h.DebugCanvasScale; Finger(at, 0); for (int s = 1; s <= 10; s++) Finger(at + new Vector2(0, s * row * .24f), 1); }
+                cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render(); dir.DebugRender(1f / 30);
+                ReadScene(cam, rt); Shot(cam, rt, "26m_create_swipe");
+                Away();
+            }
+            catch (Exception e) { Fail("build 007 career lists: " + e); }
+            finally
+            {
+                h.DebugFingers = null; h.Device = device; OctagonHud.DebugSafeArea = area;
+                cam.targetTexture = rt; h.AttachToCamera(cam);
+                CareerEngine.DeleteSave(); CareerEngine.SavePathOverride = null;
+                dir.DebugFrontEnd("main", 0, 1);
             }
         }
 
@@ -3298,6 +3619,7 @@ namespace TBC.Octagon.Editor
                         ReadScene(cam, target); Shot(cam, target, $"12k_settings_{end}");
                         dir.DebugHudAction("settings");
                     }
+                    NamesFit(dir, h, shape, () => { ReadScene(cam, target); Shot(cam, target, "12m_name_card_" + end); });
                 }
                 cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render();
 
@@ -3329,6 +3651,58 @@ namespace TBC.Octagon.Editor
                 if (tablet != null) { tablet.Release(); UnityEngine.Object.DestroyImmediate(tablet); }
                 if (oldPhone != null) { oldPhone.Release(); UnityEngine.Object.DestroyImmediate(oldPhone); }
             }
+        }
+
+        /// <summary>Every name in every place that shows one: the whole roster in both corners, and the longest name a player can type (16 letters each for
+        /// the first and the last name). A long one has to get smaller letters, not a second line over the words below it.</summary>
+        static void NamesFit(OctagonFightDirector dir, OctagonHud h, string shape, Action picture)
+        {
+            var bad = new StringBuilder(); int looks = 0;
+            void Look(string where) { looks++; string b = h.DebugTextProblems(); if (b.Length > 0 && bad.Length < 700) bad.Append(where).Append(": ").Append(b); }
+            var roster = dir.Data.fighters;
+            FighterDef Typed(FighterDef from, string first, string last)
+            {
+                var d = JsonUtility.FromJson<FighterDef>(JsonUtility.ToJson(from)); d.Style = from.Style; d.Stance = from.Stance;
+                d.name = last; d.fullName = first + " " + last; d.nickname = "THE UNSTOPPABLE"; d.weightClass = "Women's Strawweight"; d.record = "20-10-1";
+                return d;
+            }
+            var all = roster.Concat(new[] { Typed(roster[0], "MAXIMILIAN-JAMES", "WASHINGTON-SMITH"), Typed(roster[1], "CHRISTOPHER-JOHN", "MONTGOMERY-BROWN") }).ToArray();
+            var stats = new[] { new OctagonHud.Stat("HEAD · BODY · LEG", "101·102·103", "101·102·103", 1, 1), new OctagonHud.Stat("CONTROL TIME", "200s", "200s", 1, 1) };
+            for (int i = 0; i < roster.Length; i++)
+            {
+                dir.DebugFrontEnd("select", i, (i + 1) % roster.Length); dir.DebugRender(1f / 30); h.DebugLayoutProblems(); Look("select, " + roster[i].name);
+                dir.DebugFrontEnd("main", i, (i + 1) % roster.Length); dir.DebugRender(1f / 30, true); Look("main menu, " + roster[i].name);
+            }
+            dir.DebugStartFight(0, 0, 1);
+            FighterDef was0 = dir.Sim.f[0].def, was1 = dir.Sim.f[1].def;
+            for (int i = 0; i < all.Length; i++)
+            {
+                FighterDef red = all[i], blue = all[(i + 1) % all.Length];
+                string who = red.name + " vs " + blue.name;
+                h.SetVersus(red, blue, false, "MAIN EVENT", "McMORRAN ARENA\nPORT HURON, MICHIGAN\nFIGHT NIGHT · 3 ROUNDS"); h.ShowScreen("vs"); h.DebugLayoutProblems(); Look("versus, " + who);
+                h.SetTale(red, blue, "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", "OPEN WEIGHT MAIN EVENT  ·  3 ROUNDS", false); h.ShowScreen("tale");
+                for (int part = 0; part < 3; part++)
+                {
+                    h.UpdateWalkout(part, 2.2f, 4.4f); Look((part == 2 ? "tale of the tape, " : "walkout card, ") + who);
+                    if (part == 1 && blue.id == "justus") picture();
+                }
+                dir.Sim.f[0].def = red; dir.Sim.f[1].def = blue;
+                h.ShowScreen("fight"); h.UpdateFight(dir.Sim, 1f / 30, false, ""); Look("fight bars, " + who);
+                h.SetBreakStats("END OF ROUND 1", red.name, blue.name, stats, "JUDGES' CARDS THIS ROUND   10-9  ·  10-9  ·  9-10", "ROUND 2 IN 5"); h.ShowScreen("break"); Look("round break, " + who);
+                h.SetResultsRich(red, null, red.name + " WINS", "SUBMISSION · REAR NAKED CHOKE  ·  ROUND 3  ·  1:29", red.name, blue.name, stats, ""); h.SetResultButtons("REMATCH", "rematch", "FIGHTER SELECT", "select");
+                h.ShowScreen("results"); Look("results, " + who);
+            }
+            dir.Sim.f[0].def = was0; dir.Sim.f[1].def = was1;
+            // training has a text of its own below the bars, where the hit counter and the fighter's state go too
+            dir.DebugStartFight(1, 0, 1);
+            h.ShowScreen("fight");
+            foreach (bool gassed in new[] { false, true })
+            {
+                if (gassed) dir.Sim.f[0].stamina = dir.Sim.f[1].stamina = 0;
+                h.Combo(0, 12); h.Combo(1, 12); h.UpdateFight(dir.Sim, 1f / 30, true, dir.DebugTrainingText); Look("training, a combo" + (gassed ? " while gassed" : ""));
+            }
+            h.Combo(0, 0); h.Combo(1, 0);
+            Check(bad.Length == 0, $"names ({shape}): {all.Length} fighters in {looks} places, also the longest ones a player can type, and no words over other words" + (bad.Length > 0 ? " (" + bad + ")" : ""));
         }
 
         /// <summary>Build 007 touch: the Strike Wheel default, four presets without overlaps, the customizer, charge ring, counter glow.</summary>
@@ -3365,6 +3739,7 @@ namespace TBC.Octagon.Editor
             {
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 h.ShowScreen("fight");
+                Canvas.ForceUpdateCanvases(); h.UpdateSafeArea(true); // this window has a shape of its own
                 foreach (bool lefty in new[] { false, true })
                 {
                     var wrong = new List<string>(); int presses = 0, gaps = 0;
@@ -3415,6 +3790,16 @@ namespace TBC.Octagon.Editor
                 Check(push > .6f && left == -1 && right == 1 && pull == 2 && latched && nothing,
                     $"fingers: the stick ({push:0.00}), SLIP flicked left, right and down ({left}, {right}, {pull}), a tap on LEVEL stays on ({latched}), an empty spot does nothing ({nothing})");
 
+                // the swipe pad: its how-to makes way while the name of a punch pops up under the finger, and comes back after it
+                h.SetScheme("swipe"); h.ShowScreen("fight"); Canvas.ForceUpdateCanvases();
+                var pad = h.DebugSwipePad(1f / 60); float howTo = pad.howTo;
+                Touch(pad.at, 0); Touch(pad.at, 2); bool threw = h.Touch.jab;
+                pad = h.DebugSwipePad(1f / 60); string over = h.DebugTextProblems(); float back = pad.howTo, named = pad.punch;
+                for (int k = 0; k < 50; k++) pad = h.DebugSwipePad(1f / 60);
+                Check(howTo > .8f && threw && named > .8f && back < .1f && over.Length == 0 && pad.howTo > .8f && pad.punch <= 0,
+                    $"fingers: a tap on the swipe pad throws a jab ({threw}); its name ({named:0.0}) is not written over the how-to ({howTo:0.0}, {back:0.0}, {pad.howTo:0.0} afterwards{(over.Length > 0 ? "; " + over : "")})");
+                h.SetScheme("wheel");
+
                 // customizer: drag a button with one finger, pinch it with two
                 h.ShowScreen("layout"); Canvas.ForceUpdateCanvases();
                 h.DebugButton("jab", out var jab, out _);
@@ -3438,7 +3823,7 @@ namespace TBC.Octagon.Editor
                 Touch(skip, 0); bool quiet = !h.Touch.tap; Touch(skip, 2); bool skips = h.Touch.skipAll;
                 Check(tap && there && quiet && skips, $"fingers: on the walkout a tap goes to the next part ({tap}) and SKIP leaves ({skips})");
             }
-            finally { h.DebugFingers = null; canvas.renderMode = mode; h.ShowScreen("fight"); }
+            finally { h.DebugFingers = null; canvas.renderMode = mode; Canvas.ForceUpdateCanvases(); h.UpdateSafeArea(true); h.ShowScreen("fight"); }
         }
 
         static void TouchBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt, int ia, int ib)

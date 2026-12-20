@@ -1064,6 +1064,7 @@ namespace TBC.Octagon
 
         /// <summary>Build 006: folds the open hands into gloved fists (leather and strap colours from the roster).</summary>
         public void PutOnGloves(Color leather, Color strap) => gloves?.Attach(leather, strap);
+        public void StrapColour(Color c) => gloves?.Strap(c);
 
         // ---- Build 007 created-fighter look
         string charKey = "";
@@ -1073,29 +1074,49 @@ namespace TBC.Octagon
         public GameObject Hair { get; private set; }
         public bool ShortsPainted { get; private set; }
 
-        /// <summary>Hair and shorts for created and career fighters (bodies with a measured scalp and a shorts mask).</summary>
-        public void ApplyLook(FighterDef def)
+        /// <summary>Which of the bodies this is.</summary>
+        public string Body => charKey;
+        Texture bareSkin; Material skinMat;
+        readonly List<Material> skinWears = new List<Material>(); // the materials that show the body's own texture
+
+        /// <summary>The texture a body's skin comes with, as <see cref="FighterLook.Begin"/> wants it.</summary>
+        public static Texture SkinOf(OctagonAnimLibrary.CharacterInfo character)
         {
-            if (!Valid || def == null) return;
-            Material skin = null;
-            foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
-                foreach (var m in r.materials)
-                    if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) { skin ??= m; }
-            if (skin != null && (def.paintShorts || def.hairStyle > 0))
+            foreach (var r in character.prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) return m.GetTexture("_BaseMap");
+            return null;
+        }
+
+        /// <summary>Hair and shorts for created and career fighters (bodies with a measured scalp and a shorts mask). A look that has been worked out
+        /// already (<paramref name="ready"/>) is only put on; without one it is made here and now. Again for the next choice: the fighter stays,
+        /// what they wear changes.</summary>
+        public void ApplyLook(FighterDef def, FighterLook.Making ready = null)
+        {
+            if (!Valid || def == null) { ready?.Drop(); return; }
+            if (bareSkin == null)
+                foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                    foreach (var m in r.materials)
+                    {
+                        if (m == null || !m.HasProperty("_BaseMap") || m.GetTexture("_BaseMap") == null) continue;
+                        if (bareSkin == null) { bareSkin = m.GetTexture("_BaseMap"); skinMat = m; }
+                        if (m.GetTexture("_BaseMap") == bareSkin) skinWears.Add(m);
+                    }
+            if (ready == null) { ready = FighterLook.Begin(bareSkin, charKey, def); ready?.Work(); }
+            if (Hair != null) { Hair.SetActive(false); OctagonUtil.Kill(Hair); Hair = null; }
+            foreach (var m in skinWears) m.SetTexture("_BaseMap", bareSkin);
+            foreach (var o in lookOwned) OctagonUtil.Kill(o);
+            lookOwned.Clear();
+            ShortsPainted = false;
+            if (ready == null) return;
+            var tex = ready.Finish();
+            if (tex != null)
             {
-                var bare = skin.GetTexture("_BaseMap");
-                var tex = FighterLook.PaintBody(bare, charKey, def, out bool shorts);
-                if (tex != null)
-                {
-                    lookOwned.Add(tex);
-                    foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
-                        foreach (var m in r.materials)
-                            if (m != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == bare) m.SetTexture("_BaseMap", tex);
-                    ShortsPainted = shorts;
-                }
+                lookOwned.Add(tex);
+                foreach (var m in skinWears) m.SetTexture("_BaseMap", tex);
+                ShortsPainted = ready.Shorts;
             }
-            if (def.hairStyle > 0 && Hair == null)
-                Hair = FighterHair.Attach(charKey, def.hairStyle, def.hair, head, bindHeadPos, bindHeadRot, bindHeadScale, bindHipsPos, bindFwdW, bindUpW, skin, lookOwned);
+            Hair = FighterHair.Attach(ready.Hair, head, bindHeadPos, bindHeadRot, bindHeadScale, bindHipsPos, bindFwdW, bindUpW, skinMat, lookOwned);
         }
         public bool WearingGloves => gloves != null && gloves.Attached;
 
