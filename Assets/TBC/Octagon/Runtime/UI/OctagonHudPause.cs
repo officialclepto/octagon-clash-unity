@@ -124,7 +124,7 @@ namespace TBC.Octagon
                     P("COUNTER", "After a parry, a slip or a check, hit back at once: it hurts more.");
                     break;
             }
-            P("COMBOS", "Jab → cross, hook or a kick.  Cross → hook or a kick.  Hook → cross, uppercut or a kick.");
+            P("COMBOS", "Jab » cross, hook or a kick.  Cross » hook or a kick.  Hook » cross, uppercut or a kick.");
             return s.ToString();
         }
 
@@ -150,8 +150,19 @@ namespace TBC.Octagon
             return Rect.MinMaxRect(a.x, a.y, b.x, b.y);
         }
 
-        /// <summary>CI: the fighters' bars and the clock must not touch, and on fighter select the corner panels, the photos and the
-        /// buttons must keep clear of each other.</summary>
+        /// <summary>The place the letters of a text take up, not the whole field it may use.</summary>
+        Rect Words(Text t)
+        {
+            var field = InSafe(t.rectTransform); float s = field.width / Mathf.Max(1f, t.rectTransform.rect.width);
+            float w = Mathf.Min(t.preferredWidth * s, field.width), h = t.fontSize * s * t.text.Split('\n').Length * 1.2f;
+            string place = t.alignment.ToString();
+            float x = place.EndsWith("Left") ? field.xMin : place.EndsWith("Right") ? field.xMax - w : field.center.x - w * .5f;
+            float y = place.StartsWith("Upper") ? field.yMax - h : place.StartsWith("Lower") ? field.yMin : field.center.y - h * .5f;
+            return new Rect(x, y, w, h);
+        }
+
+        /// <summary>CI: the parts of a screen that leave it or lie over each other: the fighters' bars and the clock in a fight, the panels, photos and
+        /// buttons of fighter select, the buttons and the hint of the menu, and the two corners and the texts between them on the versus screen.</summary>
         public string DebugLayoutProblems()
         {
             Canvas.ForceUpdateCanvases();
@@ -162,9 +173,26 @@ namespace TBC.Octagon
             {
                 LayoutSelect();
                 parts.Add(("red panel", InSafe(selPanel[0]))); parts.Add(("blue panel", InSafe(selPanel[1])));
+                var at = InSafe(selTitle.rectTransform).center; var words = new Vector2(selTitle.preferredWidth, selTitle.fontSize); // capitals only
+                parts.Add(("title", new Rect(at - words * .5f, words)));
                 foreach (var (n, b) in new[] { ("BACK", backBtn), ("PICKING", sideBtn), ("RANDOM", randomBtn), ("LOOK", lookBtn), ("ROUNDS", roundsBtn), ("CPU", cpuBtn), ("FIGHT", startBtn) })
                     if (b.rt.gameObject.activeSelf) parts.Add((n, InSafe(b.rt)));
                 for (int i = 0; i < tiles.Count; i++) if (tiles[i].rt.gameObject.activeSelf) parts.Add(("photo " + (i + 1), InSafe(tiles[i].rt)));
+            }
+            else if (screen == "main")
+            {
+                LayoutMain();
+                for (int i = 0; i < mainItems.Length; i++) parts.Add((MainLabels[i], InSafe(mainItems[i].rt)));
+                parts.Add(("hint", Words(mainHint)));
+                if (feat.gameObject.activeSelf) parts.Add(("main event", InSafe(feat)));
+                if (settingsPanel.activeSelf) parts.Add(("settings", InSafe((RectTransform)settingsPanel.transform)));
+            }
+            else if (screen == "vs")
+            {
+                LayoutVersus(1);
+                parts.Add(("red corner", InSafe(vsLeft))); parts.Add(("blue corner", InSafe(vsRight)));
+                parts.Add(("headline", Words(vsHeadline))); parts.Add(("VS", Words(vsWord))); parts.Add(("fight line", Words(vsEvent)));
+                foreach (var p in vsPort) if (p.enabled && InSafe(p.rectTransform).yMax > safe.rect.yMax) bad.Append("a picture over the top edge; ");
             }
             Rect full = safe.rect;
             for (int i = 0; i < parts.Count; i++)

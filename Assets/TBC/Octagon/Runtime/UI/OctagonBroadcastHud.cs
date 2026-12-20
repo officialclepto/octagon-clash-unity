@@ -17,7 +17,7 @@ namespace TBC.Octagon
         static readonly Color CornerRed = new Color(.84f, .11f, .16f), CornerBlue = new Color(.12f, .45f, .92f), BroadcastGold = new Color(1f, .76f, .28f);
 
         GameObject taleRoot, replayBug, breakPanel, resultPanel;
-        RectTransform letterTop, letterBottom;
+        RectTransform letterTop, letterBottom, replaySkip;
         Image flashImg, replayDot;
         Sprite ringSprite;
         float flashA, letterK, letterTarget, replayT;
@@ -91,8 +91,8 @@ namespace TBC.Octagon
             var rb = Img(tag, "Plate", new Color(.02f, .02f, .03f, .85f), rounded); Stretch(rb.rectTransform, 0, 0, 0, 0);
             replayDot = Img(tag, "Rec", CornerRed, circle); Place(replayDot.rectTransform, new Vector2(0, .5f), new Vector2(30, 0), new Vector2(18, 18));
             var rt = Big(tag, "REPLAY", 34, TextAnchor.MiddleLeft, Color.white); Stretch(rt.rectTransform, 50, 0, 8, 0);
-            var skip = Label(replayBug.transform, "TAP OR PRESS ANY BUTTON TO SKIP", 15, TextAnchor.MiddleRight, new Color(1, 1, 1, .6f), FontStyle.Normal);
-            Place(skip.rectTransform, new Vector2(1, 0), new Vector2(-230, 30), new Vector2(420, 22));
+            replaySkip = Label(replayBug.transform, "TAP OR PRESS ANY BUTTON TO SKIP", 15, TextAnchor.MiddleRight, new Color(1, 1, 1, .6f), FontStyle.Normal).rectTransform;
+            Place(replaySkip, new Vector2(1, 0), new Vector2(-230, 37), new Vector2(420, 22));
 
             // ---- round banner
             roundBanner = Anchored(fightRoot.transform, "Round banner", new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(900, 200));
@@ -258,6 +258,7 @@ namespace TBC.Octagon
             if (taleRoot == null) return;
             taleRoot.SetActive(s == "tale");
             replayBug.SetActive(s == "replay");
+            replaySkip.anchoredPosition = new Vector2(-230, InLowerBar);
             letterTarget = s == "tale" || s == "finish" || s == "replay" ? 1f : 0f;
             if (s != "fight" && s != "finish" && s != "replay") roundBanner.gameObject.SetActive(false);
             if (s == "break") ClearCallouts();

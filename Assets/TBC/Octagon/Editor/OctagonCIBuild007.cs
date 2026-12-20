@@ -66,6 +66,7 @@ namespace TBC.Octagon.Editor
                     dir.DebugStartFight(0, 0, 1); Settle(dir, 2f); for (int k = 0; k < 60; k++) dir.DebugRender(1f / 30);
                     var filter = LabFilter();
                     bool Want(string prefix) => filter == null || filter.Contains(prefix) || filter.Any(f => f.StartsWith(prefix));
+                    if (filter != null && filter.Contains("as_notch")) { OctagonHud.DebugSafeArea = NotchArea; Info("every lab in this run has the free area of an iPhone with a notch (tablets: above the home bar)"); }
                     if (filter != null && filter.Contains("as_phone")) { desktop = AsPhone(dir); Info("every lab in this run is drawn with the phone's render profile, BALANCED"); }
                     if (Want("guard") || Want("mount") || Want("pass")) GroundLab(dir, cam, rt, "tp", "clepto");
                     // swap_<scene>: the same scene with the roles swapped (the smaller Clepto on top of the bigger TP)
@@ -78,6 +79,7 @@ namespace TBC.Octagon.Editor
                     if (Want("finish")) { FinishLab(dir, cam, rt); hudRef = null; Lap("finish"); }
                     if (filter != null && filter.Contains("mat")) { MatBuild007(dir, true); Lap("mat"); }
                     if (filter != null && filter.Contains("feet")) { FeetBuild007(dir, true); Lap("feet"); }
+                    if (filter != null && filter.Contains("effects")) EffectsBuild007();
                     if (filter != null && filter.Contains("phone")) { PhoneBuild007(dir, cam, rt, true); hudRef = null; Lap("phone"); }
                     if (filter != null && filter.Contains("stain")) { StainBuild007(dir, cam, rt, true); hudRef = null; Lap("stains"); }
                     if (Want("sweep")) { ReversalBuild007(dir, cam, rt, true); hudRef = null; Lap("sweep"); }
@@ -121,7 +123,7 @@ namespace TBC.Octagon.Editor
                     cam.targetTexture = null;
                     rt.Release();
                 }
-                finally { desktop?.Invoke(); BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
+                finally { desktop?.Invoke(); OctagonHud.DebugSafeArea = null; BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
             }
             catch (Exception e) { Fail("labs: " + e); }
             PlayerSettings.productName = name;
@@ -564,6 +566,29 @@ namespace TBC.Octagon.Editor
                 }
                 finally { if (back != null) { back(); dir.DebugSetQuality(QualityPreset.Quality); } }
             }
+        }
+
+        /// <summary>Build 007: Unity leaves every post effect out of a phone build that no saved profile uses. Until now no phone got the lens kick of a hard hit,
+        /// the colour fringe and the film grain, and no test in the editor can see that. So this asks Unity's own rule about the game's profiles alone.</summary>
+        static void EffectsBuild007()
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var rule = typeof(UnityEditor.BaseShaderGUI).Assembly.GetType("UnityEditor.Rendering.Universal.ShaderBuildPreprocessor"); // in URP's editor assembly
+            var ask = rule?.GetMethods(any).FirstOrDefault(m => m.Name == "GetSupportedFeaturesFromVolumes" && m.GetParameters().Length == 2);
+            var on = rule?.GetField("s_StripUnusedPostProcessingVariants", any);
+            if (ask == null || on == null) { Fail("effects: Unity's rule for phone builds was not found"); return; }
+            var profiles = AssetDatabase.FindAssets("t:VolumeProfile", new[] { "Assets/TBC/Octagon" }).Select(g => AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(AssetDatabase.GUIDToAssetPath(g))).ToList();
+            object was = on.GetValue(null); string kept;
+            try
+            {
+                on.SetValue(null, true);
+                var args = new object[] { profiles, Activator.CreateInstance(ask.GetParameters()[1].ParameterType.GetElementType()) };
+                ask.Invoke(null, args); kept = args[1].ToString();
+            }
+            finally { on.SetValue(null, was); }
+            var all = kept.Split(',').Select(x => x.Trim()).ToArray();
+            string lost = string.Join(", ", new[] { "ToneMapping", "BloomLQ", "BloomHQ", "DepthOfField", "CameraMotionBlur", "LensDistortion", "ChromaticAberration", "FilmGrain" }.Where(x => !all.Contains(x)));
+            Check(lost == "", $"phone builds keep every effect the game uses ({kept}{(lost == "" ? "" : "; LOST: " + lost)})");
         }
 
         /// <summary>From here on everything is drawn with the phone's render profile on BALANCED, as a recent phone shows it (lab switch "as_phone").
@@ -2973,6 +2998,7 @@ namespace TBC.Octagon.Editor
                 // a canvas learns the new screen shape when its camera draws
                 void Reshape(RenderTexture target) { cam.targetTexture = target; h.AttachToCamera(cam); cam.Render(); }
                 // the detail panel against the column the fighter stands in
+                bool SideCard(Rect panel) => panel.xMin > .6f && panel.yMax > .6f; // on a tablet it is a strip under the fighter
                 bool PanelClear((float crown, float soles, float hips, float head) f) => !h.DebugCareerPanel.Overlaps(Rect.MinMaxRect(f.hips - .06f, f.soles, f.hips + .06f, f.crown));
                 Go("first", 1.5f);
                 Rect open = dir.DebugStageArea;
@@ -3016,13 +3042,13 @@ namespace TBC.Octagon.Editor
                 Snap(tablet, "26f_create_tablet");
                 Reshape(rt);
                 Run(.1f);
-                Check(h.DebugCareerPanel.xMin > .7f, $"create stage: back on a wide screen the details return to the side (panel from {h.DebugCareerPanel.xMin:0.00})");
+                Check(SideCard(h.DebugCareerPanel), $"create stage: back on a wide screen the details return to the side (panel from {h.DebugCareerPanel.xMin:0.00})");
 
                 // ---- the finished fighter: photographed for the career screens, saved, and back after a restart
                 dir.DebugCreateLook(4, 4, 2, 4, 2);
                 dir.DebugCareerShow("Attributes", 0);
                 Run(1.2f);
-                Check(dir.DebugStageOn && h.DebugCareerPanel.xMin > .7f, "create stage: the fighter stays on screen for the skills step");
+                Check(dir.DebugStageOn && SideCard(h.DebugCareerPanel), "create stage: the fighter stays on screen for the skills step");
                 Snap(rt, "26g_create_skills");
                 dir.DebugCareerFocus(Row("start"));
                 dir.DebugCareerActivate();
@@ -3108,6 +3134,10 @@ namespace TBC.Octagon.Editor
             }
         }
 
+        /// <summary>The free part of an iPhone held sideways (59 of its 852 points on either side belong to the notch and the round corners, 21 of 393 to the
+        /// home bar) and of an iPad (no notch; the home bar takes 20 of 834).</summary>
+        static Rect NotchArea(float aspect) => aspect > 1.9f ? Rect.MinMaxRect(59f / 852f, 21f / 393f, 1f - 59f / 852f, 1f) : Rect.MinMaxRect(0f, 20f / 834f, 1f, 1f);
+
         /// <summary>"-labMoves tablet": the main screens on a 4:3 tablet, to look at (tablet_*.png).</summary>
         static void TabletTour(OctagonFightDirector dir, Camera cam)
         {
@@ -3149,7 +3179,7 @@ namespace TBC.Octagon.Editor
         {
             var h = dir.DebugHud;
             string prevTouch = PlayerPrefs.GetString("octagon.touch", "");
-            RenderTexture tablet = null;
+            RenderTexture tablet = null, oldPhone = null;
             try
             {
                 PlayerPrefs.DeleteKey("octagon.touch");
@@ -3175,6 +3205,17 @@ namespace TBC.Octagon.Editor
                 cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render(); ReadScene(cam, rt);
                 Shot(cam, rt, "12g_training_tip");
 
+                // watching two CPU fighters on a phone: nothing to press, so nothing over the picture
+                dir.DebugStartFight(4, ia, ib); h.ShowScreen("fight");
+                bool bare = !h.TouchControlsVisible;
+                dir.Sim.DebugStartTakedown(0);
+                for (int k = 0; k < 130; k++) { dir.Sim.Tick(default, default); dir.Sim.events.Clear(); dir.DebugRender(FightSim.Dt); }
+                Check(bare && h.HelpPlateWidth == 0 && dir.Sim.f[0].mode == FighterMode.Ground, "watching CPU against CPU: no touch buttons and no help line over the fight");
+                ReadScene(cam, rt); Shot(cam, rt, "12j_watching");
+                dir.DebugStartFight(1, ia, ib); h.ShowScreen("fight");
+                Check(h.TouchControlsVisible, "a fight of your own has the touch buttons back");
+                Settle(dir, 1.4f);
+
                 // a phone call in the middle of a fight
                 dir.DebugAppToBackground();
                 bool waits = h.CurrentScreen == "pause";
@@ -3199,10 +3240,11 @@ namespace TBC.Octagon.Editor
                 }
                 h.SetScheme("wheel");
 
-                // the fight bars and fighter select keep clear of each other on both shapes
-                foreach (var target in new[] { tablet, rt })
+                // the fight bars and fighter select keep clear of each other on every shape
+                oldPhone = new RenderTexture(1422, 800, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
+                foreach (var target in new[] { tablet, oldPhone, rt })
                 {
-                    string shape = target == tablet ? "4:3 tablet" : "phone";
+                    string shape = target == tablet ? "4:3 tablet" : target == oldPhone ? "16:9 phone" : "phone";
                     cam.targetTexture = target; h.AttachToCamera(cam); cam.Render();
                     dir.DebugStartFight(0, ia, ib); dir.DebugRender(1f / 30);
                     string bad = h.DebugLayoutProblems();
@@ -3210,7 +3252,52 @@ namespace TBC.Octagon.Editor
                     dir.DebugFrontEnd("select", ia, ib); dir.DebugRender(1f / 30);
                     bad = h.DebugLayoutProblems();
                     Check(bad.Length == 0, $"fighter select ({shape}): panels, photos and buttons keep clear of each other" + (bad.Length > 0 ? " (" + bad + ")" : ""));
-                    if (target == tablet) { ReadScene(cam, target); Shot(cam, target, "12h_select_tablet"); }
+                    string end = target == tablet ? "tablet" : target == oldPhone ? "16_9" : "phone";
+                    ReadScene(cam, target); Shot(cam, target, "12h_select_" + end);
+                    foreach (var (id, words) in new[] { ("main", "main menu"), ("vs", "versus screen") })
+                    {
+                        dir.DebugFrontEnd(id, ia, Array.FindIndex(dir.Data.fighters, f => f.id == "ben"), id == "vs");
+                        var lens = dir.DebugFightCamera; lens.menuTurn = .5f; lens.Snap();
+                        for (int k = 0; k < 30; k++) dir.DebugRender(1f / 30, id == "main");
+                        bad = h.DebugLayoutProblems();
+                        Check(bad.Length == 0, $"{words} ({shape}): nothing lies over anything else" + (bad.Length > 0 ? " (" + bad + ")" : ""));
+                        ReadScene(cam, target); Shot(cam, target, $"12i_{id}_{end}");
+                        if (id != "main") continue;
+
+                        // wherever the camera swings, both fighters stand in the part of the screen the menu leaves free
+                        Rect open = h.MenuStageArea(cam.aspect); float left = 9f, right = -9f, up = -9f, low = 9f;
+                        for (int k = 0; k < 12; k++)
+                        {
+                            lens.menuTurn = k * Mathf.PI / 6f; lens.Snap(); dir.DebugRender(1f / 30, true);
+                            if (target == rt && k % 3 == 0) { ReadScene(cam, target); Shot(cam, target, "12l_menu_swing_" + k / 3); }
+                            foreach (var v in dir.Views)
+                                foreach (var bone in new[] { HumanBodyBones.Head, HumanBodyBones.Hips, HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot })
+                                {
+                                    Vector3 p = cam.WorldToViewportPoint(v.Bone(bone).position);
+                                    left = Mathf.Min(left, p.x); right = Mathf.Max(right, p.x); low = Mathf.Min(low, p.y);
+                                    if (bone == HumanBodyBones.Head) up = Mathf.Max(up, p.y);
+                                }
+                        }
+                        Check(left > open.xMin && right < open.xMax && low > .03f && up < .74f,
+                            $"main menu ({shape}): both fighters stand clear of the menu and the main event wherever the camera swings (across {left:0.00}-{right:0.00} of {open.xMin:0.00}-{open.xMax:0.00}, feet {low:0.00}, heads {up:0.00} under 0.74)");
+                        // however the two of them circle, neither one hides the other
+                        var pair = dir.Sim.f; Vector3 pa = pair[0].pos, pb = pair[1].pos; float apart = 180f, far = 0f;
+                        for (int k = 0; k < 24; k++)
+                        {
+                            var to = Quaternion.AngleAxis(k * 15f, Vector3.up) * Vector3.right * 1.1f;
+                            pair[0].pos = -to; pair[1].pos = to;
+                            lens.menuTurn = k * 2.4f; lens.Snap(); dir.DebugRender(1f / 30, true);
+                            Vector3 at = cam.transform.position, da = CombatGeometry.Flat(pair[0].pos - at), db = CombatGeometry.Flat(pair[1].pos - at);
+                            apart = Mathf.Min(apart, Vector3.Angle(da, db)); far = Mathf.Max(far, Vector3.Angle(CombatGeometry.Flat(at), Vector3.back));
+                        }
+                        pair[0].pos = pa; pair[1].pos = pb;
+                        Check(apart > 14f && far < 95f, $"main menu ({shape}): neither fighter hides the other, whichever way they stand (at least {apart:0} degrees apart, the camera at most {far:0} degrees from the front)");
+                        dir.DebugHudAction("settings"); dir.DebugRender(1f / 30, true);
+                        bad = h.DebugLayoutProblems();
+                        Check(dir.DebugSettingsOpen && bad.Length == 0, $"settings ({shape}): they lie over no button of the menu" + (bad.Length > 0 ? " (" + bad + ")" : ""));
+                        ReadScene(cam, target); Shot(cam, target, $"12k_settings_{end}");
+                        dir.DebugHudAction("settings");
+                    }
                 }
                 cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render();
 
@@ -3240,6 +3327,7 @@ namespace TBC.Octagon.Editor
                 h.ShowTouchControls = false; h.Device = PromptDevice.Keyboard;
                 cam.targetTexture = rt; h.AttachToCamera(cam); cam.Render();
                 if (tablet != null) { tablet.Release(); UnityEngine.Object.DestroyImmediate(tablet); }
+                if (oldPhone != null) { oldPhone.Release(); UnityEngine.Object.DestroyImmediate(oldPhone); }
             }
         }
 
@@ -3413,8 +3501,24 @@ namespace TBC.Octagon.Editor
                 sim.DebugStartTakedown(0);
                 for (int k = 0; k < 130; k++) { sim.Tick(default, default); sim.events.Clear(); dir.DebugRender(FightSim.Dt); }
                 h.UpdateFight(sim, 1f / 60, false, "");
-                Check(h.HelpLine.Contains("PUNCH") && h.HelpPlateWidth > 300f && h.HelpPlateWidth < 1041f, $"controls: on the mat the help line shows the moves on a plate ({h.HelpPlateWidth:0} units wide: {h.HelpLine})");
+                Check(h.HelpLine.Contains("PUNCH") && h.HelpPlateWidth > 200f && h.HelpPlateWidth < 700f, $"controls: on the mat the help line adds what the buttons don't say ({h.HelpPlateWidth:0} units wide: {h.HelpLine})");
                 ReadScene(cam, rt); Shot(cam, rt, "21e_touch_on_the_mat");
+                string runsInto = "";
+                for (int by = 0; by < 2; by++) // on top, then underneath
+                {
+                    if (by == 1) { Settle(dir, 1.4f); sim.DebugStartTakedown(1); for (int k = 0; k < 130; k++) { sim.Tick(default, default); sim.events.Clear(); dir.DebugRender(FightSim.Dt); } }
+                    foreach (bool lefty in new[] { false, true })
+                        foreach (var scheme in OctagonHud.Schemes)
+                        {
+                            h.SetScheme(scheme); h.DebugSetLefty(lefty); h.UpdateFight(sim, 1f / 60, false, "");
+                            string hits = h.DebugHelpProblems();
+                            if (hits != "") runsInto += $"{scheme}{(lefty ? " left-handed" : "")} \"{h.HelpLine}\": {hits}";
+                            if (!lefty && by == 0 && scheme == "buttons") { dir.DebugRender(1f / 60); Shot(cam, rt, "21f_pro_arc_on_the_mat"); }
+                        }
+                    h.DebugSetLefty(false);
+                }
+                h.SetScheme("wheel");
+                Check(runsInto == "", "controls: on the mat the help line keeps clear of the buttons in all four layouts, right- and left-handed" + (runsInto == "" ? "" : " (" + runsInto + ")"));
                 Settle(dir, 1.4f);
 
                 // the customizer

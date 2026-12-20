@@ -22,6 +22,7 @@ namespace TBC.Octagon
     /// Runtime-built uGUI HUD and menus. Landscape, laid out inside Screen.safeArea (notch / Dynamic Island / home bar).
     /// Pointer handling is custom and fully multi-touch: move, block, level and a strike can all be held at once.
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // tables that never change; the test's DebugSafeArea is reset by the test
     public sealed partial class OctagonHud
     {
         // ------------------------------------------------------------ primitives
@@ -38,6 +39,15 @@ namespace TBC.Octagon
         public TouchState Touch;
         public Action<string> OnAction;
         public bool ShowTouchControls;
+        bool watching;
+        /// <summary>The CPU plays both fighters: there is nothing to press, so no touch buttons and no help line over the fight.</summary>
+        public bool Watching
+        {
+            get => watching;
+            set { if (watching == value) return; watching = value; promptKey = -1; touchRoot.SetActive(TouchOn(screen)); }
+        }
+        bool TouchOn(string s) => s == "fight" && ShowTouchControls && !watching || s == "layout";
+        public bool TouchControlsVisible => touchRoot.activeInHierarchy;
 
         readonly GameObject canvasGo;
         readonly Canvas canvas;
@@ -397,13 +407,13 @@ namespace TBC.Octagon
             fightRoot.SetActive(s == "fight" || s == "break" || s == "finish" || s == "replay"); // the pause menu gets a clean screen
             bool bars = s != "finish" && s != "replay"; // so do the slow-motion finish and its replay: no bars, clock or buttons over them
             bool low = s == "finish"; // and the announcer's line goes into the lower black bar (it lay across the winner's back)
-            if (announceT != null) Place(announceT.rectTransform, new Vector2(.5f, low ? 0 : 1), new Vector2(0, low ? 37 : -190), new Vector2(1100, 40));
+            if (announceT != null) Place(announceT.rectTransform, new Vector2(.5f, low ? 0 : 1), new Vector2(0, low ? InLowerBar : -190), new Vector2(1100, 40));
             PlaceCallout(1, low ? -116f : CalloutY); // "KNOCKOUT!" stands under the upper black bar, clear of the winner's head
             foreach (var g in barGroup) if (g != null) g.gameObject.SetActive(bars);
             if (clockT != null) clockT.transform.parent.gameObject.SetActive(bars);
             if (bPause != null) bPause.rt.gameObject.SetActive(bars);
             if (s == "pause") LayoutPause();
-            touchRoot.SetActive(s == "fight" && ShowTouchControls || s == "layout");
+            touchRoot.SetActive(TouchOn(s));
             pauseRoot.SetActive(s == "pause");
             resultRoot.SetActive(s == "results");
             breakRoot.SetActive(s == "break");
@@ -419,25 +429,40 @@ namespace TBC.Octagon
         public void AttachToCamera(Camera c)
         {
             canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = c; canvas.planeDistance = .5f;
+            Canvas.ForceUpdateCanvases(); // the canvas only now has the shape of this camera
             UpdateSafeArea(true);
-            Canvas.ForceUpdateCanvases();
-            FitBars(); // the canvas only now has the shape of this camera
         }
 
         public void ShowScreenIfChanged(string s) { if (screen != s) ShowScreen(s); }
+
+        /// <summary>Tests: the part (0..1) of a screen of this shape (width by height) that a notch and a home bar leave free. Null asks the device.</summary>
+        public static Func<float, Rect> DebugSafeArea;
 
         public void UpdateSafeArea(bool force = false)
         {
             var sa = UnityEngine.Screen.safeArea;
             var scr = new Vector2(UnityEngine.Screen.width, UnityEngine.Screen.height);
+            if (DebugSafeArea != null)
+            {
+                var all = ((RectTransform)canvasGo.transform).rect; // a test draws into a texture of its own shape
+                var free = DebugSafeArea(all.height > 1 ? all.width / all.height : 1);
+                sa = new Rect(Vector2.Scale(free.position, scr), Vector2.Scale(free.size, scr));
+            }
             if (!force && sa == lastSafe && scr == lastScreen) return;
             lastSafe = sa; lastScreen = scr;
             if (scr.x < 1 || scr.y < 1) return;
             safe.anchorMin = new Vector2(sa.xMin / scr.x, sa.yMin / scr.y);
             safe.anchorMax = new Vector2(sa.xMax / scr.x, sa.yMax / scr.y);
             safe.offsetMin = safe.offsetMax = Vector2.zero;
+            promptKey = -1;
             FitBars();
         }
+
+        /// <summary>What a notch takes from the sides of the screen, and the home bar from the bottom, in canvas units.</summary>
+        float NotchWidth => Mathf.Max(safe.anchorMin.x, 1f - safe.anchorMax.x) * ((RectTransform)canvasGo.transform).rect.width;
+        float HomeBar => safe.anchorMin.y * RefHeight;
+        /// <summary>Where a line of text stands in the lower black bar, from the bottom of the free area: in its middle, or just above the home bar.</summary>
+        float InLowerBar => HomeBar > 1f ? 48f - HomeBar : 37f;
 
         // ------------------------------------------------------------ pointers
         struct Pointer { public int id; public Vector2 pos; public bool began, ended, held; }
@@ -468,7 +493,7 @@ namespace TBC.Octagon
                     anyTouch = true;
                 }
             }
-            if (anyTouch && !ShowTouchControls) { ShowTouchControls = true; if (screen == "fight") touchRoot.SetActive(true); }
+            if (anyTouch && !ShowTouchControls) { ShowTouchControls = true; touchRoot.SetActive(TouchOn(screen)); }
             var m = Mouse.current;
             if (m != null && (m.leftButton.isPressed || m.leftButton.wasReleasedThisFrame) && !anyTouch)
                 pointers.Add(new Pointer { id = -1, pos = m.position.ReadValue(), began = m.leftButton.wasPressedThisFrame, ended = m.leftButton.wasReleasedThisFrame, held = m.leftButton.isPressed });
@@ -519,7 +544,7 @@ namespace TBC.Octagon
                         bool used = false;
                         foreach (var b in fightButtons)
                             if (b.pointer == int.MinValue && Hit(b, p.pos)) { b.pointer = p.id; used = true; break; }
-                        if (!used && ShowTouchControls)
+                        if (!used && TouchOn(screen))
                         {
                             if (InStickZone(p.pos)) { if (stickPointer == int.MinValue) { stickPointer = p.id; stickOrigin = p.pos; } }
                             else if (NearButton(p.pos) is Btn near) near.pointer = p.id;
@@ -682,33 +707,73 @@ namespace TBC.Octagon
             if (busy && announceAge < .6f && announceWait < 2.5f) { announceWait += dt; announceAge = 0; } else announceAge += dt;
             var ac = announceT.color; ac.a = busy ? 0 : Mathf.Clamp01(announceAge / .25f) * Mathf.Clamp01(3.2f - announceAge); announceT.color = ac;
             trainingT.gameObject.SetActive(showTraining);
-            if (showTraining) trainingT.text = trainingText;
+            if (showTraining)
+            {
+                trainingT.text = trainingText;
+                trainingT.rectTransform.anchoredPosition = new Vector2(170, string.IsNullOrEmpty(statusT[0].text) ? -275 : -297); // under "TOP · GUARD"
+            }
             SetContextLabels(sim.f[0], sim.ground);
             var me = sim.f[0];
             int opState = sim.f[1].mode == FighterMode.Shoot ? 1 : sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting ? 2 : 0;
             int pk = (int)me.mode * 1000 + (int)me.role * 100 + (int)Device * 10 + opState + (sim.ground != null && sim.ground.position == GroundPosition.Mount ? 10000 : 0);
             if (pk == promptKey) return;
             promptKey = pk;
-            string prompt = "";
-            // prompts name the controls of the device in use (keyboard keys, gamepad buttons or the touch buttons)
-            if (me.mode == FighterMode.Clinch)
-                prompt = me.role == GrappleRole.Dominant ? $"CLINCH CONTROL — KNEE [{Key("kick")}] · ELBOW [{Key("hook")}] · SHORT [{Key("punches")}] · TRIP [{Key("grab")}] · LET GO [{Key("slip")}]"
-                                                        : $"CONTROLLED — TAP [{Key("block")}] or [{Key("slip")}] TO BREAK · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}]";
-            else if (me.mode == FighterMode.Ground)
-            {
-                bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount;
-                if (me.role == GrappleRole.Top)
-                    prompt = mount ? $"MOUNT — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · STAND UP [{Key("slip")}]"
-                                   : $"TOP — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · PASS [{Key("grab")}] · STAND [{Key("slip")}]";
-                else
-                    prompt = mount ? $"MOUNTED — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO BRIDGE · ROLL [{Key("grab")}]"
-                                   : $"GUARD — COVER [{Key("block")}] · STRIKE [{Key("punches")}] / [{Key("elbows")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}]";
-            }
-            else if (sim.f[1].mode == FighterMode.Shoot) prompt = $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]";
-            else if (sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting) prompt = $"OPPONENT DOWN — POUNCE [{Key("grab")}]";
+            string prompt = HelpFor(sim);
             promptT.text = prompt;
             promptBack.gameObject.SetActive(prompt.Length > 0);
-            if (prompt.Length > 0) promptBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(1040f, promptT.preferredWidth + 44f), 38);
+            if (prompt.Length > 0) { promptBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(1040f, promptT.preferredWidth + 44f), 38); PlaceHelpLine(); }
+        }
+
+        /// <summary>The line at the bottom of the picture: where the fight is and what to do there. The touch buttons change their names on the mat and in the
+        /// clinch (PUNCH, ELBOW, PASS, COVER), so there it only adds what they can't say. Keyboards and gamepads get the names of their keys.</summary>
+        string HelpFor(FightSim sim)
+        {
+            if (watching) return "";
+            var me = sim.f[0];
+            bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount, top = me.role == GrappleRole.Top, control = me.role == GrappleRole.Dominant;
+            bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting;
+            if (Device == PromptDevice.Touch)
+            {
+                if (me.mode == FighterMode.Clinch) return control ? "CLINCH CONTROL — KNEE, ELBOW OR TRIP" : "CONTROLLED — TAP BREAK OR PUMMEL";
+                if (me.mode == FighterMode.Ground && top)
+                    return (mount ? "MOUNT — " : "TOP — ") + (SwipeScheme ? "TAP THE PAD TO PUNCH, SWIPE SIDEWAYS FOR ELBOWS" : "LEVEL + PUNCH GOES TO THE BODY");
+                if (me.mode == FighterMode.Ground)
+                    return (mount ? "MOUNTED — " : "GUARD — ") + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + (mount ? ", TAP ESCAPE OR ROLL" : ", TAP ESCAPE OR SWEEP");
+                return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "OPPONENT DOWN — TAP GRAB TO POUNCE" : "";
+            }
+            if (me.mode == FighterMode.Clinch)
+                return control ? $"CLINCH CONTROL — KNEE [{Key("kick")}] · ELBOW [{Key("hook")}] · SHORT [{Key("punches")}] · TRIP [{Key("grab")}] · LET GO [{Key("slip")}]"
+                               : $"CONTROLLED — TAP [{Key("block")}] or [{Key("slip")}] TO BREAK · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}]";
+            if (me.mode == FighterMode.Ground && top)
+                return mount ? $"MOUNT — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · STAND UP [{Key("slip")}]"
+                             : $"TOP — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · PASS [{Key("grab")}] · STAND [{Key("slip")}]";
+            if (me.mode == FighterMode.Ground)
+                return mount ? $"MOUNTED — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO BRIDGE · ROLL [{Key("grab")}]"
+                             : $"GUARD — COVER [{Key("block")}] · STRIKE [{Key("punches")}] / [{Key("elbows")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}]";
+            return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"OPPONENT DOWN — POUNCE [{Key("grab")}]" : "";
+        }
+
+        /// <summary>The help line sits in the middle, or as far beside it as the touch buttons and pads need, wherever the player has put them.</summary>
+        void PlaceHelpLine()
+        {
+            const float gap = 10f, middle = 30f, above = middle + 19f + gap;
+            float w = safe.rect.width, half = promptBack.rectTransform.sizeDelta.x * .5f, lo = 8f, hi = w - 8f;
+            void KeepClear(RectTransform rt, bool round)
+            {
+                if (rt == null || !rt.gameObject.activeSelf) return;
+                float x = (rt.anchorMin.x > .5f ? w : 0) + rt.anchoredPosition.x, y = rt.anchoredPosition.y, r = rt.sizeDelta.x * .5f;
+                float up = Mathf.Max(0, y - above); // how far its middle is above the line
+                if (up >= rt.sizeDelta.y * .5f) return;
+                if (round) r = Mathf.Sqrt(r * r - up * up); // a circle is only this wide down there
+                if (x > w * .5f) hi = Mathf.Min(hi, x - r - gap); else lo = Mathf.Max(lo, x + r + gap);
+            }
+            if (ShowTouchControls)
+            {
+                foreach (var b in touchBtns) KeepClear(b.rt, true);
+                KeepClear(wheelPad, true); KeepClear(swipePad, false);
+            }
+            float at = hi - lo < 2f * half ? (lo + hi) * .5f : Mathf.Clamp(w * .5f, lo + half, hi - half);
+            promptBack.rectTransform.anchoredPosition = promptT.rectTransform.anchoredPosition = new Vector2(at - w * .5f, middle);
         }
 
         static void SetFill(RectTransform rt, float v, float width) { rt.sizeDelta = new Vector2(width * Mathf.Clamp01(v), rt.sizeDelta.y); }
@@ -721,7 +786,7 @@ namespace TBC.Octagon
 
         public void Callout(string text, Color color)
         {
-            if (screen == "finish") { PlaceCallout(0, 37f); announceT.text = ""; } // "AND NEW... CHAMPION!" comes with the winner's gloves in the air: it takes the announcer's place in the lower black bar
+            if (screen == "finish") { PlaceCallout(0, InLowerBar); announceT.text = ""; } // "AND NEW... CHAMPION!" comes with the winner's gloves in the air: it takes the announcer's place in the lower black bar
             calloutT.text = text; calloutT.color = color; calloutAge = 0;
         }
 

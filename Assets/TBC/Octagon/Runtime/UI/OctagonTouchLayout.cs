@@ -356,6 +356,7 @@ namespace TBC.Octagon
             touchGroup.alpha = layout.opacity;
             swipe.Cancel(); swipePointer = int.MinValue;
             if (editRing != null) editRing.gameObject.SetActive(false);
+            promptKey = -1; // the help line finds its place beside the new layout
         }
 
         void ShowTouchLayoutEditor(string s)
@@ -444,12 +445,31 @@ namespace TBC.Octagon
         public bool WheelPadVisible => wheelPad != null && wheelPad.gameObject.activeSelf;
         public void DebugReloadTouchLayout() { layout = LoadTouchLayout(); ApplyTouchLayout(); }
 
-        /// <summary>CI: buttons of the current preset that overlap each other or the stick's home, or leave the safe area, on a
-        /// notched phone (safe area 1462 x 719 canvas units) and on a 4:3 tablet (1013 x 760).</summary>
+        /// <summary>CI: the touch buttons and pads that the help line runs into, from where they really are on the screen.</summary>
+        public string DebugHelpProblems()
+        {
+            Canvas.ForceUpdateCanvases();
+            Rect line = InSafe(promptBack.rectTransform), full = safe.rect;
+            string bad = promptBack.gameObject.activeInHierarchy ? "" : "no line; ";
+            if (line.xMin < full.xMin || line.xMax > full.xMax) bad += "off screen; ";
+            void Hits(string name, RectTransform rt, bool round)
+            {
+                if (rt == null || !rt.gameObject.activeInHierarchy) return;
+                var r = InSafe(rt);
+                var near = new Vector2(Mathf.Clamp(r.center.x, line.xMin, line.xMax), Mathf.Clamp(r.center.y, line.yMin, line.yMax));
+                if (round ? Vector2.Distance(near, r.center) < r.width * .5f : r.Overlaps(line)) bad += name + "; ";
+            }
+            for (int i = 0; i < touchBtns.Length; i++) Hits(TouchIds[i], touchBtns[i].rt, true);
+            Hits("punch pad", wheelPad, true); Hits("swipe pad", swipePad, false);
+            return bad;
+        }
+
+        /// <summary>CI: buttons of the current preset that overlap each other or the stick's home, or leave the safe area, on phones with a
+        /// notch (safe area 1462 x 719 canvas units) or a Dynamic Island (1419 x 719), on a 16:9 phone (1351 x 760) and on a 4:3 tablet (1013 x 760).</summary>
         public List<string> DebugTouchOverlaps()
         {
             var issues = new List<string>();
-            foreach (var (dev, w, h) in new[] { ("phone", 1462f, 719f), ("tablet", 1013f, 760f) })
+            foreach (var (dev, w, h) in new[] { ("phone", 1462f, 719f), ("island phone", 1419f, 719f), ("16:9 phone", 1351f, 760f), ("tablet", 1013f, 760f) })
             {
                 var circles = new List<(string id, Vector2 c, float r)>();
                 for (int i = 0; i < touchBtns.Length; i++)

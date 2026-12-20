@@ -152,9 +152,10 @@ namespace TBC.Octagon
                     v.header = false; v.stage = StageOn;
                     v.title = "CREATE A FIGHTER"; v.subtitle = "STEP 1 OF 2  ·  WHO ARE YOU?";
                     bool women = CareerData.IsWomen(spec.model);
-                    Item(v, "first", "FIRST NAME", Field(0, spec.first), "Confirm to type a first name");
-                    Item(v, "last", "LAST NAME", Field(1, spec.last), "Confirm to type a last name");
-                    Item(v, "nick", "NICKNAME", Field(2, spec.nickname), "Optional. Confirm to type one");
+                    string press = input.Device == PromptDevice.Touch ? "Tap" : "Confirm";
+                    Item(v, "first", "FIRST NAME", Field(0, spec.first), press + " to type a first name");
+                    Item(v, "last", "LAST NAME", Field(1, spec.last), press + " to type a last name");
+                    Item(v, "nick", "NICKNAME", Field(2, spec.nickname), "Optional. " + press + " to type one");
                     Item(v, "random", "RANDOM NAME", "", "Roll a random name and nickname");
                     Item(v, "home", "HOMETOWN", spec.hometown.ToUpperInvariant(), "Where the announcer says you fight out of", true, true);
                     Item(v, "body", "BODY", CareerData.BodyNames[bodyIdx], "Five body types. WOMEN'S DIVISION uses the women's weight classes", true, true);
@@ -195,7 +196,7 @@ namespace TBC.Octagon
                     v.headingSub = CareerData.StyleNames[styleIdx] + "  ·  " + spec.weightClass.ToUpperInvariant() + "  ·  OVERALL " + CareerData.Overall(total);
                     int f = Mathf.Clamp(cFocus[(int)cs], 0, CareerData.AttrCount - 1);
                     v.body = "<b>" + CareerData.AttrNames[f] + "</b>: " + CareerData.AttrHelp[f] + "\n\nPoints come from your style template plus what you add here. " +
-                             "Training raises skills every week; fights earn skill points.\n\n<size=16><color=#9fb0c8>Use - / + or LEFT / RIGHT.</color></size>";
+                             "Training raises skills every week; fights earn skill points.\n\n<size=16><color=#9fb0c8>" + (input.Device == PromptDevice.Touch ? "Tap - or + to spend points." : "Use - / + or LEFT / RIGHT.") + "</color></size>";
                     v.attrs = total; v.attrsGhost = t;
                     v.attrsTitle = "SKILLS · GOLD = YOUR POINTS";
                     break;
@@ -765,7 +766,7 @@ namespace TBC.Octagon
                     if (id.StartsWith("spend-") && int.TryParse(id.Substring(6), out int ai))
                     {
                         int before = career.Me.a[ai];
-                        if (career.Spend((CareerAttr)ai)) { career.Save(); hud.CareerToast(CareerData.AttrNames[ai] + "  " + before + " → " + career.Me.a[ai]); }
+                        if (career.Spend((CareerAttr)ai)) { career.Save(); hud.CareerToast(CareerData.AttrNames[ai] + "  " + before + " » " + career.Me.a[ai]); }
                         RefreshCareer();
                     }
                     break;

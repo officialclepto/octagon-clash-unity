@@ -148,6 +148,7 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - Phones have always started on PERFORMANCE: 30 fps, 80 % resolution, no shadows, no bloom or depth of field, two of the four rig lights, half the crowd. That start value was saved as if the player had picked it. Now only a preset picked by hand is saved (`octagon.graphics`), and the start depends on the device (`StartQuality`): BALANCED on iPhones and iPads with 4 GB of memory or more and Android phones with 6 GB or more, PERFORMANCE below that, QUALITY on a computer.
 - A phone that stays under 43 fps for five seconds of a fight steps down one preset by itself (`TooSlow`), unless the player picked one. The frame-rate setting 30 is respected.
 - **Whole bodies on phones:** the project's quality level for phones let two bones move each point of the skin, where the fighter models need four. Points of the skin were up to 7.5 cm off: armpits looked torn and spikes of skin stuck out at the waist, on phones only, since Build 003 (`ProjectSettings/QualitySettings.asset`, level Mobile: `skinWeights` 2 to 4). A new check compares the skin on both levels.
+- **Hard hits kick the picture on phones too:** for a moment the lens bulges and the colours split at the edges, scaled by the damage. Only the Editor ever showed that, since Build 004. Unity leaves every effect out of a phone build that no saved profile uses, and it goes by the strength saved there. That was zero for all of them, because the game sets the strengths while it runs. The film grain of QUALITY was missing as well, and bloom, depth of field and motion blur got through only because two template profiles in the project use them. The game's own profiles now mark what the game uses (`OctagonTools.MakeLookProfile`; `Editor/KeepFineBloom.asset` isn't shipped), and a new check asks Unity's own rule. That check also found that playing in the Editor changed the saved profile, so a build after a test fight could have lost effects again: the game shared the effects with the asset and now has its own copy (`BroadcastLook`).
 - Phone shadows: the phone's render profile spreads one 1024-pixel shadow map over 50 m, so shadows were faint blocks beside the feet. The built game shortens that to 14 m (`PhoneProfile`); the settings asset in the project is unchanged.
 - **The stands are people now:** spectators have heads, shoulders and skin tones, look about, put their arms up for a walkout, a big shot or a knockdown, and sit behind a low wall. They were capsules, at 832 triangles each (more than the arena, the cage and both fighters together); a figure takes 152. The cage goes into the shadow map on QUALITY only.
 - **Contact shade:** limbs darken the canvas where they touch it or nearly touch it, on every preset: one soft capsule per limb, one mesh, one draw call. Without it a fighter on the ground seemed to float over the bright mat, most of all without shadows.
@@ -167,6 +168,19 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - The customizer, from the owner's concept: drag, pinch to resize, size and opacity sliders, grid snap, haptics on or off, left-handed, RESET, CANCEL and SAVE & DONE.
 - Saved layouts switch to STRIKE WHEEL once, keeping their size, opacity and hand; their own edits stay in the other presets.
 - The CONTROLS button in the settings and on the pause screen goes through all four layouts.
+
+### Every screen fits an iPhone with a notch (`OctagonHud.cs`, `OctagonFrontEnd.cs`, `OctagonHudWalkout.cs`)
+- **Fighter select:** the corner panels lay over the ROUNDS and FIGHT! buttons. They now end above the buttons.
+- **Versus screen:** the two corners and the line between them share the width, so TITLE FIGHT · 5 ROUNDS no longer runs into both photos, and no photo reaches the top edge.
+- **Main menu:** both fighters stand from head to toe in the free part of the screen; one of them was always behind the menu. The camera swings to and fro on the front side of the cage, where the light is and the logo on the mat reads the right way round, instead of circling through the dark side, and keeps off the line through both fighters, so neither one hides the other while they circle. The main event is a strip in the dark top corner now, so it no longer covers their legs, and it makes room for the settings, whose last rows it covered on a 4:3 tablet. The dark column reaches the edge of the screen behind the notch, and the hint under the buttons no longer touches SETTINGS.
+- **Walkouts:** the name plates and the tape's photos slide in from outside the screen. They used to peek in beside the notch before their cue.
+- **Finish and replay:** the lines in the lower black bar stay above the home bar.
+- **The help line on the mat and in the clinch** is short on touch ("TOP — LEVEL + PUNCH GOES TO THE BODY"), because the buttons already change their names there, and it moves aside from the buttons and pads of every layout, left-handed too. Keyboards and gamepads keep the names of their keys.
+- **WATCH CPU vs CPU** shows the fight without touch buttons and without a help line: there is nothing to press.
+- **Create a fighter on a tablet:** the hair touched the top edge and the soles were cut off. The lens now opens up where the fence stops the camera.
+- In training the coaching text moves down when TOP · GUARD stands above it.
+- The hints of the settings and of CREATE A FIGHTER speak of taps on a phone ("Tap to type a first name"), no longer of CONFIRM and arrow keys.
+- **Edge swipes:** a thumb that slides over the edge of an iPhone in a fight no longer leaves the game. The first swipe belongs to the game, a second one does what iOS does with it.
 
 ### Pause screen and training (`OctagonHudPause.cs`)
 - **How to fight, for the device in your hands:** the touch buttons of the chosen layout, a gamepad's buttons or the keyboard's keys, with the new moves (power punches, parries, slips, counters). It used to list keyboard keys on a phone.
@@ -217,6 +231,8 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - **Simulated fingers:** the CI now presses every button of every layout, left- and right-handed, through the same touch code as a phone. It also checks the gaps between buttons, the stick, the SLIP flicks, the LEVEL tap, dragging and pinching in the customizer, and the taps that skip the walkout and the replay.
 - The model tools no longer leave the export folder's path inside the FBX files.
 - `-labMoves controls` checks the touch layouts, the pause screen (inside the screen for every device, on a phone and on a 4:3 tablet), the fight bars and fighter select (nothing on top of anything else, on both shapes), the app going to the background and the replay's ground data; `-labMoves tablet` takes pictures of the main screens on a 4:3 tablet.
+- `-labMoves effects` asks Unity's own rule which effects a phone build would keep. The full run includes it.
+- `-octagonShape notch` (in the labs: `as_notch`) gives every screen the free area of an iPhone with a notch, and all checks and pictures run with it. `-labMoves controls` goes through fighter select, the menu, the settings and the versus screen on a 4:3 tablet, a 16:9 phone and a wide phone, and follows the menu's camera through its whole swing.
 - `-labMoves session` plays several evenings in a row (walkouts, fights, ceremonies, the create screen, menus) and checks that no textures, meshes, materials or objects are left behind.
 - The full run takes over ten minutes, so two copies of the project can share it: `-octagonPart 1` runs the rules tests and the older captures, `-octagonPart 2 -octagonSettings "<name>"` the Build 007 checks with its own saved settings.
 - Two capture traps fixed in the test renders (the game itself was never affected):
@@ -226,6 +242,7 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - The career walkout capture drove the old in-cage walkout helper, so with the arena in it showed an empty corner of the arena; it now steps the ramp walkout like the game does.
 
 ### Fixes
+- The arrows in the texts (the SKIP button of the walkouts, the combos on the pause screen, the results of training) are now characters the game's two fonts have. A phone had to borrow the old ones from its system fonts.
 - A takedown shot was allowed from 12 stamina but cost 15, and a trip from 10 but cost 12, which could push stamina below zero. Both now stop at zero.
 - Replays leave nothing out: the bridges, the escapes and the pass to mount were missing from a ground fight's replay.
 - Small labels were drawn in a bold font with a fake bold on top, which filled the letters in. It showed most on the create screen.
@@ -233,6 +250,7 @@ After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a
 - On a 4:3 tablet the fighter photos on fighter select lay over both corner panels, and BACK was half under the next button. Everything now fits side by side, and the tale of the tape's plate shrinks to fit between the two pictures.
 - On a keyboard, S with Q or E pulls straight back, like the right stick and the SLIP button already did.
 - The title screen, the fight HUD's corner stamp and the old menu still said BUILD 006. They now read one constant, and the CI checks it against the player's build number.
+- The README no longer lists arena reflections. Build 004 added a capture for them (`BroadcastLook.CaptureReflections`), but both quality levels of the project switch realtime reflection probes off, so it has never shown. The look is unchanged.
 
 ## Build 006 — Fight Feel 0.6.0 (preview branch `build-006/fight-feel`, from Build 005 `5e6a9f8`)
 The fighting itself, after the first iPhone test: punches rebuilt from body mechanics, gloved fists instead of open hands, smoother transitions and a redesigned touch cluster. The fight rules and the startup sequence are unchanged.

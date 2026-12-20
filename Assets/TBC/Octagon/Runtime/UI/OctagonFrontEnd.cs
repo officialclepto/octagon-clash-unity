@@ -33,7 +33,7 @@ namespace TBC.Octagon
             "Two CPUs fight while you watch",
             "Difficulty, rounds, quality, sound, controls, haptics, frame rate"
         };
-        Text mainHint, featNames, featInfo, buildLabel;
+        Text mainHint, featRed, featBlue, featInfo, buildLabel;
         Image featA, featB;
         GameObject settingsPanel;
         Btn sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps;
@@ -53,7 +53,7 @@ namespace TBC.Octagon
         Btn sideBtn, lookBtn, roundsBtn, cpuBtn, startBtn, backBtn, randomBtn;
 
         // vs
-        RectTransform vsLeft, vsRight, vsMid;
+        RectTransform vsLeft, vsRight, vsMid, feat;
         readonly Image[] vsPort = new Image[2];
         readonly Text[] vsName = new Text[2], vsInfo = new Text[2];
         Text vsEvent, vsHeadline, vsWord;
@@ -145,7 +145,7 @@ namespace TBC.Octagon
 
             // ---------------------------------------------------------------- main menu (live arena behind)
             var left = Anchored(mainRoot.transform, "Menu column", new Vector2(0, .5f), new Vector2(250, 0), new Vector2(460, 2000));
-            var lp = Img(left, "Glass", new Color(.01f, .015f, .03f, .78f), null); Stretch(lp.rectTransform, 0, 0, 0, 0);
+            var lp = Img(left, "Glass", new Color(.01f, .015f, .03f, .78f), null); Stretch(lp.rectTransform, -400, 0, 0, 0); // to the edge of the screen, behind a notch too
             var edge = Img(left, "Edge", Red, null); edge.rectTransform.anchorMin = new Vector2(1, 0); edge.rectTransform.anchorMax = new Vector2(1, 1);
             edge.rectTransform.offsetMin = new Vector2(-4, 0); edge.rectTransform.offsetMax = Vector2.zero;
             Picture(mainRoot.transform, "Badge", Spr("badge"), new Vector2(0, 1), new Vector2(250, -96), new Vector2(150, 150));
@@ -178,17 +178,18 @@ namespace TBC.Octagon
             sFps = Row("FRAME RATE", 8, "fps");
             settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps };
 
-            var feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 0), new Vector2(-250, 170), new Vector2(440, 260));
+            // the next fight as a strip in the dark top corner: the two fighters in the cage stay in full view below it
+            feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 1), new Vector2(-250, -99), new Vector2(440, 170));
             var fp = Img(feat, "Glass", new Color(.01f, .015f, .03f, .8f), rounded); Stretch(fp.rectTransform, 0, 0, 0, 0);
-            var fh = Label(feat, "MAIN EVENT", 18, TextAnchor.UpperCenter, Gold, FontStyle.Bold); Stretch(fh.rectTransform, 0, 8, 0, 0);
-            featA = Picture(feat, "Red corner", null, new Vector2(.5f, .5f), new Vector2(-110, 18), new Vector2(140, 175));
-            featB = Picture(feat, "Blue corner", null, new Vector2(.5f, .5f), new Vector2(110, 18), new Vector2(140, 175));
-            var vs = Big(feat, "VS", 44, TextAnchor.MiddleCenter, Gold); Place(vs.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 18), new Vector2(80, 60));
-            featNames = Big(feat, "", 24, TextAnchor.LowerCenter, Color.white); Stretch(featNames.rectTransform, 8, 0, 8, 34);
-            featInfo = Label(feat, "", 15, TextAnchor.LowerCenter, new Color(.8f, .86f, .95f), FontStyle.Bold); Stretch(featInfo.rectTransform, 8, 0, 8, 10);
+            featA = Picture(feat, "Red corner", null, new Vector2(0, .5f), new Vector2(70, 0), new Vector2(120, 150));
+            featB = Picture(feat, "Blue corner", null, new Vector2(1, .5f), new Vector2(-70, 0), new Vector2(120, 150));
+            var fh = Label(feat, "MAIN EVENT", 17, TextAnchor.MiddleCenter, Gold, FontStyle.Bold); Place(fh.rectTransform, new Vector2(.5f, 1), new Vector2(0, -24), new Vector2(FeatMiddle, 24));
+            featRed = Big(feat, "", 28, TextAnchor.MiddleCenter, Color.white); Place(featRed.rectTransform, new Vector2(.5f, 1), new Vector2(0, -56), new Vector2(FeatMiddle, 36));
+            var vs = Big(feat, "VS", 20, TextAnchor.MiddleCenter, Gold); Place(vs.rectTransform, new Vector2(.5f, 1), new Vector2(0, -85), new Vector2(60, 26));
+            featBlue = Big(feat, "", 28, TextAnchor.MiddleCenter, Color.white); Place(featBlue.rectTransform, new Vector2(.5f, 1), new Vector2(0, -114), new Vector2(FeatMiddle, 36));
+            featInfo = Label(feat, "", 14, TextAnchor.MiddleCenter, new Color(.8f, .86f, .95f), FontStyle.Bold); Place(featInfo.rectTransform, new Vector2(.5f, 1), new Vector2(0, -146), new Vector2(FeatMiddle, 22));
             buildLabel = Label(mainRoot.transform, "", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .55f), FontStyle.Normal);
             Place(buildLabel.rectTransform, new Vector2(1, 0), new Vector2(-250, 18), new Vector2(440, 22));
-            Picture(mainRoot.transform, "Banner", Spr("banner"), new Vector2(1, 1), new Vector2(-330, -40), new Vector2(600, 75));
 
             // ---------------------------------------------------------------- fighter select
             selTitle = Big(selectRoot.transform, "SELECT YOUR FIGHTER", 50, TextAnchor.MiddleCenter, Color.white);
@@ -308,13 +309,12 @@ namespace TBC.Octagon
             }
             if (screen == "vs")
             {
-                float k = Ease(Mathf.Clamp01(vsTime / .45f));
-                vsLeft.anchoredPosition = new Vector2(Mathf.Lerp(-420, 300, k), 10);
-                vsRight.anchoredPosition = new Vector2(Mathf.Lerp(420, -300, k), 10);
+                LayoutVersus(Ease(Mathf.Clamp01(vsTime / .45f)));
                 float w = Mathf.Clamp01((vsTime - .35f) / .25f);
                 vsWord.rectTransform.localScale = Vector3.one * Mathf.Lerp(2.4f, 1f, Ease(w));
                 var c = vsWord.color; c.a = w; vsWord.color = c;
             }
+            if (screen == "main") LayoutMain();
             if (screen == "main" && mainFocus >= 0)
                 for (int i = 0; i < MainItemCount; i++)
                     if (mainItems[i].pointer == int.MinValue) mainItems[i].bg.color = i == mainFocus ? new Color(.62f, .08f, .12f, .95f) : mainItems[i].idle;
@@ -329,6 +329,33 @@ namespace TBC.Octagon
 
         static float Ease(float x) => 1 - (1 - x) * (1 - x) * (1 - x);
 
+        const float FeatMiddle = 172f; // between the two photos of the main event
+        /// <summary>A long name gets smaller letters instead of running into the photos.</summary>
+        static void FitName(Text t, string name)
+        {
+            t.text = name; t.fontSize = 28;
+            while (t.fontSize > 14 && t.preferredWidth > FeatMiddle) t.fontSize--;
+        }
+
+        const float MenuColumn = 480f; // how far the menu reaches into the free part of the screen
+        /// <summary>The part of the screen (viewport 0..1) the main menu leaves open for the two fighters behind it.</summary>
+        public Rect MenuStageArea(float aspect) => Rect.MinMaxRect(safe.anchorMin.x + MenuColumn / (RefHeight * aspect), 0, safe.anchorMax.x, 1);
+
+        /// <summary>The hint stays under the last button of the menu, also where a home bar makes the screen shorter.</summary>
+        void LayoutMain() => mainHint.rectTransform.anchoredPosition = new Vector2(250, Mathf.Min(56f, safe.rect.height - 681f));
+
+        /// <summary>Both corners slide in (k 0..1) and leave room for what stands between them: on a narrow screen it all gets smaller together. The
+        /// full-body pictures end below the top edge.</summary>
+        void LayoutVersus(float k)
+        {
+            float w = safe.rect.width, s = Mathf.Clamp((w - 40f) / 1420f, .6f, 1f), away = 300f * s + NotchWidth, at = 20f + 280f * s;
+            vsLeft.localScale = vsRight.localScale = vsMid.localScale = Vector3.one * s;
+            vsLeft.anchoredPosition = new Vector2(Mathf.Lerp(-away, at, k), 10);
+            vsRight.anchoredPosition = new Vector2(Mathf.Lerp(away, -at, k), 10);
+            float tall = Mathf.Min(700f, (safe.rect.height * .5f - 18f) / s + 320f);
+            foreach (var p in vsPort) if (p.rectTransform.pivot.y == 0) p.rectTransform.sizeDelta = new Vector2(400, tall); // not the small portrait
+        }
+
         int mainFocus;
         public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build,
             bool blood = true, int settingsRow = -1, string controls = "CONTROLS: BUTTONS", string haptics = "HAPTICS: STRONG", string fps = "FRAME RATE: AUTO")
@@ -336,36 +363,44 @@ namespace TBC.Octagon
             sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;
-            mainHint.text = settingsOpen ? "UP / DOWN choose · CONFIRM change · BACK close" : focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
+            mainHint.text = settingsOpen ? Device == PromptDevice.Touch ? "Tap a line to change it · SETTINGS closes" : "UP / DOWN choose · CONFIRM change · BACK close" : focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
             settingsPanel.SetActive(settingsOpen);
             sDiff.label.text = diff; sRounds.label.text = rounds; sQuality.label.text = quality; sSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
             sBlood.label.text = blood ? "BLOOD: ON" : "BLOOD: OFF";
             featA.sprite = Portrait(p); featA.enabled = featA.sprite != null;
             featB.sprite = Portrait(c); featB.enabled = featB.sprite != null;
-            featNames.text = p.name + "  vs  " + c.name;
-            featInfo.text = (p.champion || c.champion ? "CHAMPION IN ACTION · " : "") + "McMORRAN ARENA";
+            FitName(featRed, p.name); FitName(featBlue, c.name);
+            featInfo.text = p.champion || c.champion ? "CHAMPION IN ACTION" : "McMORRAN ARENA";
+            feat.gameObject.SetActive(!settingsOpen); // the settings need the room on a tablet
             buildLabel.text = build;
         }
 
         readonly RectTransform[] selPanel = new RectTransform[2];
         RectTransform selGrid;
-        float selLaidWidth;
+        float selLaidWidth, selLaidHeight;
         /// <summary>Corner panel, photo grid, corner panel: side by side on every screen. On a 4:3 tablet there is not enough room for
         /// their full size (the grid covered both fighters), so they shrink and the bottom buttons move clear of BACK.</summary>
         void LayoutSelect()
         {
-            float w = safe.rect.width;
-            if (selGrid == null || w < 1f || Mathf.Abs(w - selLaidWidth) < 1f) return;
-            selLaidWidth = w;
-            float s = Mathf.Clamp((w - 10f) / 1344f, .6f, 1f);
+            float w = safe.rect.width, h = safe.rect.height;
+            if (selGrid == null || w < 1f || Mathf.Abs(w - selLaidWidth) < 1f && Mathf.Abs(h - selLaidHeight) < 1f) return;
+            selLaidWidth = w; selLaidHeight = h;
+            float s = Mathf.Clamp((w - 10f) / 1344f, .6f, 1f), top = h * .5f + 306f;
+            float shift = Mathf.Clamp((1120f - w) * .4f, 0f, 44f);
+            // beside a notch the two rows of buttons don't fit between the panels, so the panels end above them
+            const float aboveButtons = 134f, buttonsReach = 428f;
+            if (buttonsReach + shift > w * .5f - 15f - 370f * s && top - 600f * s < aboveButtons)
+            {
+                top = Mathf.Min(h - 12f, aboveButtons + 600f * s);
+                s = Mathf.Min(s, (top - aboveButtons) / 600f);
+            }
             for (int i = 0; i < 2; i++)
             {
                 selPanel[i].localScale = Vector3.one * s;
-                selPanel[i].anchoredPosition = new Vector2((i == 0 ? 1f : -1f) * (15f + 185f * s), 6f + 300f * (1f - s)); // the top edge stays
+                selPanel[i].anchoredPosition = new Vector2((i == 0 ? 1f : -1f) * (15f + 185f * s), top - 300f * s - h * .5f);
             }
             selGrid.localScale = Vector3.one * s;
             selGrid.anchoredPosition = new Vector2(0, 160f * (1f - s));
-            float shift = Mathf.Clamp((1120f - w) * .4f, 0f, 44f);
             foreach (var (b, x) in new[] { (sideBtn, -250f), (randomBtn, -50f), (lookBtn, 110f), (roundsBtn, -250f), (cpuBtn, -30f), (startBtn, 310f) })
                 b.rt.anchoredPosition = new Vector2(x + shift, b.rt.anchoredPosition.y);
         }
@@ -455,7 +490,7 @@ namespace TBC.Octagon
                 vsInfo[i].text = (string.IsNullOrEmpty(d.nickname) ? "" : d.nickname + "\n") + $"{d.heightText} · {d.weightText}{rec}\n{d.hometown.ToUpperInvariant()}";
             }
             vsHeadline.text = headline;
-            vsEvent.text = eventLine;
+            vsEvent.text = eventLine.Replace(" · THE BELT", "\nTHE BELT"); // both lines fit between the corners
             vsTime = 0;
         }
 

@@ -69,7 +69,7 @@ namespace TBC.Octagon
                 }
                 tapeRows.Add(r);
             }
-            skipBtn = MakeButton(tale, "SKIP  ▸▸", new Vector2(1, 1), new Vector2(-92, -40), new Vector2(150, 50), false, false, 22, menuButtons);
+            skipBtn = MakeButton(tale, "SKIP  »", new Vector2(1, 1), new Vector2(-92, -40), new Vector2(150, 50), false, false, 22, menuButtons);
             skipBtn.click = () => skipRequested = true;
             skipHint = Label(tale, "TAP TO CONTINUE", 16, TextAnchor.LowerCenter, new Color(1, 1, 1, .6f), FontStyle.Normal);
             Place(skipHint.rectTransform, new Vector2(.5f, 0), new Vector2(0, 16), new Vector2(600, 26));
@@ -124,7 +124,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 bool left = i == 0;
-                float hide = left ? -700 : 700, shown = left ? 26 : -26;
+                float hide = (left ? -1 : 1) * (700 + NotchWidth), shown = left ? 26 : -26; // off the screen, not only off its free part
                 float k = part == i ? Ease(Mathf.Clamp01((t - .45f) / .45f)) * (1f - Ease(Mathf.Clamp01((t - (partLen - .35f)) / .35f))) : 0f;
                 taleCard[i].anchoredPosition = new Vector2(Mathf.Lerp(hide, shown, k), 98);
             }
@@ -141,7 +141,7 @@ namespace TBC.Octagon
                 for (int i = 0; i < 2; i++)
                 {
                     var rt = tapePose[i].transform.parent as RectTransform;
-                    rt.anchoredPosition = new Vector2((i == 0 ? -1 : 1) * Mathf.Lerp(360, 0, Ease(Mathf.Clamp01((t - .1f * i) / .5f))), 0);
+                    rt.anchoredPosition = new Vector2((i == 0 ? -1 : 1) * Mathf.Lerp(360 + NotchWidth, 0, Ease(Mathf.Clamp01((t - .1f * i) / .5f))), 0);
                 }
             }
             skipHint.text = part >= 2 ? "TAP TO FIGHT" : "TAP TO CONTINUE";

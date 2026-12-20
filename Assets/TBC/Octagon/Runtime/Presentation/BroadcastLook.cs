@@ -60,11 +60,19 @@ namespace TBC.Octagon
             root = new GameObject("Broadcast look (post, rim, reflections)");
             root.transform.SetParent(parent, false);
 
-            // the generated asset keeps every effect's shader variants in device builds; a runtime copy is mutated per frame
+            // the generated asset keeps every effect's shader variants in device builds; a runtime copy is mutated per frame. Copied effect by effect:
+            // Instantiate(asset) shares the effects with the asset, so playing in the Editor changed the strengths the next phone build went by
             var asset = Resources.Load<VolumeProfile>(ProfileResource);
             ProfileFromAsset = asset != null;
-            profile = asset != null ? Object.Instantiate(asset) : ScriptableObject.CreateInstance<VolumeProfile>();
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
             profile.name = "Broadcast profile (runtime copy)";
+            if (asset != null)
+                foreach (var effect in asset.components)
+                {
+                    if (effect == null) continue;
+                    var own = Object.Instantiate(effect); own.name = effect.name;
+                    profile.components.Add(own);
+                }
             volume = root.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 50;
@@ -289,7 +297,7 @@ namespace TBC.Octagon
 
         public void Dispose()
         {
-            if (profile != null) OctagonUtil.Kill(profile);
+            if (profile != null) { foreach (var own in profile.components) if (own != null) OctagonUtil.Kill(own); OctagonUtil.Kill(profile); }
             if (root != null) OctagonUtil.Kill(root);
         }
     }

@@ -38,10 +38,12 @@ namespace TBC.Octagon.Editor
                 OctagonTools.GenerateAll();
                 OwnSettings();
                 report.Clear(); failures = passes = 0; clock.Restart();
+                if (Arg("-octagonShape") == "notch") { OctagonHud.DebugSafeArea = NotchArea; Info("every screen in this run has the free area of an iPhone with a notch (tablets: above the home bar)"); }
                 if (Part != 2) { RunTests(); Lap("rules tests"); }
                 try { Capture(); } catch (Exception e) { Fail("capture: " + e); }
             }
             catch (Exception e) { Fail("exception: " + e); }
+            OctagonHud.DebugSafeArea = null;
             PlayerSettings.productName = name;
             Finish(Application.isBatchMode);
         }
@@ -56,6 +58,7 @@ namespace TBC.Octagon.Editor
             int at = Array.IndexOf(args, name);
             return at >= 0 && at + 1 < args.Length ? args[at + 1] : "";
         }
+        // "-octagonShape notch" runs all of it with the free area of an iPhone with a notch.
         /// <summary>"-octagonSettings &lt;name&gt;": the editor files PlayerPrefs under the product name, so a second process needs its
         /// own name or the two would overwrite each other's touch layout. The caller puts the real name back.</summary>
         static void OwnSettings() { var n = Arg("-octagonSettings"); if (n.Length > 0) PlayerSettings.productName = n; }
@@ -760,7 +763,7 @@ namespace TBC.Octagon.Editor
                     StepBrains(dir, 600, null);
                     dir.DebugRender(1f / 30); Shot(cam, rt, "13_cpu_vs_cpu_" + q.ToString().ToLowerInvariant());
                 }
-                PhoneBuild007(dir, cam, rt); StainBuild007(dir, cam, rt, false);
+                EffectsBuild007(); PhoneBuild007(dir, cam, rt); StainBuild007(dir, cam, rt, false);
                 Lap("captures of Builds 001 to 004");
                 CaptureBuild005(dir, cam, rt); Lap("Build 005");
                 CaptureBuild006(dir, cam, rt); Lap("Build 006");

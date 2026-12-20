@@ -127,6 +127,7 @@ namespace TBC.Octagon
             fx = new ImpactFx(transform, mats);
             fightFx = new FightFx(transform, mats, quality) { Blood = PlayerPrefs.GetInt("octagon.blood", 1) == 1, Crowd = arena.crowd, Bodies = views };
             hud = new OctagonHud(transform) { ShowTouchControls = Application.isMobilePlatform };
+            if (Application.isMobilePlatform) input.SetDevice(hud.Device = PromptDevice.Touch);
             hud.OnAction = OnHudAction;
             ApplyQuality();
             EnterMenu();
@@ -172,6 +173,7 @@ namespace TBC.Octagon
             views[0].poser.rival = views[1].poser; views[1].poser.rival = views[0].poser; // Build 007: the measure of both bodies for a knee in the clinch
             brainB = new CpuBrain(1, config.difficulty, config.seed) { drill = config.drill };
             brainA = cpuA ? new CpuBrain(0, config.difficulty, config.seed + 99) : null;
+            if (hud != null) hud.Watching = cpuA;
             acc = 0;
             input.Clear();
             ring = new FighterState[RingTicks, 2];
@@ -855,6 +857,7 @@ namespace TBC.Octagon
             if (state == AppState.Walkout) ApplyWalkers();
             RenderFighters(Sim.ground, dt * pace);
             if (shot == FightCamera.Shot.Finish && Sim.result != null && Sim.result.winner >= 0) fcam.winnerGoes = Sim.StepsTo(Sim.result.winner);
+            if (shot == FightCamera.Shot.Menu) fcam.stageArea = hud.MenuStageArea(cam.aspect);
             fcam.Update(view[0], view[1], Sim.ground, dt, shot, shotTime);
             if (fcam.JustCut) look.CameraCut();
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
@@ -1354,6 +1357,7 @@ namespace TBC.Octagon
         // ------------------------------------------------------------ capture / CI hooks (editor batch mode)
         public void DebugRender(float dt, bool menuShot = false)
         {
+            hud.UpdateSafeArea(); // like Update: the tests change the shape of the screen
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             if (StageOn) RenderStage(dt); else RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
@@ -1492,7 +1496,7 @@ namespace TBC.Octagon
         public FighterState DebugShown(int i) => view[i];
         public FightFx DebugFx => fightFx;
         public OctagonHud DebugHud => hud;
-        public void DebugDevice(PromptDevice d) { input.DebugSetDevice(d); hud.Device = d; }
+        public void DebugDevice(PromptDevice d) { input.SetDevice(d); hud.Device = d; }
         public bool DebugReplayActive => state == AppState.Replay;
         /// <summary>CI: a tap or button during the replay ends it.</summary>
         public bool DebugTapReplay(float after)

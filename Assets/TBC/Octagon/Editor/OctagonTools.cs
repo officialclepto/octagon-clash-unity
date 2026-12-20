@@ -7,6 +7,8 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace TBC.Octagon.Editor
@@ -151,45 +153,61 @@ namespace TBC.Octagon.Editor
         }
 
         /// <summary>The broadcast post-processing profile as an asset, so every effect it uses keeps its shader variants
-        /// in device builds (URP strips post effects no profile references). Runtime copies it and animates the copy.</summary>
+        /// in device builds (URP strips post effects no profile uses). Runtime copies it and animates the copy.
+        /// Build 007: URP counts an effect as used only while its strength is above zero, and every strength in here was zero. So no phone ever showed
+        /// the lens kick, the colour fringe and the film grain; bloom and depth of field were kept only because two template profiles use them.
+        /// The game sets the real values itself, so the ones in the asset don't change the picture: they are the mark that the effect is used.</summary>
         static void MakeLookProfile()
         {
-            string folder = ResRoot + "/Look", path = folder + "/BroadcastProfile.asset";
-            // an existing profile keeps its components and values (the owner may have tuned it); effects a newer build
-            // uses are added to it so their shader variants survive stripping
-            var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(path);
+            Profile(ResRoot + "/Look", "BroadcastProfile", (add, mark) =>
+            {
+                add(typeof(ColorAdjustments)); add(typeof(ShadowsMidtonesHighlights)); add(typeof(WhiteBalance)); add(typeof(Vignette));
+                var tone = (Tonemapping)add(typeof(Tonemapping)); if (tone.mode.value == TonemappingMode.None) { tone.mode.value = TonemappingMode.ACES; mark(); }
+                var dof = (DepthOfField)add(typeof(DepthOfField)); if (dof.mode.value == DepthOfFieldMode.Off) { dof.mode.value = DepthOfFieldMode.Gaussian; mark(); }
+                void Used(VolumeParameter<float> p, float v) { if (p.value != 0) return; p.value = v; mark(); }
+                Used(((Bloom)add(typeof(Bloom))).intensity, .5f);
+                Used(((ChromaticAberration)add(typeof(ChromaticAberration))).intensity, .04f);
+                Used(((LensDistortion)add(typeof(LensDistortion))).intensity, -.1f);
+                Used(((FilmGrain)add(typeof(FilmGrain))).intensity, .12f);
+                Used(((ScreenSpaceLensFlare)add(typeof(ScreenSpaceLensFlare))).intensity, .42f);
+                Used(((MotionBlur)add(typeof(MotionBlur))).intensity, .3f);
+            });
+            // one profile marks one kind of bloom: this one (in the Editor folder, so it isn't shipped) keeps the fine bloom of the QUALITY preset
+            Profile("Assets/TBC/Octagon/Editor", "KeepFineBloom", (add, mark) =>
+            {
+                var bloom = (Bloom)add(typeof(Bloom));
+                if (bloom.intensity.value > 0 && bloom.highQualityFiltering.value) return;
+                bloom.intensity.value = .62f; bloom.highQualityFiltering.value = true; mark();
+            });
+        }
+
+        /// <summary>Makes a post-processing profile, or adds to it what it lacks: an existing one keeps its components and values (the owner may have tuned it).</summary>
+        static void Profile(string folder, string name, Action<Func<Type, VolumeComponent>, Action> fill)
+        {
+            string path = folder + "/" + name + ".asset";
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
             bool changed = false;
             if (profile == null)
             {
                 Directory.CreateDirectory(folder);
                 AssetDatabase.Refresh();
-                profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
-                profile.name = "BroadcastProfile";
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                profile.name = name;
                 AssetDatabase.CreateAsset(profile, path);
                 changed = true;
             }
-            void Add<T>() where T : UnityEngine.Rendering.VolumeComponent
+            fill(type =>
             {
-                if (profile.Has<T>()) return;
+                if (profile.TryGet(type, out VolumeComponent c)) return c;
                 changed = true;
-                var c = profile.Add<T>(false);
-                c.name = typeof(T).Name;
+                c = profile.Add(type, false);
+                c.name = type.Name;
                 c.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
                 AssetDatabase.AddObjectToAsset(c, profile);
-            }
-            Add<UnityEngine.Rendering.Universal.Tonemapping>();
-            Add<UnityEngine.Rendering.Universal.Bloom>();
-            Add<UnityEngine.Rendering.Universal.ColorAdjustments>();
-            Add<UnityEngine.Rendering.Universal.ShadowsMidtonesHighlights>();
-            Add<UnityEngine.Rendering.Universal.WhiteBalance>();
-            Add<UnityEngine.Rendering.Universal.Vignette>();
-            Add<UnityEngine.Rendering.Universal.ChromaticAberration>();
-            Add<UnityEngine.Rendering.Universal.FilmGrain>();
-            Add<UnityEngine.Rendering.Universal.DepthOfField>();
-            Add<UnityEngine.Rendering.Universal.LensDistortion>();
-            Add<UnityEngine.Rendering.Universal.ScreenSpaceLensFlare>();
-            Add<UnityEngine.Rendering.Universal.MotionBlur>();
+                return c;
+            }, () => changed = true);
             if (!changed) return;
+            foreach (var c in profile.components) EditorUtility.SetDirty(c);
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
         }
@@ -303,6 +321,8 @@ namespace TBC.Octagon.Editor
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            // a thumb that slides over the edge of the screen in a fight doesn't leave the game: the first swipe from an edge is the game's, the second one iOS's
+            PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
                 ? $"{OutDir}/OctagonClash-Build007-{Version}{suffix}.apk"

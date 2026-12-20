@@ -15,8 +15,8 @@ namespace TBC.Octagon
         public bool UsingTouch { get; private set; }
         /// <summary>Last device the player touched, so on-screen prompts name the right buttons.</summary>
         public PromptDevice Device { get; private set; } = PromptDevice.Keyboard;
-        /// <summary>CI and films: show the prompts of this device.</summary>
-        public void DebugSetDevice(PromptDevice d) => Device = d;
+        /// <summary>Show the prompts of this device until another one is used (a phone starts with touch; CI and films pick one).</summary>
+        public void SetDevice(PromptDevice d) => Device = d;
         public bool PausePressed, ResetPressed, DebugPressed, ConfirmPressed, BackPressed, MutePressed;
         public Vector2 NavPressed;
         /// <summary>Any key or gamepad button pressed this frame (title screen "press any button").</summary>

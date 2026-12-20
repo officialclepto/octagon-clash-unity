@@ -23,6 +23,9 @@ namespace TBC.Octagon
         public Rect stageArea = new Rect(0, 0, 1, 1);
         public float stageLow = -.07f, stageHigh = 2f, stageWide = 1.15f;
         public Vector3 stageSide = Vector3.back;
+        /// <summary>Main menu: where the camera is in its swing (0 and pi are the middle). It uses stageArea as well.</summary>
+        public float menuTurn;
+        float menuAt; // how far it stands to the side now, in radians
 
         public FightCamera(Camera c) { cam = c; }
         Shot lastShot = Shot.Broadcast;
@@ -116,13 +119,8 @@ namespace TBC.Octagon
             switch (shot)
             {
                 case Shot.Menu:
-                {
-                    float t = Time.realtimeSinceStartup * .12f;
-                    target = new Vector3(Mathf.Sin(t) * 3.9f, 2.5f, Mathf.Cos(t) * 3.9f);
-                    targetLook = new Vector3(0, .9f, 0);
-                    fov = 46;
+                    MenuShot(a, b, mid, dt, out target, out targetLook, out fov);
                     break;
-                }
                 case Shot.Intro:
                 {
                     // crane sweep round both fighters while the referee brings them together
@@ -179,14 +177,15 @@ namespace TBC.Octagon
                 {
                     // the lens looks straight at the stage and slides sideways to put the fighter in the free part of the
                     // screen: turning the camera instead would lean and stretch a figure that stands off centre
-                    fov = 32f;
-                    float tan = Mathf.Tan(fov * .5f * Mathf.Deg2Rad), asp = Mathf.Max(.5f, cam.aspect);
-                    float nx = (stageArea.center.x - .5f) * 2f * tan * asp, ny = (stageArea.center.y - .5f) * 2f * tan;
-                    float d = Mathf.Max((stageHigh - stageLow) / (2f * tan * Mathf.Max(.2f, stageArea.height)),
-                                        stageWide / (2f * tan * asp * Mathf.Max(.1f, stageArea.width)));
-                    d = Mathf.Min(d, 4.12f / Mathf.Sqrt(1f + nx * nx)); // inside the fence
+                    float asp = Mathf.Max(.5f, cam.aspect), nx = (stageArea.center.x - .5f) * 2f * asp, ny = (stageArea.center.y - .5f) * 2f;
+                    // half the height of the picture where the fighter stands, in meters
+                    float half = Mathf.Max((stageHigh - stageLow) / (2f * Mathf.Max(.2f, stageArea.height)), stageWide / (2f * asp * Mathf.Max(.1f, stageArea.width)));
+                    // the camera goes back as far as that takes; where the fence is in the way (a tablet) the lens gets wider instead
+                    const float room = 4.12f;
+                    float tan = Mathf.Max(Mathf.Tan(16f * Mathf.Deg2Rad), half / Mathf.Sqrt(Mathf.Max(1f, room * room - half * half * nx * nx))), d = half / tan;
+                    fov = 2f * Mathf.Atan(tan) * Mathf.Rad2Deg;
                     Vector3 from = CombatGeometry.Flat(stageSide).normalized, rt = Vector3.Cross(Vector3.up, -from);
-                    target = a.pos + Vector3.up * ((stageLow + stageHigh) * .5f) + from * d - rt * (nx * d) - Vector3.up * (ny * d);
+                    target = a.pos + Vector3.up * ((stageLow + stageHigh) * .5f) + from * d - rt * (nx * half) - Vector3.up * (ny * half);
                     targetLook = target - from * d;
                     break;
                 }
@@ -267,10 +266,11 @@ namespace TBC.Octagon
             lastShot = shot; lastShotTime = shotTime;
             JustCut = !init || cut;
             if (!init || cut) { pos = target; look = targetLook; fovS = fov; init = true; if (cut) Cuts++; }
-            else fovS = shot == Shot.Broadcast ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-3.5f * dt)) : shot == Shot.ReplayLow || shot == Shot.Finish ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-8f * dt)) : fov;
+            else fovS = shot == Shot.Broadcast || shot == Shot.Menu ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-3.5f * dt)) : shot == Shot.ReplayLow || shot == Shot.Finish ? Mathf.Lerp(fovS, fov, 1f - Mathf.Exp(-8f * dt)) : fov;
             float kp = 1f - Mathf.Exp(-(shot == Shot.Broadcast ? 4.5f : 2.5f) * dt), kl = 1f - Mathf.Exp(-8f * dt);
             if (shot == Shot.Stage) kp = kl = 1f - Mathf.Exp(-6f * dt); // one rate: the lens glides in and out without swinging
             if (shot == Shot.Finish) kp = kl;
+            if (shot == Shot.Menu) kl = kp = 1f - Mathf.Exp(-3.5f * dt);
             pos = Vector3.Lerp(pos, target, kp);
             look = Vector3.Lerp(look, targetLook, kl);
             shake = Mathf.MoveTowards(shake, 0, dt * .5f);
@@ -284,6 +284,52 @@ namespace TBC.Octagon
             cam.transform.rotation = Quaternion.LookRotation(look + cam.transform.rotation * aimDrift - pos);
             cam.transform.position = pos + cam.transform.rotation * (jitter + drift);
             cam.fieldOfView = fovS - fovKick;
+        }
+
+        /// <summary>The main menu: the camera swings slowly to and fro on the front side of the cage, where the fighters stand in the light and the logo on
+        /// the mat reads the right way round. Both of them stand from head to toe in the part of the screen the menu leaves free (stageArea), below the
+        /// main event in the top corner. The camera tilts and slides sideways for that, and opens the lens as far as it takes. (It used to circle round
+        /// the middle of the cage, half of the time on the dark side and with one fighter behind the menu.)</summary>
+        void MenuShot(FighterState a, FighterState b, Vector3 mid, float dt, out Vector3 target, out Vector3 targetLook, out float fov)
+        {
+            const float Top = .46f, Bottom = .92f, Side = .55f; // how much of half the picture heads and feet may use; half a fighter's width in meters
+            const float Beside = .33f; // the slide to the left of the menu takes the camera about this much further round, in radians
+            menuTurn += dt * .15f;
+            float turn = .8f * Mathf.Sin(menuTurn); // 46 degrees to the left and to the right
+            // nobody stands behind the other: the camera stays 37 degrees off the line through both of them, on the side it is on if it can
+            Vector3 line = CombatGeometry.Flat(b.pos - a.pos);
+            float off = .64f * Mathf.Clamp01((line.magnitude - .4f) * 2f), along = turn + Mathf.Repeat(Mathf.Atan2(-line.x, -line.z) - turn + Mathf.PI * .5f, Mathf.PI) - Mathf.PI * .5f;
+            if (Mathf.Abs(turn - along) < off)
+            {
+                float way = (init ? menuAt : turn) < along ? -off : off;
+                turn = Mathf.Abs(along + way) <= 1.15f ? along + way : along - way; // never round to the dark side
+            }
+            menuAt = init ? Mathf.MoveTowards(menuAt, turn, .5f * dt) : turn;
+            Vector3 round = new Vector3(-Mathf.Sin(menuAt - Beside), 0, -Mathf.Cos(menuAt - Beside));
+            float l = stageArea.xMin * 2f - 1f, r = stageArea.xMax * 2f - 1f, asp = Mathf.Max(.5f, cam.aspect), away = 3.9f;
+            target = targetLook = Vector3.zero; fov = 46f;
+            for (int pass = 0; pass < 2; pass++) // the slide can take the camera to the fence: the second time it starts that much closer
+            {
+                Vector3 eye = round * away + Vector3.up * 2.5f, ahead = CombatGeometry.Flat(mid * .7f - eye).normalized, right = Vector3.Cross(Vector3.up, ahead);
+                float da = Mathf.Max(.6f, Vector3.Dot(a.pos - eye, ahead)), db = Mathf.Max(.6f, Vector3.Dot(b.pos - eye, ahead)); // how deep in the picture each one stands
+                float xa = Vector3.Dot(a.pos - eye, right), xb = Vector3.Dot(b.pos - eye, right);
+
+                // the angles from the top of the higher head (in the stance) to the nearest foot, half a step in front, and the lens that holds them
+                float hi = Mathf.Max(Mathf.Atan2(1.85f * a.Scale - eye.y, da), Mathf.Atan2(1.85f * b.Scale - eye.y, db)), lo = Mathf.Atan2(-eye.y, Mathf.Min(da, db) - .5f);
+                float t = Mathf.Tan(Mathf.Clamp(hi - lo, .1f, 1.3f)), tall = (Mathf.Sqrt((Top + Bottom) * (Top + Bottom) + 4f * Top * Bottom * t * t) - Top - Bottom) / (2f * Top * Bottom * t);
+                // the same from side to side, for every pair of edges
+                float za = da * .94f + .51f, zb = db * .94f + .51f; // along the tilted lens, at the hips
+                float Wide(float x0, float z0, float x1, float z1) => (x0 - x1 + 2f * Side) / Mathf.Max(.5f, r * z0 - l * z1);
+                float wide = Mathf.Max(Mathf.Max(Wide(xa, za, xa, za), Wide(xb, zb, xb, zb)), Mathf.Max(Wide(xa, za, xb, zb), Wide(xb, zb, xa, za))) / asp;
+                float tan = Mathf.Clamp(Mathf.Max(tall, wide), Mathf.Tan(23f * Mathf.Deg2Rad), .75f);
+
+                float up = Mathf.Atan(Top * tan), down = Mathf.Atan(Bottom * tan), tilt = hi - up + (up + down - hi + lo) * .5f; // what is left over goes half above, half below
+                float k = tan * asp, slide = (Mathf.Max(xa + Side - r * za * k, xb + Side - r * zb * k) + Mathf.Min(xa - Side - l * za * k, xb - Side - l * zb * k)) * .5f;
+                target = eye + right * slide;
+                targetLook = target + (ahead * Mathf.Cos(tilt) + Vector3.up * Mathf.Sin(tilt)) * 4.2f;
+                fov = 2f * Mathf.Atan(tan) * Mathf.Rad2Deg;
+                away = Mathf.Min(away, Mathf.Sqrt(Mathf.Max(9f, 17.2f - slide * slide)));
+            }
         }
 
         // ---- Build 007: the finish

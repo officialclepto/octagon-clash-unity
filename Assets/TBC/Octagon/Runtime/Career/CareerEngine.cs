@@ -440,7 +440,7 @@ namespace TBC.Octagon
                 int before = S.me.a[(int)a];
                 AddXp(a, gain);
                 int after = S.me.a[(int)a];
-                lines.Add(after > before ? $"{CareerData.AttrNames[(int)a]} {before} → {after}" : $"+{gain:0} XP {CareerData.AttrNames[(int)a]}");
+                lines.Add(after > before ? $"{CareerData.AttrNames[(int)a]} {before} » {after}" : $"+{gain:0} XP {CareerData.AttrNames[(int)a]}");
             }
             switch (sid)
             {
@@ -825,7 +825,7 @@ namespace TBC.Octagon
                         else if (o.title && !won && wasChamp) { S.champion = false; S.report.Add("Lost the title"); News("Lost the " + Division + " title to " + opp.FullName); }
                     }
                     int rankAfter = RankOf(MeId);
-                    if (rankAfter != rankBefore) S.report.Add("Ranking: " + RankName(rankBefore) + " → " + RankName(rankAfter));
+                    if (rankAfter != rankBefore) S.report.Add("Ranking: " + RankName(rankBefore) + " » " + RankName(rankAfter));
                     break;
             }
 
