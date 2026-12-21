@@ -51,6 +51,7 @@ Verified for this commit:
 - the screenshots were reviewed: every hold on every fighter, the grip battle on each screen shape, the tap, the replay and the results, Clepto's "Cash" and "Out" gloves, the gloves on every fighter, the canvas blood, the tester overlay, and fighter select with Clepto's photo;
 - the Android APK builds (106 MB, version 0.8.0 (8), arm64, Android 8.0 or later, debug-signed; SHA-256 `931750c766bf79f7b86fb21495fdb776ed89d7757b15b0df9ab3230fb24d690c`), with the owner's blood splatters in it;
 - the iOS Xcode project exports (version 0.8.0 (8), iOS 16 or later, Core Haptics linked, the owner's blood splatters in it);
+- the unsigned iPhone IPA was built from the export of commit 23570a7 on a GitHub macOS runner with Xcode 26.3 (115 MB, version 0.8.0 (8), iOS 16 or later; SHA-256 `e9216fa2c998010dccfa1ab72123ccea09fae975f1d3cede278ef0d7489ed7d5`). The first run, from 594b62d, stopped on a macro in the haptics bridge (`OctagonHaptics.mm`, which only Xcode compiles); 23570a7 fixes it, and the fixed file was first checked with clang for an iPhone on Windows;
 
 Not verified: interactive Play on your machine, and the APK and the IPA on a phone. The grip battle by thumb, the squeeze of a tap-out and the crowd have not been felt or heard on a device.
 
