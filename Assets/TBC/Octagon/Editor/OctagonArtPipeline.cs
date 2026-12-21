@@ -222,6 +222,8 @@ namespace TBC.Octagon.Editor
             foreach (var dir in AssetDatabase.GetSubFolders(OctagonArtImport.FighterDir.TrimEnd('/')).OrderBy(d => d))
             {
                 string key = Path.GetFileName(dir);
+                // Build 008: Clepto keeps one look (the cap and the locs); his second model stays in Art/ but is no longer built into the game
+                if (key == "chris") { lines.Add("chris: retired (Clepto has one look)"); continue; }
                 string fbx = dir + "/" + key + ".fbx";
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
                 if (model == null) { lines.Add(key + ": no FBX"); continue; }

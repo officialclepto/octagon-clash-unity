@@ -1,5 +1,5 @@
 {
-    "version": 3,
+    "version": 4,
     "moves": [
         {
             "id": "jab",
@@ -415,7 +415,9 @@
             "grappleBias": 0.1599999964237213,
             "counterBias": 0.44999998807907104,
             "feintBias": 0.11999999731779099,
-            "bodyBias": 0.25
+            "bodyBias": 0.25,
+            "submission": 1.149999976158142,
+            "subBias": 0.550000011920929
         },
         {
             "id": "boxer",
@@ -436,7 +438,9 @@
             "grappleBias": 0.019999999552965164,
             "counterBias": 0.6499999761581421,
             "feintBias": 0.20000000298023224,
-            "bodyBias": 0.3199999928474426
+            "bodyBias": 0.3199999928474426,
+            "submission": 0.550000011920929,
+            "subBias": 0.05000000074505806
         },
         {
             "id": "muaythai",
@@ -457,7 +461,9 @@
             "grappleBias": 0.2199999988079071,
             "counterBias": 0.4000000059604645,
             "feintBias": 0.07999999821186066,
-            "bodyBias": 0.3499999940395355
+            "bodyBias": 0.3499999940395355,
+            "submission": 0.800000011920929,
+            "subBias": 0.20000000298023224
         },
         {
             "id": "wrestler",
@@ -478,7 +484,9 @@
             "grappleBias": 0.6000000238418579,
             "counterBias": 0.30000001192092896,
             "feintBias": 0.10000000149011612,
-            "bodyBias": 0.20000000298023224
+            "bodyBias": 0.20000000298023224,
+            "submission": 1.0499999523162842,
+            "subBias": 0.5
         }
     ],
     "fighters": [
@@ -516,7 +524,6 @@
             "cleptoLook": true,
             "placeholderIdentity": false,
             "model": "clepto",
-            "altModel": "chris",
             "portrait": "clepto",
             "fullName": "CHRIS HOFFMAN",
             "hometown": "Port Huron, MI",
@@ -525,7 +532,22 @@
             "heightText": "5'11\"",
             "weightText": "125 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "tp",
@@ -561,7 +583,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "tp",
-            "altModel": "",
             "portrait": "tp",
             "fullName": "TP",
             "hometown": "Port Huron, MI",
@@ -570,7 +591,22 @@
             "heightText": "6'4\"",
             "weightText": "235 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "sparring_mt",
@@ -606,7 +642,6 @@
             "cleptoLook": false,
             "placeholderIdentity": true,
             "model": "cf_lean",
-            "altModel": "",
             "portrait": "cf_lean",
             "fullName": "TRAINING PARTNER",
             "hometown": "Port Huron, MI",
@@ -615,7 +650,22 @@
             "heightText": "5'11\"",
             "weightText": "165 lb",
             "champion": false,
-            "trainingPartner": true
+            "trainingPartner": true,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "sparring_wr",
@@ -651,7 +701,6 @@
             "cleptoLook": false,
             "placeholderIdentity": true,
             "model": "cf_heavy",
-            "altModel": "",
             "portrait": "cf_heavy",
             "fullName": "TRAINING PARTNER",
             "hometown": "Port Huron, MI",
@@ -660,7 +709,22 @@
             "heightText": "5'10\"",
             "weightText": "205 lb",
             "champion": false,
-            "trainingPartner": true
+            "trainingPartner": true,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "ben",
@@ -696,7 +760,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "ben",
-            "altModel": "",
             "portrait": "ben",
             "fullName": "BEN KENNY",
             "hometown": "Port Huron, MI",
@@ -705,7 +768,22 @@
             "heightText": "6'0\"",
             "weightText": "155 lb",
             "champion": true,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "shane",
@@ -741,7 +819,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "shane",
-            "altModel": "",
             "portrait": "shane",
             "fullName": "SHANE KENNY",
             "hometown": "Port Huron, MI",
@@ -750,7 +827,22 @@
             "heightText": "6'0\"",
             "weightText": "145 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "hayden",
@@ -786,7 +878,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "hayden",
-            "altModel": "",
             "portrait": "hayden",
             "fullName": "HAYDEN SMITH",
             "hometown": "Port Huron, MI",
@@ -795,7 +886,22 @@
             "heightText": "5'4\"",
             "weightText": "125 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "joseph",
@@ -831,7 +937,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "joseph",
-            "altModel": "",
             "portrait": "joseph",
             "fullName": "JOSEPH HAYDEN",
             "hometown": "Port Huron, MI",
@@ -840,7 +945,22 @@
             "heightText": "5'7\"",
             "weightText": "135 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "blake",
@@ -876,7 +996,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "blake",
-            "altModel": "",
             "portrait": "blake",
             "fullName": "BLAKE BENNETT",
             "hometown": "Port Huron, MI",
@@ -885,7 +1004,22 @@
             "heightText": "5'8\"",
             "weightText": "135 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "james",
@@ -921,7 +1055,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "james",
-            "altModel": "",
             "portrait": "james",
             "fullName": "JAMES SARGENT",
             "hometown": "Port Huron, MI",
@@ -930,7 +1063,22 @@
             "heightText": "6'1\"",
             "weightText": "185 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "justus",
@@ -966,7 +1114,6 @@
             "cleptoLook": false,
             "placeholderIdentity": false,
             "model": "justus",
-            "altModel": "",
             "portrait": "justus",
             "fullName": "JUSTUS HORNBUCKLE",
             "hometown": "Port Huron, MI",
@@ -975,7 +1122,22 @@
             "heightText": "6'2\"",
             "weightText": "250 lb",
             "champion": false,
-            "trainingPartner": false
+            "trainingPartner": false,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "sparring_ath",
@@ -1011,7 +1173,6 @@
             "cleptoLook": false,
             "placeholderIdentity": true,
             "model": "cf_ath",
-            "altModel": "",
             "portrait": "cf_ath",
             "fullName": "TRAINING PARTNER",
             "hometown": "Port Huron, MI",
@@ -1020,7 +1181,22 @@
             "heightText": "6'0\"",
             "weightText": "170 lb",
             "champion": false,
-            "trainingPartner": true
+            "trainingPartner": true,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "sparring_mid",
@@ -1056,7 +1232,6 @@
             "cleptoLook": false,
             "placeholderIdentity": true,
             "model": "cf_mid",
-            "altModel": "",
             "portrait": "cf_mid",
             "fullName": "TRAINING PARTNER",
             "hometown": "Port Huron, MI",
@@ -1065,7 +1240,22 @@
             "heightText": "5'9\"",
             "weightText": "160 lb",
             "champion": false,
-            "trainingPartner": true
+            "trainingPartner": true,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         },
         {
             "id": "sparring_fem",
@@ -1101,7 +1291,6 @@
             "cleptoLook": false,
             "placeholderIdentity": true,
             "model": "cf_fem",
-            "altModel": "",
             "portrait": "cf_fem",
             "fullName": "TRAINING PARTNER",
             "hometown": "Port Huron, MI",
@@ -1110,7 +1299,22 @@
             "heightText": "5'6\"",
             "weightText": "125 lb",
             "champion": false,
-            "trainingPartner": true
+            "trainingPartner": true,
+            "hairStyle": 0,
+            "shortsStyle": 0,
+            "hair": {
+                "r": 0.03500000014901161,
+                "g": 0.029999999329447746,
+                "b": 0.02800000086426735,
+                "a": 1.0
+            },
+            "shortsTrim": {
+                "r": 0.9300000071525574,
+                "g": 0.9300000071525574,
+                "b": 0.9200000166893005,
+                "a": 1.0
+            },
+            "paintShorts": false
         }
     ],
     "rules": {

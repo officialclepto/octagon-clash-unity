@@ -25,11 +25,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.7.0";
-        public const int BuildNumber = 7;
-        public const string OutDir = "Builds/Build007";
+        public const string Version = "0.8.0";
+        public const int BuildNumber = 8;
+        public const string OutDir = "Builds/Build008";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 007)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 008)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -294,10 +294,10 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 007)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
-        [MenuItem("Octagon Clash/Build/Android APK (Build 007, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 007)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 007, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 008)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 008, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 008)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 008, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)
         {
@@ -325,7 +325,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build007-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build008-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;
@@ -336,7 +336,9 @@ namespace TBC.Octagon.Editor
             };
             var report = BuildPipeline.BuildPlayer(opts);
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed: " + report.summary.result);
-            string info = $"Octagon Clash {Version} (build {BuildNumber}{suffix}) {target}\nApp ID: {AppId}\nOutput: {Path.GetFullPath(output)}\nSize: {report.summary.totalSize} bytes\nUnity: {Application.unityVersion}\nTime: {DateTime.Now:O}\n";
+            // Build 008: the size of the file (an APK); BuildReport's totalSize is what went into it before compression, ten times as much
+            string size = File.Exists(output) ? $"{new FileInfo(output).Length} bytes" : $"{report.summary.totalSize} bytes of content";
+            string info = $"Octagon Clash {Version} (build {BuildNumber}{suffix}) {target}\nApp ID: {AppId}\nOutput: {Path.GetFullPath(output)}\nSize: {size}\nUnity: {Application.unityVersion}\nTime: {DateTime.Now:O}\n";
             if (File.Exists(output))
             {
                 using (var sha = SHA256.Create())

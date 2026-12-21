@@ -117,3 +117,8 @@ InitTestScene*.unity*
 # stays on your machine; the game picks it up as extra takes. See Docs/Mocap-Pipeline.md.
 /Assets/TBC/Octagon/Art/Animations/Local/
 /Assets/TBC/Octagon/Art/Animations/Local.meta
+
+# Build 008: the owner's own Asset Store content (Standard EULA: in the game builds made on the owner's PC, never in this public
+# repo). Tools/local_blood.py fills it from the owner's Asset Store download cache; without it the game draws its own stains.
+/Assets/TBC/Octagon/Local/
+/Assets/TBC/Octagon/Local.meta

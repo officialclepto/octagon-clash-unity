@@ -587,9 +587,6 @@ MonoBehaviour:
   - key: cf_mid
     prefab: {fileID: 8102262515522740656, guid: 761dc60e9b866704bae9c7523053b1e1, type: 3}
     height: 1.9
-  - key: chris
-    prefab: {fileID: 1012797797214312207, guid: a7dee0fa3cf312d4b9fc5ae02b6b1b0b, type: 3}
-    height: 1.8999999
   - key: clepto
     prefab: {fileID: 2103519730555466202, guid: d95f7727522799249baf6203383f7aa0, type: 3}
     height: 1.9000003

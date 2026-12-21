@@ -169,3 +169,6 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Build 008: the MMA glove mesh, written by Tools/make_mma_glove.py (our own model)
+Assets/TBC/Octagon/Resources/Octagon/Gloves/*.bytes lfs

@@ -6,12 +6,12 @@ using System.Runtime.InteropServices;
 
 namespace TBC.Octagon
 {
-    public enum HapticKind { None, Tick, Light, Medium, Heavy, Knockdown, Knockout, Bell, Win }
+    public enum HapticKind { None, Tick, Light, Medium, Heavy, Knockdown, Knockout, Bell, Win, Squeeze } // Build 008: Squeeze = a tap-out, a buzz that rises
 
     /// <summary>
     /// Vibration feedback. Android: VibrationEffect one-shots and waveforms with amplitude (API 26+), predefined click effects
     /// (API 29+), plain durations on older phones. iOS: UIImpactFeedbackGenerator / UINotificationFeedbackGenerator through
-    /// Plugins/iOS/OctagonHaptics.mm. Gamepads: motor rumble. Editor and desktop: recorded only (see <see cref="Last"/>).
+    /// Plugins/iOS/OctagonHaptics.mm, and a Core Haptics pattern for the squeeze of a tap-out (Build 008). Gamepads: motor rumble. Editor and desktop: recorded only (see <see cref="Last"/>).
     /// Settings: 2 = strong, 1 = light, 0 = off (PlayerPrefs "octagon.haptics").
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // reset by hand in ResetStatics (domain reload is off in this project)
@@ -59,11 +59,19 @@ namespace TBC.Octagon
                 case FightEventType.RoundStart:
                 case FightEventType.RoundEnd: return HapticKind.Bell;
                 case FightEventType.FightEnd: return attacker == player ? HapticKind.Win : HapticKind.None;
+                // Build 008 holds: your tap in the gold clicks, the other one's ticks; a slip of yours ticks; the tap-out squeezes
+                case FightEventType.SubAttempt: return mine || onMe ? HapticKind.Medium : HapticKind.None;
+                case FightEventType.SubCrank:
+                case FightEventType.SubDefend: return mine ? HapticKind.Light : onMe ? HapticKind.Tick : HapticKind.None;
+                case FightEventType.SubSlip: return mine ? HapticKind.Tick : HapticKind.None;
+                case FightEventType.SubEscape:
+                case FightEventType.BackTake: return mine || onMe ? HapticKind.Medium : HapticKind.None;
+                case FightEventType.SubTap: return HapticKind.Squeeze;
             }
             return HapticKind.None;
         }
 
-        static int Rank(HapticKind k) => k == HapticKind.Knockout ? 6 : k == HapticKind.Knockdown ? 5 : k == HapticKind.Heavy ? 4 : k == HapticKind.Win || k == HapticKind.Bell ? 3 : k == HapticKind.Medium ? 2 : k == HapticKind.Light ? 1 : 0;
+        static int Rank(HapticKind k) => k == HapticKind.Knockout || k == HapticKind.Squeeze ? 6 : k == HapticKind.Knockdown ? 5 : k == HapticKind.Heavy ? 4 : k == HapticKind.Win || k == HapticKind.Bell ? 3 : k == HapticKind.Medium ? 2 : k == HapticKind.Light ? 1 : 0;
 
         public static void Play(HapticKind k)
         {
@@ -105,6 +113,7 @@ namespace TBC.Octagon
                 case HapticKind.Heavy: low = .7f; high = .8f; t = .14f; break;
                 case HapticKind.Knockdown: low = .9f; high = .9f; t = .35f; break;
                 case HapticKind.Knockout: low = 1f; high = 1f; t = .6f; break;
+                case HapticKind.Squeeze: low = .75f; high = .45f; t = 1.1f; break;
                 default: low = .3f; high = .3f; t = .12f; break;
             }
             rumbleLow = low * s; rumbleHigh = high * s; rumbleLeft = t;
@@ -185,6 +194,8 @@ namespace TBC.Octagon
                     case HapticKind.Knockdown: Wave(new long[] { 0, 90, 40, 140 }, new[] { 0, 255, 0, 200 }, s); break;
                     case HapticKind.Knockout: Wave(new long[] { 0, 140, 50, 110, 50, 320 }, new[] { 0, 255, 0, 220, 0, 160 }, s); break;
                     case HapticKind.Win: Wave(new long[] { 0, 40, 60, 40, 60, 90 }, new[] { 0, 160, 0, 200, 0, 255 }, s); break;
+                    // a buzz that rises for two thirds of a second, then the three taps of the hand on the mat
+                    case HapticKind.Squeeze: Wave(new long[] { 0, 110, 110, 110, 110, 110, 110, 90, 45, 90, 45, 90, 45 }, new[] { 0, 40, 70, 105, 145, 190, 235, 0, 255, 0, 255, 0, 255 }, s); break;
                 }
             }
             catch (System.Exception e) { Debug.LogWarning("Octagon haptics: " + e.Message); vibrator = null; }
@@ -193,6 +204,7 @@ namespace TBC.Octagon
         [DllImport("__Internal")] static extern void OctagonHaptics_Impact(int style, float intensity);
         [DllImport("__Internal")] static extern void OctagonHaptics_Notify(int type);
         [DllImport("__Internal")] static extern void OctagonHaptics_Selection();
+        [DllImport("__Internal")] static extern void OctagonHaptics_Squeeze(float seconds, float peak);
 
         static void Device(HapticKind k, float s)
         {
@@ -206,6 +218,7 @@ namespace TBC.Octagon
                 case HapticKind.Knockdown: OctagonHaptics_Notify(1); OctagonHaptics_Impact(2, s); break; // warning + heavy
                 case HapticKind.Knockout: OctagonHaptics_Notify(2); OctagonHaptics_Impact(2, s); break;  // error + heavy
                 case HapticKind.Win: OctagonHaptics_Notify(0); break;                          // success
+                case HapticKind.Squeeze: OctagonHaptics_Squeeze(.75f, s); break;              // Core Haptics: a rising buzz, then three taps
             }
         }
 #else

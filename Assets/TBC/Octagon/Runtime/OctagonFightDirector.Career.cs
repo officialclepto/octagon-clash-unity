@@ -492,6 +492,7 @@ namespace TBC.Octagon
             {
                 case TrainingDrill.Pads: return "Your coach holds pads for 45 seconds. Land as much as you can and chain combinations.";
                 case TrainingDrill.Defense: return "Your partner throws at you for 45 seconds. Block, slip and check kicks. Every clean hit you take costs you.";
+                case TrainingDrill.Grappling: return "Forty-five seconds of rolling, no strikes. Your partner shoots: on the mat SUB is the triangle and the kimura off your back, the armbar from the mount and the choke from the back. Taps count big.";
                 default: return "Forty-five seconds of live sparring. Land more than you take; takedowns and knockdowns count big.";
             }
         }
@@ -951,6 +952,7 @@ namespace TBC.Octagon
                 case CareerSession.Boxing: return "sparring_mid";
                 case CareerSession.Kickboxing: return "sparring_mt";
                 case CareerSession.Defense: return "sparring_ath";
+                case CareerSession.JiuJitsu: return "sparring_wr"; // Build 008: a wrestler to roll with
                 default: return career.Me.style == "wrestler" ? "sparring_wr" : "sparring_ath";
             }
         }
@@ -970,7 +972,6 @@ namespace TBC.Octagon
                 fighterA = CareerMeId, fighterB = PartnerFor(sid), rounds = 1, roundSeconds = Data.rules.roundSeconds,
                 training = true, drill = d.drill, difficulty = difficulty, seed = Random.Range(1, int.MaxValue)
             };
-            altLook = false;
             BuildFight(config, false);
             careerDrill = true; careerFight = false; drillSession = sid;
             attractP = attractC = -1;
@@ -991,6 +992,9 @@ namespace TBC.Octagon
                     p = good / (good + them.landed * 1.3f + 3f) * 1.45f;
                     break;
                 }
+                case TrainingDrill.Grappling:
+                    p = .2f + me.subs * .45f + me.subAttempts * .08f + me.backTakes * .2f + me.takedowns * .12f + me.controlTime / 40f - them.subs * .25f;
+                    break;
                 default: p = .35f + (me.landed - them.landed * .6f + me.takedowns * 3f + me.knockdowns * 5f) / 16f; break;
             }
             return Mathf.Clamp(p * Mathf.Lerp(.4f, 1f, t), 0f, 1.5f);
@@ -1009,8 +1013,13 @@ namespace TBC.Octagon
             msgTitle = d.name + " COMPLETE";
             msgSub = "SESSION GRADE: " + grade + "  ·  " + Mathf.RoundToInt(Mathf.Lerp(60, 135, Mathf.Clamp01(perf / 1.2f))) + "% XP";
             var sb = new StringBuilder();
-            sb.Append($"Landed {me.landed} of {me.thrown}  ·  best combo {me.bestCombo}\n");
-            sb.Append($"Blocked {me.blocked}  ·  slipped {me.evaded}  ·  checked {me.checks}  ·  took {them.landed} clean\n\n<b>GAINS</b>\n");
+            if (Sim.config.drill == TrainingDrill.Grappling)
+                sb.Append($"Holds {me.subAttempts}  ·  taps {me.subs}  ·  backs taken {me.backTakes}  ·  takedowns {me.takedowns}\nTapped {them.subs} times  ·  control {me.controlTime:0} s\n\n<b>GAINS</b>\n");
+            else
+            {
+                sb.Append($"Landed {me.landed} of {me.thrown}  ·  best combo {me.bestCombo}\n");
+                sb.Append($"Blocked {me.blocked}  ·  slipped {me.evaded}  ·  checked {me.checks}  ·  took {them.landed} clean\n\n<b>GAINS</b>\n");
+            }
             foreach (var l in lines) sb.Append(l).Append('\n');
             msgBody = sb.ToString();
             msgPortrait = MePortrait;
@@ -1029,7 +1038,6 @@ namespace TBC.Octagon
                 fighterA = CareerMeId, fighterB = CareerOppId, rounds = Mathf.Max(1, o.rounds), roundSeconds = Data.rules.roundSeconds,
                 difficulty = difficulty, seed = Random.Range(1, int.MaxValue)
             };
-            altLook = false;
             BuildFight(config, false);
             CareerFightPictures();
             careerFight = true; careerApplied = false; careerDrill = false;
@@ -1115,6 +1123,7 @@ namespace TBC.Octagon
             {
                 case TrainingDrill.Pads: sb.Append("Landed ").Append(s.landed).Append(" · best combo ").Append(s.bestCombo); break;
                 case TrainingDrill.Defense: sb.Append("Blocked ").Append(s.blocked).Append(" · slipped ").Append(s.evaded).Append(" · checked ").Append(s.checks).Append("\nTook ").Append(them.landed); break;
+                case TrainingDrill.Grappling: sb.Append("Taps ").Append(s.subs).Append(" of ").Append(s.subAttempts).Append(" holds · backs ").Append(s.backTakes).Append("\nTapped ").Append(them.subs); break;
                 default: sb.Append("Landed ").Append(s.landed).Append(" · took ").Append(them.landed).Append("\nTakedowns ").Append(s.takedowns); break;
             }
             sb.Append("\n\nGrade so far: ");

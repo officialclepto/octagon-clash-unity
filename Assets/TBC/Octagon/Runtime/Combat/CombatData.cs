@@ -59,6 +59,9 @@ namespace TBC.Octagon
         public float preferredRange = 1.25f;
         // CPU personality weights (0..1)
         public float aggression = .5f, kickBias = .3f, grappleBias = .15f, counterBias = .4f, feintBias = .1f, bodyBias = .25f;
+        // Build 008: submission skill (it widens the gold of the grip battle, against the other one's ground game) and how often the CPU
+        // goes for a hold (0..1)
+        public float submission = 1f, subBias = .2f;
     }
 
     [Serializable]
@@ -72,7 +75,7 @@ namespace TBC.Octagon
         public bool cleptoLook;
         public bool placeholderIdentity = true; // generic mannequin, not a real person's likeness
         // Babylon roster profile (owner data) and the owner's model in Resources/Octagon/AnimLibrary
-        public string model = "", altModel = "", portrait = "";
+        public string model = "", portrait = "";
         public string fullName = "", hometown = "Port Huron, MI", record = "", weightClass = "", heightText = "", weightText = "";
         public bool champion, trainingPartner;
         // Build 007 create-a-fighter look (created and career bodies): hair style and colour, shorts trim and pattern
@@ -103,7 +106,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 3; // 3 = Build 003 Babylon roster
+        public const int CurrentVersion = 4; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -229,16 +232,20 @@ namespace TBC.Octagon
             var styles = new[]
             {
                 new StyleDef { id = "balanced", name = "Balanced", desc = "Complete mixed martial artist. No glaring holes.",
-                    preferredRange = 1.25f, aggression = .55f, kickBias = .30f, grappleBias = .16f, counterBias = .45f, feintBias = .12f, bodyBias = .25f },
+                    preferredRange = 1.25f, aggression = .55f, kickBias = .30f, grappleBias = .16f, counterBias = .45f, feintBias = .12f, bodyBias = .25f,
+                    submission = 1.15f, subBias = .55f }, // attacks off the back: triangles and kimuras, armbars from the mount
                 new StyleDef { id = "boxer", name = "Boxer", desc = "Fast heavy hands and slips. Weak kicks and takedown defence.",
                     punchPower = 1.18f, punchSpeed = 1.10f, kickPower = .70f, kickSpeed = .88f, takedown = .55f, sprawl = .80f, clinch = .85f, ground = .75f, footSpeed = 1.06f,
-                    preferredRange = 1.12f, aggression = .62f, kickBias = .05f, grappleBias = .02f, counterBias = .65f, feintBias = .20f, bodyBias = .32f },
+                    preferredRange = 1.12f, aggression = .62f, kickBias = .05f, grappleBias = .02f, counterBias = .65f, feintBias = .20f, bodyBias = .32f,
+                    submission = .55f, subBias = .05f },  // almost never
                 new StyleDef { id = "muaythai", name = "Muay Thai", desc = "Punishing kicks, knees and elbows. Dominant in the clinch.",
                     punchPower = .96f, kickPower = 1.25f, kickSpeed = 1.08f, clinch = 1.35f, takedown = .70f, sprawl = 1.05f, ground = .85f,
-                    preferredRange = 1.40f, aggression = .58f, kickBias = .55f, grappleBias = .22f, counterBias = .40f, feintBias = .08f, bodyBias = .35f },
+                    preferredRange = 1.40f, aggression = .58f, kickBias = .55f, grappleBias = .22f, counterBias = .40f, feintBias = .08f, bodyBias = .35f,
+                    submission = .80f, subBias = .20f },  // the odd guillotine out of the clinch
                 new StyleDef { id = "wrestler", name = "Wrestler", desc = "Level changes, chain takedowns and heavy top control.",
                     punchPower = .95f, punchSpeed = .96f, kickPower = .85f, kickSpeed = .92f, clinch = 1.20f, takedown = 1.55f, sprawl = 1.45f, ground = 1.45f, footSpeed = .98f,
-                    preferredRange = 1.30f, aggression = .60f, kickBias = .10f, grappleBias = .60f, counterBias = .30f, feintBias = .10f, bodyBias = .20f },
+                    preferredRange = 1.30f, aggression = .60f, kickBias = .10f, grappleBias = .60f, counterBias = .30f, feintBias = .10f, bodyBias = .20f,
+                    submission = 1.05f, subBias = .50f }, // takes the back and chokes
             };
 
             FighterDef P(string id, string name, string full, string nick, string model, string style, string stance, string ht, float h, string wt, string cls,
@@ -269,7 +276,7 @@ namespace TBC.Octagon
                 P("sparring_mid", "ROOKIE", "TRAINING PARTNER", "Prospect", "cf_mid", "balanced", "Orthodox", "5'9\"", 1.75f, "160 lb", "Training partner", "", .96f, 1.0f, .98f, 1.0f, .98f, blue, true),
                 P("sparring_fem", "STRIKER", "TRAINING PARTNER", "Boxer", "cf_fem", "boxer", "Orthodox", "5'6\"", 1.68f, "125 lb", "Training partner", "", .94f, 1.08f, .96f, 1.06f, .95f, red, true),
             };
-            fighters[0].cleptoLook = true; fighters[0].altModel = "chris"; fighters[0].record = "";
+            fighters[0].cleptoLook = true; fighters[0].record = "";
             fighters[4].champion = true;
 
             return new CombatData { moves = moves.ToArray(), styles = styles, fighters = fighters, rules = new RulesDef() };

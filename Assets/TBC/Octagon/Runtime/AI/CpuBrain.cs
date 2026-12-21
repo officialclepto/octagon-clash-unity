@@ -23,13 +23,14 @@ namespace TBC.Octagon
         sealed class Tuning
         {
             public float reaction, guardReaction, decision, defense, combo, punish, feint, aggression, breakRate, escapeRate;
+            public float tapAccuracy; // Build 008: how often a tap in the grip battle lands in the gold (for gold of the usual width)
         }
 
         static readonly Tuning[] Tunings =
         {
-            new Tuning { reaction = .42f, guardReaction = .26f, decision = .75f, defense = .22f, combo = .25f, punish = .30f, feint = .02f, aggression = .80f, breakRate = 3.5f, escapeRate = 2.5f },
-            new Tuning { reaction = .29f, guardReaction = .17f, decision = .55f, defense = .46f, combo = .42f, punish = .55f, feint = .08f, aggression = 1.00f, breakRate = 5.5f, escapeRate = 4.0f },
-            new Tuning { reaction = .20f, guardReaction = .11f, decision = .40f, defense = .68f, combo = .75f, punish = .80f, feint = .15f, aggression = 1.15f, breakRate = 7.5f, escapeRate = 5.5f },
+            new Tuning { reaction = .42f, guardReaction = .26f, decision = .75f, defense = .22f, combo = .25f, punish = .30f, feint = .02f, aggression = .80f, breakRate = 3.5f, escapeRate = 2.5f, tapAccuracy = .55f },
+            new Tuning { reaction = .29f, guardReaction = .17f, decision = .55f, defense = .46f, combo = .42f, punish = .55f, feint = .08f, aggression = 1.00f, breakRate = 5.5f, escapeRate = 4.0f, tapAccuracy = .70f },
+            new Tuning { reaction = .20f, guardReaction = .11f, decision = .40f, defense = .68f, combo = .75f, punish = .80f, feint = .15f, aggression = 1.15f, breakRate = 7.5f, escapeRate = 5.5f, tapAccuracy = .82f },
         };
 
         readonly int self;
@@ -100,8 +101,11 @@ namespace TBC.Octagon
                 else Hold(ref cmd, holdReq);
             }
 
+            if (me.mode == FighterMode.Submission) return Battle(sim, me, op, cmd);
             if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
             if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);
+            if (Guillotine(sim, me, ref cmd)) return cmd;
+            if (Rolling) return Roll(me, op, cmd);
             if (drill == TrainingDrill.Pads) return Pads(sim, me, op, cmd);
 
             var seen = Perceived();
@@ -448,6 +452,9 @@ namespace TBC.Octagon
                 {
                     decisionTimer = t.decision * 1.4f;
                     float r = Rand;
+                    // Build 008: the head comes down for a trip that failed: the neck is there (hardly ever when it is not)
+                    float neck = (sim.NeckWindow(self) > 0f ? .45f : .05f) * me.style.subBias;
+                    if (Rand < neck && sim.SubFor(me, false) == SubHold.Guillotine) { cmd.kick = true; LastIntent = "guillotine"; return cmd; }
                     if (r < .22f) { cmd.grapple = true; LastIntent = "pummel"; }
                     else if (r < .45f) { cmd.jab = true; LastIntent = "short punch"; }
                 }
@@ -460,6 +467,61 @@ namespace TBC.Octagon
         float gnpGap;
         bool gnpRight, covering;
 
+        // Build 008: holds
+        /// <summary>The jiu-jitsu roll of the career camp: no strikes, he shoots for the takedown and works on the mat.</summary>
+        bool Rolling => drill == TrainingDrill.Grappling;
+
+        FighterCommand Roll(FighterState me, FighterState op, FighterCommand cmd)
+        {
+            float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
+            cmd.move = new Vector2(0f, dist > 1.15f ? .9f : 0f);
+            LastIntent = "rolling: looks for the takedown";
+            if (me.mode == FighterMode.Neutral && dist < 1.7f && decisionTimer <= 0f)
+            {
+                decisionTimer = 1.2f + Rand * 1.2f;
+                cmd.grapple = true; cmd.level = Rand < .75f; // mostly the shot, sometimes the clinch
+                LastIntent = cmd.level ? "shoots" : "ties up";
+            }
+            return cmd;
+        }
+
+        float backSeen = -1f, backAt, neckAt = -1f, aim;
+        bool backGo, aimSet;
+
+        /// <summary>A head that came in low and was stopped (a sprawl, a defended shot): sometimes he wraps it, once he has seen it.</summary>
+        bool Guillotine(FightSim sim, FighterState me, ref FighterCommand cmd)
+        {
+            if (sim.NeckWindow(self) <= 0f) { neckAt = -1f; return false; }
+            if (neckAt < 0f) neckAt = Rand < .25f * me.style.subBias * 2f ? sim.time + t.reaction * (.7f + Rand * .5f) : float.MaxValue;
+            if (sim.time < neckAt || sim.SubFor(me, false) != SubHold.Guillotine) return false;
+            neckAt = float.MaxValue;
+            cmd.kick = true; LastIntent = "guillotine";
+            return true;
+        }
+
+        /// <summary>The grip battle: the CPU picks a spot on the gauge and taps when the needle gets there. How often the spot is in the
+        /// gold goes with the difficulty, the width of the gold (skill, position) and how tired he is.</summary>
+        FighterCommand Battle(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            var hs = sim.hold;
+            if (hs == null || hs.tapAt >= 0f) return cmd;
+            var gg = hs.gauge[self];
+            bool att = hs.attacker == self;
+            LastIntent = (att ? "cranks the " : "fights the ") + FightSim.HoldName(hs.hold).ToLowerInvariant();
+            if (gg.lockout > 0f) { aimSet = false; return cmd; }
+            if (!aimSet)
+            {
+                aimSet = true;
+                float acc = Mathf.Clamp(t.tapAccuracy + (gg.width - .17f) * 1.6f, .2f, .95f) * Mathf.Lerp(.8f, 1f, me.stamina / 100f);
+                aim = Rand < acc ? gg.gold + (Rand - .5f) * gg.width * .8f
+                                 : gg.gold + (Rand < .5f ? -1f : 1f) * (gg.width * .5f + .02f + Rand * .12f);
+                aim = Mathf.Clamp(aim, .01f, .99f);
+            }
+            float next = gg.needle + gg.dir * gg.speed * FightSim.Dt;
+            if ((gg.needle - aim) * (next - aim) <= 0f) { cmd.jab = true; aimSet = false; }
+            return cmd;
+        }
+
         FighterCommand Ground(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
         {
             bool top = me.role == GrappleRole.Top;
@@ -467,6 +529,12 @@ namespace TBC.Octagon
             gnpGap -= FightSim.Dt;
             if (top)
             {
+                // Build 008: he turned away to get out from under the mount: take the back (once he sees it)
+                if (g != null && g.turnAway >= 0f && g.position == GroundPosition.Mount && me.move == null)
+                {
+                    if (backSeen != g.turnAway) { backSeen = g.turnAway; backAt = sim.time + t.reaction * (.8f + Rand * .6f); backGo = Rand < .5f + me.style.grappleBias * .3f + me.style.subBias * .2f; }
+                    if (backGo && sim.time >= backAt) { cmd.grapple = true; LastIntent = "takes the back"; return cmd; }
+                }
                 if (me.move == null && gnpBurst > 0 && gnpGap <= 0)
                 {
                     gnpBurst--; gnpGap = .10f + Rand * .16f;
@@ -485,8 +553,13 @@ namespace TBC.Octagon
                     // (Build 007's first cut threw 2-4 shots every half second: 110-200 ground strikes a fight, three times
                     // Build 006, and nearly every CPU fight ended inside the distance)
                     decisionTimer = t.decision * (1.8f + Rand * 1.4f);
+                    // Build 008: the armbar from the mount (an arm comes up to cover a hurt man), the choke from the back
+                    var hold = sim.SubFor(me, false);
+                    float sub = hold == SubHold.Armbar ? .10f * me.style.subBias * (op.daze > 40f || op.blockHeld ? 1.6f : 1f)
+                              : hold == SubHold.RearNaked ? .35f * (me.style.subBias + .3f) : 0f;
+                    if (Rand < sub) { cmd.kick = true; LastIntent = hold == SubHold.Armbar ? "armbar" : "rear-naked choke"; return cmd; }
                     if (g != null && g.position == GroundPosition.Guard && Rand < .14f * me.style.ground) { cmd.grapple = true; LastIntent = "pass"; }
-                    else gnpBurst = 1 + (Rand < t.combo ? 2 : Rand < .5f ? 1 : 0);
+                    else if (!Rolling) gnpBurst = 1 + (Rand < t.combo ? 2 : Rand < .5f ? 1 : 0); // no strikes in a roll
                 }
             }
             else
@@ -507,8 +580,14 @@ namespace TBC.Octagon
                 {
                     decisionTimer = t.decision * 2f;
                     float r = Rand;
-                    if (r < .25f) { cmd.grapple = true; LastIntent = "sweep"; }
-                    else if (g != null && g.position == GroundPosition.Guard && !covering && r < .45f)
+                    // Build 008: off the back in the guard: the triangle, or the kimura on an arm that posts
+                    bool kimura = Rand < .4f;
+                    if (!covering && Rand < .12f * me.style.subBias && sim.SubFor(me, kimura) != SubHold.None)
+                    {
+                        cmd.kick = true; cmd.level = kimura; LastIntent = kimura ? "kimura" : "triangle"; return cmd;
+                    }
+                    if (r < .25f) { cmd.grapple = true; LastIntent = g != null && g.position == GroundPosition.Back ? "turns in" : "sweep"; }
+                    else if (g != null && g.position == GroundPosition.Guard && !covering && r < .45f && !Rolling)
                     {
                         if (Rand < .5f) cmd.hook = true; else cmd.jab = true;
                         LastIntent = "strikes off the back";

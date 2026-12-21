@@ -383,7 +383,7 @@ namespace TBC.Octagon
             h.offsetMin = new Vector2(StageLeft, strip ? 118 : 16); h.offsetMax = new Vector2(card ? -StageMargin * 2 - cardW : -StageMargin, strip ? 140 : 38);
         }
 
-        /// <summary>The eleven skill bars: two columns in the wide panel, one in the stage card.</summary>
+        /// <summary>The twelve skill bars (Build 008 added SUBMISSIONS): two columns of six in the wide panel, one column in the stage card.</summary>
         void LayoutSkills(bool narrow)
         {
             if (narrow == cSkillsNarrow) return;
@@ -393,7 +393,7 @@ namespace TBC.Octagon
             {
                 var cell = cAttrName[i].rectTransform.parent as RectTransform;
                 int col = narrow || i < 6 ? 0 : 1, row = narrow || i < 6 ? i : i - 6;
-                float step = narrow ? 23.4f : 30f, height = narrow ? 23f : 28f;
+                float step = narrow ? Mathf.Min(23.4f, 258f / CareerData.AttrCount) : 30f, height = narrow ? step - .4f : 28f; // the one column fits the same 284 points
                 cell.anchorMin = new Vector2(narrow ? 0 : col * .5f, 1); cell.anchorMax = new Vector2(narrow ? 1 : col * .5f + .5f, 1);
                 cell.offsetMin = new Vector2(col == 0 ? 0 : 12, -26 - height - row * step);
                 cell.offsetMax = new Vector2(narrow || col == 1 ? 0 : -12, -26 - row * step);

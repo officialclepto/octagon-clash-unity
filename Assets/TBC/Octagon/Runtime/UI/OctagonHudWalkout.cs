@@ -26,8 +26,8 @@ namespace TBC.Octagon
 
         /// <summary>Full-body picture (Resources/Octagon/UI/Poses: the owner's photo, or the model in the fight stance until there is
         /// one), of the alt look when it is worn; else the portrait.</summary>
-        public Sprite Pose(FighterDef f, bool alt = false) => PoseArt(f, alt) ?? Portrait(f);
-        Sprite PoseArt(FighterDef f, bool alt) => Spr("Poses/" + (alt && !string.IsNullOrEmpty(f.altModel) ? f.altModel : string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait));
+        public Sprite Pose(FighterDef f) => PoseArt(f) ?? Portrait(f);
+        Sprite PoseArt(FighterDef f) => Spr("Poses/" + (string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait));
 
         void BuildWalkoutUi(Transform tale)
         {
@@ -85,12 +85,12 @@ namespace TBC.Octagon
             return inches / 12 + "'" + inches % 12 + "\"";
         }
 
-        void FillTape(FighterDef a, FighterDef b, bool altA)
+        void FillTape(FighterDef a, FighterDef b)
         {
             FighterDef[] f = { a, b };
             for (int i = 0; i < 2; i++)
             {
-                tapePose[i].sprite = Pose(f[i], i == 0 && altA);
+                tapePose[i].sprite = Pose(f[i]);
                 tapePose[i].enabled = tapePose[i].sprite != null;
                 FitName(tapeName[i], (string.IsNullOrEmpty(f[i].fullName) ? f[i].name : f[i].fullName).ToUpperInvariant(), 30, 258f); // up to the VS between them
             }

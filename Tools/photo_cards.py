@@ -1,10 +1,11 @@
-"""Build 007: the owner's roster photos -> 4:5 portrait cards (head to waist, 400x500) and full-body pose cards (960 px tall),
+"""Build 007 (Clepto added in Build 008): the owner's roster photos -> 4:5 portrait cards (head to waist, 400x500) and full-body pose cards (960 px tall),
 both with feathered alpha edges. Writes <out dir>/Portraits/<id>.png and <out dir>/Poses/<id>.png.
 
 python Tools/photo_cards.py <photo dir> <out dir> [preview.png]      (Python 3 + Pillow)
 
 <photo dir>/<id>.jpg are the owner's photos (1125 x 2000, Shane's 947 x 2000), one per fighter id below. The numbers are
-pixels in those photos: the face centre x, the top of the head and the waist.
+pixels in those photos: the face centre x, the top of the head and the waist. Ids without a photo in <photo dir> are skipped.
+Clepto's photo was taken in a gym: Tools/photo_cutout.py first stands him on a studio backdrop like the others.
 """
 import sys, os
 from PIL import Image, ImageDraw
@@ -18,6 +19,7 @@ P = {  # id: (face centre x, head top y, waist y)
     'blake':  (490, 135, 930),
     'james':  (560, 135, 890),
     'hayden': (610, 105, 880),
+    'clepto': (545, 115, 900),   # Build 008: the top of the cap
 }
 def smooth(t): t = max(0.0, min(1.0, t)); return t * t * (3 - 2 * t)
 def feather(im, l, r, t, b):
@@ -30,6 +32,7 @@ def feather(im, l, r, t, b):
 os.makedirs(os.path.join(out, 'Portraits'), exist_ok=True); os.makedirs(os.path.join(out, 'Poses'), exist_ok=True)
 cards = []
 for pid, (fx, top, waist) in P.items():
+    if not os.path.exists(os.path.join(src, pid + '.jpg')): continue
     im = Image.open(os.path.join(src, pid + '.jpg')).convert('RGB')
     W, H = im.size
     # portrait: head top 7% down, waist near the bottom; 4:5

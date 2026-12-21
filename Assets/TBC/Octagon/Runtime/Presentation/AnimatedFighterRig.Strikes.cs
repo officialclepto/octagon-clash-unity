@@ -305,8 +305,10 @@ namespace TBC.Octagon
             Vector3 way = st.path == ArmPath.Uppercut ? (F * .8f + U * .6f).normalized : hitDir; // an uppercut comes to rest in front of the throat, under the chin
             if (!strikeStuck)
             {
-                strikeSpot = OnSkin(strikeImpact, way, ball, s.move == null || s.move.Level == StrikeLevel.Head,
-                    st.path != ArmPath.Uppercut && o != null && (o.guard != GuardLevel.None || o.mode == FighterMode.Blockstun));
+                bool toHead = s.move == null || s.move.Level == StrikeLevel.Head;
+                strikeSpot = OnSkin(strikeImpact, way, ball, toHead,
+                    st.path != ArmPath.Uppercut && o != null && (o.guard != GuardLevel.None || o.mode == FighterMode.Blockstun),
+                    st.path == ArmPath.Hook && !toHead ? .02f : 0f);
                 strikeStuck = strikeLive && s.moveContact;
             }
             Vector3 fist = strikeSpot - way * ball, wristHit = fist - hitDir * ahead;
@@ -417,11 +419,13 @@ namespace TBC.Octagon
 
         /// <summary>Build 007: the fist stops on the skin, or on the guard. A punch is aimed at the middle of the jaw or of the belly, and on a body shot the
         /// whole glove went in.</summary>
-        Vector3 OnSkin(Vector3 at, Vector3 way, float ball, bool high, bool guard)
+        Vector3 OnSkin(Vector3 at, Vector3 way, float ball, bool high, bool guard, float deeper = 0f)
         {
             if (Opponent == null || !Opponent.Valid) return at;
             const float Step = .02f;
-            float press = guard ? .012f : high ? -.010f : 0f, far = .42f * bodyScale, back = 0f, inside = -1f, clear = -1f;
+            // Build 008: a hook to the body meets the trunk from the side, where the round trunk this measures stands a few cm off the
+            // skin of the flank (every body hook stopped short, none went in): it may press that much further in
+            float press = guard ? .012f : high ? -.010f : deeper, far = .42f * bodyScale, back = 0f, inside = -1f, clear = -1f;
             Opponent.BuildTubes(guard);
             int first = high ? Opponent.headTube : 0;
             bool In(float m) => Opponent.Depth(at - way * (m + ball), ball, first) > press;

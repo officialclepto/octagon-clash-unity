@@ -4,7 +4,7 @@ using UnityEngine;
 namespace TBC.Octagon
 {
     public enum CareerPhase { HouseEntry, House, Regional, Pro, Retired }
-    public enum CareerAttr { Punching, HandSpeed, Kicking, KickSpeed, Footwork, Clinch, Takedowns, TakedownDefense, Ground, Cardio, Chin }
+    public enum CareerAttr { Punching, HandSpeed, Kicking, KickSpeed, Footwork, Clinch, Takedowns, TakedownDefense, Ground, Cardio, Chin, Submissions } // Build 008: Submissions
     public enum CareerSession { Boxing, Kickboxing, Defense, Wrestling, JiuJitsu, Conditioning, Sparring, Recovery, Media, WeightCut }
 
     /// <summary>
@@ -14,18 +14,18 @@ namespace TBC.Octagon
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // static tables are immutable
     public static class CareerData
     {
-        public const int AttrCount = 11;
+        public const int AttrCount = 12; // Build 008: 12 with SUBMISSIONS (saves with 11 are padded on load)
         public const int CreatePoints = 15, CreateMaxPerAttr = 10, MaxAttr = 99;
 
         public static readonly string[] AttrNames =
-            { "PUNCHING", "HAND SPEED", "KICKING", "KICK SPEED", "FOOTWORK", "CLINCH", "TAKEDOWNS", "TAKEDOWN DEFENCE", "GROUND GAME", "CARDIO", "CHIN" };
+            { "PUNCHING", "HAND SPEED", "KICKING", "KICK SPEED", "FOOTWORK", "CLINCH", "TAKEDOWNS", "TAKEDOWN DEFENCE", "GROUND GAME", "CARDIO", "CHIN", "SUBMISSIONS" };
         public static readonly string[] AttrHelp =
         {
             "Punch damage", "How fast punches land", "Kick damage", "How fast kicks land", "Movement speed",
             "Wins clinch exchanges and trips", "Takedown success", "Sprawls and stuffs takedowns", "Top control, passes, sweeps and escapes",
-            "Stamina recovery", "Resists head damage and knockdowns"
+            "Stamina recovery", "Resists head damage and knockdowns", "Armbars, chokes and the grip battle"
         };
-        static readonly float[] Weights = { 1.2f, 1f, 1f, .8f, .9f, .7f, .9f, 1f, .9f, 1f, 1f };
+        static readonly float[] Weights = { 1.2f, 1f, 1f, .8f, .9f, .7f, .9f, 1f, .9f, 1f, 1f, .8f };
 
         public static int Overall(int[] a)
         {
@@ -56,11 +56,11 @@ namespace TBC.Octagon
         {
             switch (style)
             {
-                //                          PUN HSP KIC KSP FTW CLI TKD TDD GRD CAR CHN
-                case "boxer":    return new[] { 60, 58, 40, 42, 56, 44, 38, 46, 38, 54, 54 };
-                case "muaythai": return new[] { 52, 50, 60, 56, 48, 58, 40, 48, 40, 56, 52 };
-                case "wrestler": return new[] { 46, 46, 40, 42, 48, 54, 62, 60, 56, 58, 50 };
-                default:         return new[] { 52, 52, 50, 50, 52, 48, 46, 50, 46, 54, 52 };
+                //                          PUN HSP KIC KSP FTW CLI TKD TDD GRD CAR CHN SUB
+                case "boxer":    return new[] { 60, 58, 40, 42, 56, 44, 38, 46, 38, 54, 54, 34 };
+                case "muaythai": return new[] { 52, 50, 60, 56, 48, 58, 40, 48, 40, 56, 52, 40 };
+                case "wrestler": return new[] { 46, 46, 40, 42, 48, 54, 62, 60, 56, 58, 50, 50 };
+                default:         return new[] { 52, 52, 50, 50, 52, 48, 46, 50, 46, 54, 52, 50 };
             }
         }
 
@@ -141,8 +141,8 @@ namespace TBC.Octagon
                 (CareerAttr.Footwork, 55), (CareerAttr.HandSpeed, 25), (CareerAttr.Chin, 22), (CareerAttr.TakedownDefense, 18)),
             S(CareerSession.Wrestling, "WRESTLING", "Shots, chains and sprawls against the cage", 15, .05f, TrainingDrill.None, true,
                 (CareerAttr.Takedowns, 70), (CareerAttr.TakedownDefense, 60), (CareerAttr.Clinch, 30)),
-            S(CareerSession.JiuJitsu, "JIU-JITSU", "Rolling: guard work, passing, sweeps and escapes", 13, .04f, TrainingDrill.None, true,
-                (CareerAttr.Ground, 72), (CareerAttr.TakedownDefense, 26), (CareerAttr.Clinch, 24)),
+            S(CareerSession.JiuJitsu, "JIU-JITSU", "Rolling: guard work, passing, escapes and submissions", 13, .04f, TrainingDrill.Grappling, true,
+                (CareerAttr.Ground, 64), (CareerAttr.Submissions, 60), (CareerAttr.TakedownDefense, 20), (CareerAttr.Clinch, 18)),
             S(CareerSession.Conditioning, "STRENGTH & CONDITIONING", "Sprints, circuits and neck work", 16, .01f, TrainingDrill.None, false,
                 (CareerAttr.Cardio, 75), (CareerAttr.Chin, 15), (CareerAttr.Footwork, 18)),
             S(CareerSession.Sparring, "SPARRING", "Live rounds: a bit of everything, and a risk of injury", 18, .07f, TrainingDrill.Sparring, true,

@@ -353,13 +353,13 @@ namespace TBC.Octagon
         }
 
         // ------------------------------------------------------------------ tale of the tape
-        public void SetTale(FighterDef a, FighterDef b, string eventLine, string billing, bool altA)
+        public void SetTale(FighterDef a, FighterDef b, string eventLine, string billing)
         {
             FighterDef[] f = { a, b };
             for (int i = 0; i < 2; i++)
             {
                 var d = f[i];
-                talePortrait[i].sprite = i == 0 && altA && !string.IsNullOrEmpty(d.altModel) ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                talePortrait[i].sprite = Portrait(d);
                 talePortrait[i].enabled = talePortrait[i].sprite != null;
                 FitName(taleName[i], string.IsNullOrEmpty(d.fullName) ? d.name : d.fullName, 58);
                 taleNick[i].text = string.IsNullOrEmpty(d.nickname) ? (d.Style != null ? d.Style.name.ToUpperInvariant() : "") : "“" + d.nickname.Trim('"', '“', '”') + "”";
@@ -367,7 +367,7 @@ namespace TBC.Octagon
             }
             taleEvent.text = eventLine;
             taleBilling.text = billing;
-            FillTape(a, b, altA);
+            FillTape(a, b);
         }
 
         /// <summary>t: seconds into the walkout. Red corner card first, blue second, then both with VS.</summary>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace TBC.Octagon
@@ -14,6 +15,13 @@ namespace TBC.Octagon
     ///
     /// Sizes come from each model's wrist, measured from its FBX in units of its forearm length (which the rig can measure from
     /// the bones at runtime), so the cuff sits snugly on slim and heavy arms alike.
+    ///
+    /// Build 008: real MMA gloves. The fist is modelled in Blender by Tools/make_mma_glove.py and read from
+    /// Resources/Octagon/Gloves/mma_glove.bytes: a padded knuckle pad with its seams, the bare fingers curled out from under it in the
+    /// fighter's own skin colour, the free thumb across them in its leather sleeve, and the grip bar in the palm. Its front is where
+    /// the old fist's was, so <see cref="Ball"/> still holds. Clepto's gloves say "Cash" (right) and "Out" (left) in black brush script
+    /// on a tan patch along the back of the hand, as on the gloves in his photo, drawn by the same script. Without the file the
+    /// code-built fist of Build 006 is used.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // the mesh cache is null-checked and rebuilt
     public sealed class FighterGloves
@@ -26,10 +34,29 @@ namespace TBC.Octagon
         static readonly Dictionary<string, float> WristRadius = new Dictionary<string, float>
         {
             { "ben", .19f }, { "blake", .19f }, { "cf_ath", .18f }, { "cf_fem", .17f }, { "cf_heavy", .24f }, { "cf_lean", .17f },
-            { "cf_mid", .20f }, { "chris", .18f }, { "clepto", .18f }, { "hayden", .17f }, { "james", .18f }, { "joseph", .16f },
+            { "cf_mid", .20f }, { "clepto", .18f }, { "hayden", .17f }, { "james", .18f }, { "joseph", .16f },
             { "justus", .22f }, { "shane", .14f }, { "tp", .21f },
         };
         const float DefaultWristRadius = .19f;
+
+        /// <summary>Build 008: the skin of each model's arms (sRGB), the median of its albedo there, measured by Tools/glove_skin_tone.py,
+        /// for the bare fingers.</summary>
+        static readonly Dictionary<string, Color> SkinTone = new Dictionary<string, Color>
+        {
+            { "ben", new Color(.808f, .580f, .471f) }, { "blake", new Color(.792f, .584f, .467f) }, { "cf_ath", new Color(.694f, .506f, .408f) },
+            { "cf_fem", new Color(.741f, .525f, .416f) }, { "cf_heavy", new Color(.698f, .502f, .412f) }, { "cf_lean", new Color(.698f, .518f, .424f) },
+            { "cf_mid", new Color(.718f, .506f, .408f) }, { "clepto", new Color(.851f, .608f, .463f) }, { "courtney", new Color(.851f, .596f, .439f) },
+            { "hayden", new Color(.875f, .678f, .557f) }, { "james", new Color(.804f, .573f, .459f) }, { "joseph", new Color(.776f, .549f, .427f) },
+            { "justus", new Color(.682f, .455f, .286f) }, { "shane", new Color(.847f, .624f, .525f) }, { "tp", new Color(.475f, .286f, .157f) },
+        };
+        static readonly Color DefaultSkinTone = new Color(.78f, .56f, .44f);
+
+        /// <summary>Build 008: words on the back of the hands, (right glove, left glove): facing him with his fists up each reads from the
+        /// wrist up to the knuckles, and the two together left to right.</summary>
+        static readonly Dictionary<string, (string right, string left)> Lettering = new Dictionary<string, (string, string)>
+        {
+            { "clepto", ("CASH", "OUT") },
+        };
 
         static Mesh fist, fistMirrored, cuff;
 
@@ -45,6 +72,7 @@ namespace TBC.Octagon
 
         readonly Hand[] hands = new Hand[2];
         readonly Material sourceMaterial;
+        readonly string modelKey;
         readonly List<Object> owned = new List<Object>();
         public bool Attached { get; private set; }
 
@@ -53,6 +81,7 @@ namespace TBC.Octagon
         public FighterGloves(Animator animator, string modelKey, Vector3 bindForward, Material source)
         {
             sourceMaterial = source;
+            this.modelKey = modelKey;
             float ratio = modelKey != null && WristRadius.TryGetValue(modelKey, out float r) ? r : DefaultWristRadius;
             for (int s = 0; s < 2; s++)
             {
@@ -89,14 +118,46 @@ namespace TBC.Octagon
             Attached = true;
             var glove = Leather(leather, .52f, "Glove leather");
             band = Leather(StrapColour(strap), .40f, "Glove strap");
+            bool modelled = Modelled.Load();
+            Material[] parts = null;
+            Dictionary<string, Material> ink = null;
+            (string right, string left) words = default;
+            if (modelled)
+            {
+                var skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
+                if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
+                skin.a = 1;
+                bool pale = leather.grayscale > .5f;
+                var byName = new Dictionary<string, Material>
+                {
+                    { "leather", glove },
+                    // matte: the fingers are thin tubes, nearly all of them seen at a grazing angle, and at the leather's sheen they mirrored the lit cage white
+                    { "skin", Leather(skin * .95f, .14f, "Glove fingers") },
+                    { "stitch", Leather(pale ? Color.Lerp(leather, Color.black, .55f) : Color.Lerp(leather, new Color(.86f, .85f, .82f), .75f), .20f, "Glove stitching") },
+                };
+                parts = Modelled.Parts.Select(p => byName.TryGetValue(p, out var m) ? m : glove).ToArray();
+                if (modelKey != null && Lettering.TryGetValue(modelKey, out words))
+                    ink = new Dictionary<string, Material> // as on his own gloves: black brush script on a tan patch
+                    {
+                        { "patch", Leather(new Color(.70f, .50f, .36f), .30f, "Glove patch") },
+                        { "letters", Leather(new Color(.05f, .045f, .045f), .40f, "Glove lettering") },
+                    };
+            }
             for (int s = 0; s < 2; s++)
             {
                 var h = hands[s];
                 h.hand.localScale = h.restScale * HandShrink;
                 bool shadows = true;
-                var f = Part(s == 0 ? "Glove L" : "Glove R", h.hand, Vector3.zero, h.fistRot, h.radius, Fist(h.mirrored), shadows, glove);
+                var f = modelled
+                    ? Part(s == 0 ? "Glove L" : "Glove R", h.hand, Vector3.zero, h.fistRot, h.radius, Modelled.Fist(h.mirrored), shadows, parts)
+                    : Part(s == 0 ? "Glove L" : "Glove R", h.hand, Vector3.zero, h.fistRot, h.radius, Fist(h.mirrored), shadows, glove);
                 var c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, Cuff(), shadows, glove, band);
                 owned.Add(f); owned.Add(c);
+                string key = s == 1 ? words.right : words.left;
+                var word = ink != null ? Modelled.Word(key) : null;
+                if (word != null)
+                    owned.Add(Part(s == 0 ? "Lettering L" : "Lettering R", h.hand, Vector3.zero, h.fistRot, h.radius, word, false,
+                        Modelled.WordParts(key).Select(p => ink.TryGetValue(p, out var m) ? m : glove).ToArray()));
             }
         }
 
@@ -165,6 +226,101 @@ namespace TBC.Octagon
         // ------------------------------------------------------------------ meshes
         // Glove space, in units of the wrist radius: +Z from the wrist joint toward the knuckles, +Y the back of the hand,
         // +X the thumb side (mirrored for the other hand).
+
+        /// <summary>Build 008: the glove modelled in Blender (Tools/make_mma_glove.py), read once and shared by every fighter.
+        /// The file: "OCGL", version 1, a count of meshes, then for each its name, its vertices and normals in glove space, and its
+        /// triangles per part ("leather", "skin", "stitch" or "letters"), all little-endian.</summary>
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // the meshes are null-checked and read again if they are gone
+        static class Modelled
+        {
+            static bool failed;
+            static Mesh fist, fistMirrored;
+            static readonly Dictionary<string, Mesh> words = new Dictionary<string, Mesh>();
+            static readonly Dictionary<string, string[]> wordParts = new Dictionary<string, string[]>();
+            public static string[] Parts = new string[0];
+
+
+            public static bool Load()
+            {
+                if (fist != null && fistMirrored != null) return true;
+                if (failed) return false;
+                failed = true; // until it is read
+                var asset = Resources.Load<TextAsset>("Octagon/Gloves/mma_glove");
+                if (asset == null) return false;
+                try
+                {
+                    using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(asset.bytes)))
+                    {
+                        var magic = r.ReadBytes(4);
+                        if (magic.Length != 4 || magic[0] != 'O' || magic[1] != 'C' || magic[2] != 'G' || magic[3] != 'L' || r.ReadInt32() != 1) return false;
+                        int meshes = r.ReadInt32();
+                        for (int m = 0; m < meshes; m++)
+                        {
+                            string name = Text(r);
+                            int n = r.ReadInt32();
+                            var v = new Vector3[n]; var nm = new Vector3[n];
+                            for (int i = 0; i < n; i++) v[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                            for (int i = 0; i < n; i++) nm[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                            int subCount = r.ReadInt32();
+                            var names = new string[subCount]; var tris = new int[subCount][];
+                            for (int k = 0; k < subCount; k++)
+                            {
+                                names[k] = Text(r);
+                                int c = r.ReadInt32();
+                                tris[k] = new int[c];
+                                for (int i = 0; i < c; i++) tris[k][i] = r.ReadInt32();
+                            }
+                            if (name == "fist")
+                            {
+                                Parts = names;
+                                fist = Make("Glove fist (MMA)", v, nm, tris, false);
+                                fistMirrored = Make("Glove fist (MMA, mirrored)", v, nm, tris, true);
+                            }
+                            else if (name.StartsWith("letters_")) { words[name.Substring(8)] = Make("Glove " + name, v, nm, tris, false); wordParts[name.Substring(8)] = names; }
+                        }
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[Octagon] the modelled glove could not be read, using the built one: " + e.Message);
+                    fist = fistMirrored = null;
+                }
+                finally { Resources.UnloadAsset(asset); }
+                failed = fist == null;
+                return !failed;
+            }
+
+            public static Mesh Fist(bool mirrored) => mirrored ? fistMirrored : fist;
+            public static Mesh Word(string word) => word != null && words.TryGetValue(word, out var m) ? m : null;
+            public static string[] WordParts(string word) => word != null && wordParts.TryGetValue(word, out var p) ? p : new string[0];
+
+            static string Text(System.IO.BinaryReader r) => System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32()));
+
+            /// <summary>The other hand's glove is the mirror image: X turned over, and with it the winding of every triangle.</summary>
+            static Mesh Make(string name, Vector3[] v, Vector3[] n, int[][] tris, bool mirrored)
+            {
+                var mesh = new Mesh { name = name };
+                if (mirrored)
+                {
+                    var mv = new Vector3[v.Length]; var mn = new Vector3[n.Length];
+                    for (int i = 0; i < v.Length; i++) { mv[i] = new Vector3(-v[i].x, v[i].y, v[i].z); mn[i] = new Vector3(-n[i].x, n[i].y, n[i].z); }
+                    v = mv; n = mn;
+                }
+                if (v.Length > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(v);
+                mesh.SetNormals(n);
+                mesh.subMeshCount = tris.Length;
+                for (int k = 0; k < tris.Length; k++)
+                {
+                    var t = tris[k];
+                    if (mirrored) { t = (int[])t.Clone(); for (int i = 0; i < t.Length; i += 3) { int x = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = x; } }
+                    mesh.SetTriangles(t, k, false);
+                }
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                return mesh;
+            }
+        }
 
         static Mesh Fist(bool mirrored)
         {

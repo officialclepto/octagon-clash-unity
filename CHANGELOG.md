@@ -1,4 +1,71 @@
 # Changes
+## Build 008 — Submissions 0.8.0 (preview branch `build-008/submissions`, from Build 007 `98e0ef6`)
+After the owner's Build 007 iPhone test: submissions with a grip battle, Clepto's one look with his photo pose, modelled MMA gloves, a real crowd, the owner's own blood splatters in local phone builds, and a tester overlay.
+
+### Submissions (`FightSim.Holds.cs`, `FighterState.cs`, `CpuBrain.cs`, `PoseSolver.Holds.cs`)
+- **SUB is on the KICK button** wherever a kick did nothing before (the button shows a padlock and says SUB):
+  - the **armbar** from the mount;
+  - the **rear-naked choke** from the back: a mounted fighter who turns away gives up the back, and GRAB takes it (a turtle ride, the choke on the knees);
+  - the **triangle** from the bottom of the guard, and with LEVEL held the **kimura**;
+  - the **guillotine** on the feet: on a head that came in low on a stuffed shot, or by the fighter held in the clinch.
+- **The grip battle** is a panel above the right-hand buttons, never a ring round the fighters:
+  - a needle sweeps a gauge; a tap (any button) while it is on the gold cranks the hold, or peels it for the one caught in it;
+  - a tap off the gold slips and locks the taps out for a moment, so mashing does not work;
+  - the two bars race, the attacker's to the tap and the defender's to the escape, and a thin line runs out with the time the hold has left (five seconds);
+  - the gold is wider for a better submission skill against a weaker ground game, and for a fresher, less hurt fighter;
+  - after a good tap the gold jumps away and the needle quickens;
+  - while it is up, "ARMBAR!" and the announcer's line stand beside it (in smaller letters where a 16:9 phone or a tablet leaves less room), and it goes the moment the hold is over.
+- An escape costs the attacker stamina and usually the position: out of the choke and the armbar both get up; out of the triangle and the kimura the top fighter passes to the mount; out of the guillotine they come apart. Holds cannot be chained.
+- The holds are posed in code on every body model (there are no paired clips), and they tighten with the attacker's bar and give with the defender's, so every good tap shows on the bodies:
+  - the back: the one who turned away gets onto hands and knees, the rider's hooks go in with a seatbelt grip;
+  - the rear-naked choke: both on their knees, the choking arm under the chin and the other hand behind the head, the hands of the one choked tearing at the forearm;
+  - the armbar: a leg over the face, lying back across the chest, the wrist held to the chest, the hips coming up;
+  - the triangle: a leg over the shoulder and the shin behind the neck, the other knee locked over the ankle;
+  - the kimura: sat up toward the arm, turning the hand up behind the back;
+  - the guillotine: the head under the arm, the forearm under the throat, hands clasped, the attacker arching back.
+- Every hold was measured on the skin of all 14 fighters, each against the next on the roster. The choking forearm lies 7 to 11 cm from the middle of the drawn neck: once the pose is drawn, the rig lays it there for every body, and the other hand goes with it. The kneeling knees are 4 to 5 cm over the mat at every leg length, and nothing goes deeper into the canvas than Build 007 allowed.
+- **The CPU** goes for holds by style (an all-rounder or a wrestler often, a Muay Thai fighter now and then, a boxer hardly ever) and fights the gauge with a skill that goes with the difficulty.
+- **The finish:** the one caught taps three times with the free hand where everybody can see it, in slow motion, with the light show; then the replay from two cameras. The results say **SUBMISSION · ARMBAR · ROUND 2** (and so on), and so does the career's news.
+- **Haptics:** a tap-out is a squeeze that rises, on iPhone with Core Haptics (`OctagonHaptics.mm`) and on Android with an amplitude waveform. No whooshes anywhere.
+
+### Career (`CareerData.cs`, `CareerEngine.cs`, `OctagonCareerUi.cs`, `OctagonFightDirector.Career.cs`)
+- A twelfth skill, **SUBMISSIONS**. A Build 007 save gets it on load from its ground game and style (save version 2).
+- A **JIU-JITSU** training session: a rolling drill against a wrestler, with its own XP.
+- Submissions count in the fight record, in the news and in the fights the career simulates without you (more of them for a grappler against a weak ground game).
+- The skill grid has twelve bars in smaller rows.
+
+### Clepto
+- One Clepto: the second look (chris) is gone, and so is the LOOK button in fighter select (RANDOM moved into its place).
+- His portrait and full-body pose come from the owner's photo, like everybody else's (`Tools/photo_cutout.py`, `Tools/photo_cards.py`).
+
+### MMA gloves (`FighterGloves.cs`, `Tools/make_mma_glove.py`, `Tools/glove_skin_tone.py`)
+- Every fighter wears a modelled open-finger MMA glove instead of the block: a padded knuckle pad over the back of the hand, domed on the outside, with seams; the fingers curled out from under it onto a grip bar, a thumb sleeve, a palm panel, and the wrist cuff as before. It is made in Blender by a script in the repo (`Tools/make_mma_glove.py`, about 4,000 triangles a hand) and stored in Git LFS.
+- The fingers are each fighter's own skin colour, measured from the model's texture.
+- **Clepto's gloves** say "Cash" (right) and "Out" (left) in black brush script on a tan patch along the back of the hand, like the gloves in his photo.
+- The punch contact was measured again with the new glove: the knuckles touch the jaw, chin, ribs and guard and stay on the skin. A body hook may press 2 cm into the trunk, because the trunk is round and stood off the flank.
+
+### Crowd (`CrowdAudio.cs`)
+- Real crowd recordings instead of synthesised noise: an arena bed, cheers, a roar and a rhythmic chant ("Free Crowd Cheering Sounds" by Gregor Quendel, CC BY 4.0; see `CREDITS.txt`, and the credit on the main menu's build line).
+- The room warms up with big shots, knockdowns, holds and finishes and cools down over several seconds; training is calmer; menus are quiet; MUTE turns it off.
+
+### Blood
+- "A little blood": the canvas stains use the owner's own Asset Store pack ("Blood splatter decal package", Standard EULA) in the phone builds made on the owner's PC. `Tools/local_blood.py` copies three of its splatters into the git-ignored `Assets/TBC/Octagon/Local/`; a clone from GitHub has the drawn stains as before. The blood setting still turns it off.
+
+### Tester overlay (`OctagonHudTester.cs`)
+- Five quick taps on the build line of the main menu (or F1) turn on an overlay for testing on the phone: frame rate, memory, the quality preset, the crowd, the fight state, both fighters, the ground position, the hold with both bars, and what the CPU is doing. It stays on until turned off.
+
+### Found by the robot (`OctagonHudHold.cs`, `OctagonHud.cs`, `Tools/robot/RobotPlayer.cs`)
+The robot that plays the built game by touch now also wins by an armbar and fights out of a choke. It found:
+- The grip panel stood in the middle at the top, where "REAR-NAKED CHOKE!", "ESCAPED THE REAR-NAKED CHOKE" and the announcer were written over it: it took the stick's side of the screen for buttons too. It now stands over the action buttons, and where an iPhone's notch and home bar leave no room above them it moves aside, off GRAB (`grip` lab: an iPhone, a 16:9 phone and a 4:3 tablet, each also with the notch).
+- "TAP ANY BUTTON AS THE NEEDLE CROSSES THE GOLD" stayed under the result after the tap.
+- From the back the plates said TOP · GUARD over the rider and ON BACK over the man on his hands and knees: now BACK CONTROL and BACK TAKEN.
+- Its own choke started at the bell, both fighters jumping from their corners into it; now TP takes Clepto down, mounts, Clepto turns away and TP takes the back, as in a fight.
+- The build information now gives the size of the APK file (it gave what went into it before compression, ten times as much).
+
+### Not in this build
+- The new Asset Store packs **Fighting Motions Vol1** and **Dead Bodies** were looked at and left out: the game already has the same motions from the owner's own library (knockdowns, getting up, stunned, victory), and second takes with other timing would undo the measured contact labs. They can come in a later build.
+- MapMagic 2, Mesh Baker, the car physics, PrimeTween and the pedestrian system are not for this game.
+
 ## Build 007 — Wow Factor 0.7.0 (preview branch `build-007/wow-factor`, from Build 006 `97dda13`)
 After the Build 006 phone test: the owner's arena and cage, ramp walkouts with a tale of the tape, ground and pound and the clinch rebuilt, parries, slips and power punches, fighters who circle, four touch layouts with a customizer, and hair and shorts in create-a-fighter. The research behind it is in `Docs/Research-Build007.md`.
 

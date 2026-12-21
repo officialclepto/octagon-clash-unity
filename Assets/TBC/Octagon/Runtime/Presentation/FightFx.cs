@@ -18,6 +18,11 @@ namespace TBC.Octagon
         readonly Texture2D dot, soft, splat, shaft;
         readonly Material decalMat, beamMat, showMat, showWhite;
         readonly List<Transform> decals = new List<Transform>();
+        readonly List<Renderer> decalRenderers = new List<Renderer>();
+        /// <summary>Build 008: the owner's own blood splatters (their Asset Store pack, written by Tools/local_blood.py into a git-ignored
+        /// folder), in the builds made on their PC. Without them the stains are the ones drawn here.</summary>
+        readonly List<Material> localStains = new List<Material>();
+        public int LocalStains => localStains.Count;
         readonly List<Transform> beams = new List<Transform>(), show = new List<Transform>();
         const int Fans = 8, PerFan = 3;
         const float ShowLength = 12f;
@@ -95,6 +100,15 @@ namespace TBC.Octagon
                 var stain = OctagonUtil.Primitive(PrimitiveType.Quad, "Canvas stain " + i, root, decalMat, false);
                 stain.SetActive(false);
                 decals.Add(stain.transform);
+                decalRenderers.Add(stain.GetComponent<Renderer>());
+            }
+            foreach (var tex in Resources.LoadAll<Texture2D>("OctagonLocal/Blood"))
+            {
+                tex.wrapMode = TextureWrapMode.Clamp;
+                var m = Own(new Material(decalMat));
+                m.name = "Canvas stain (" + tex.name + ")";
+                m.mainTexture = tex;
+                localStains.Add(m);
             }
 
             // haze shafts: one soft camera-facing card under each lighting-rig panel
@@ -233,6 +247,7 @@ namespace TBC.Octagon
             float r = CombatGeometry.Flat(floor).magnitude;
             if (r > Arena.FenceApothem - .2f) floor = CombatGeometry.Flat(floor).normalized * (Arena.FenceApothem - .2f);
             var t = decals[nextDecal];
+            if (localStains.Count > 0) decalRenderers[nextDecal].sharedMaterial = localStains[Mathf.Min(localStains.Count - 1, (int)R(0, localStains.Count))];
             nextDecal = (nextDecal + 1) % decals.Count;
             decalsUsed = Mathf.Min(decals.Count, decalsUsed + 1);
             t.gameObject.SetActive(true);

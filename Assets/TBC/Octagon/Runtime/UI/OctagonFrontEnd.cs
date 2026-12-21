@@ -50,7 +50,7 @@ namespace TBC.Octagon
         readonly RectTransform[,] statFill = new RectTransform[2, 4];
         readonly Image[] sidePlate = new Image[2];
         Text selTitle, selMode;
-        Btn sideBtn, lookBtn, roundsBtn, cpuBtn, startBtn, backBtn, randomBtn;
+        Btn sideBtn, roundsBtn, cpuBtn, startBtn, backBtn, randomBtn;
 
         // vs
         RectTransform vsLeft, vsRight, vsMid, feat;
@@ -83,8 +83,10 @@ namespace TBC.Octagon
             var seen = new HashSet<string>();
             void Add(string path, System.Type type) { if (seen.Add(path)) toRead.Enqueue((path, type)); }
             foreach (var f in fighters)
-                foreach (string key in new[] { string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait, f.altModel })
-                    if (!string.IsNullOrEmpty(key)) { Add("Portraits/" + key, typeof(Sprite)); Add("Poses/" + key, typeof(Sprite)); }
+            {
+                string key = string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait;
+                if (!string.IsNullOrEmpty(key)) { Add("Portraits/" + key, typeof(Sprite)); Add("Poses/" + key, typeof(Sprite)); }
+            }
             for (int round = 2; round <= 5; round++) Add("Cards/card_" + round, typeof(Texture2D));
         }
 
@@ -110,8 +112,6 @@ namespace TBC.Octagon
 
         /// <summary>Tests: has this picture been read ahead?</summary>
         public bool DebugHeld(Object picture) => picture != null && held.Contains(picture);
-        /// <summary>The portrait in the other look (LOOK on fighter select).</summary>
-        public Sprite AltPortrait(FighterDef f) => Spr("Portraits/" + f.altModel) ?? Portrait(f);
 
         Image Picture(Transform parent, string name, Sprite s, Vector2 anchor, Vector2 pos, Vector2 size, bool keepAspect = true)
         {
@@ -231,7 +231,10 @@ namespace TBC.Octagon
             featBlue = Big(feat, "", 28, TextAnchor.MiddleCenter, Color.white); Place(featBlue.rectTransform, new Vector2(.5f, 1), new Vector2(0, -114), new Vector2(FeatMiddle, 36));
             featInfo = Label(feat, "", 14, TextAnchor.MiddleCenter, new Color(.8f, .86f, .95f), FontStyle.Bold); Place(featInfo.rectTransform, new Vector2(.5f, 1), new Vector2(0, -146), new Vector2(FeatMiddle, 22));
             buildLabel = Label(mainRoot.transform, "", 14, TextAnchor.LowerRight, new Color(1, 1, 1, .55f), FontStyle.Normal);
-            Place(buildLabel.rectTransform, new Vector2(1, 0), new Vector2(-250, 18), new Vector2(440, 22));
+            Place(buildLabel.rectTransform, new Vector2(1, 0), new Vector2(-250, 27), new Vector2(440, 40)); // Build 008: two lines, the second credits the crowd recordings
+            // Build 008: five taps on the build line turn the tester overlay on or off (an invisible button: not in the menu's order)
+            var tester = MenuButton(mainRoot.transform, "", new Vector2(1, 0), new Vector2(-250, 27), new Vector2(440, 44), 10, "tester");
+            tester.idle = tester.active = new Color(0, 0, 0, 0); tester.bg.color = tester.idle;
 
             // ---------------------------------------------------------------- fighter select
             selTitle = Big(selectRoot.transform, "SELECT YOUR FIGHTER", 50, TextAnchor.MiddleCenter, Color.white);
@@ -267,8 +270,7 @@ namespace TBC.Octagon
                 }
             }
             sideBtn = MenuButton(selectRoot.transform, "PICKING: YOU", new Vector2(.5f, 0), new Vector2(-250, 40), new Vector2(240, 52), 22, "side");
-            randomBtn = MenuButton(selectRoot.transform, "RANDOM", new Vector2(.5f, 0), new Vector2(-50, 40), new Vector2(140, 52), 22, "random");
-            lookBtn = MenuButton(selectRoot.transform, "ALT LOOK", new Vector2(.5f, 0), new Vector2(110, 40), new Vector2(160, 52), 22, "look");
+            randomBtn = MenuButton(selectRoot.transform, "RANDOM", new Vector2(.5f, 0), new Vector2(-30, 40), new Vector2(140, 52), 22, "random");
             roundsBtn = MenuButton(selectRoot.transform, "3 ROUNDS", new Vector2(.5f, 0), new Vector2(-250, 102), new Vector2(240, 48), 20, "rounds");
             cpuBtn = MenuButton(selectRoot.transform, "CPU: NORMAL", new Vector2(.5f, 0), new Vector2(-30, 102), new Vector2(200, 48), 20, "difficulty");
             backBtn = MenuButton(selectRoot.transform, "BACK", new Vector2(0, 0), new Vector2(90, 40), new Vector2(140, 52), 22, "back");
@@ -446,13 +448,13 @@ namespace TBC.Octagon
             }
             selGrid.localScale = Vector3.one * s;
             selGrid.anchoredPosition = new Vector2(0, 160f * (1f - s));
-            foreach (var (b, x) in new[] { (sideBtn, -250f), (randomBtn, -50f), (lookBtn, 110f), (roundsBtn, -250f), (cpuBtn, -30f), (startBtn, 310f) })
+            foreach (var (b, x) in new[] { (sideBtn, -250f), (randomBtn, -30f), (roundsBtn, -250f), (cpuBtn, -30f), (startBtn, 310f) })
                 b.rt.anchoredPosition = new Vector2(x + shift, b.rt.anchoredPosition.y);
         }
 
         static float StatBar(float v) => Mathf.Clamp(.15f + (v - .88f) / .36f * .85f, .08f, 1f);
 
-        public void SetSelect(FighterDef[] roster, int p, int c, bool pickingOpponent, string mode, string rounds, string diff, bool altAvailable, bool alt)
+        public void SetSelect(FighterDef[] roster, int p, int c, bool pickingOpponent, string mode, string rounds, string diff)
         {
             while (tiles.Count < roster.Length)
             {
@@ -486,7 +488,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 var d = f[i];
-                bigPortrait[i].sprite = i == 0 && alt ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                bigPortrait[i].sprite = Portrait(d);
                 bigPortrait[i].enabled = bigPortrait[i].sprite != null;
                 FitName(selName[i], d.name, 36);
                 selNick[i].text = d.champion ? "LIGHTWEIGHT CHAMPION" : d.nickname;
@@ -502,20 +504,18 @@ namespace TBC.Octagon
             }
             sideBtn.label.text = pickingOpponent ? "PICKING: OPPONENT" : "PICKING: YOU";
             sideBtn.bg.color = sideBtn.idle = pickingOpponent ? new Color(.08f, .2f, .5f, .95f) : new Color(.5f, .07f, .1f, .95f);
-            lookBtn.visible = altAvailable; lookBtn.rt.gameObject.SetActive(altAvailable);
-            lookBtn.label.text = alt ? "LOOK: ALT" : "LOOK: MAIN";
             roundsBtn.label.text = rounds; cpuBtn.label.text = diff;
             selMode.text = mode;
         }
 
-        public void SetVersus(FighterDef a, FighterDef b, bool altA, string headline, string eventLine)
+        public void SetVersus(FighterDef a, FighterDef b, string headline, string eventLine)
         {
             FighterDef[] f = { a, b };
             for (int i = 0; i < 2; i++)
             {
                 var d = f[i];
                 // Build 007: the full-body picture stands tall behind the name; the portrait is the fallback
-                var pose = PoseArt(d, i == 0 && altA);
+                var pose = PoseArt(d);
                 var prt = vsPort[i].rectTransform;
                 if (pose != null)
                 {
@@ -525,7 +525,7 @@ namespace TBC.Octagon
                 }
                 else
                 {
-                    vsPort[i].sprite = i == 0 && altA ? Spr("Portraits/" + d.altModel) ?? Portrait(d) : Portrait(d);
+                    vsPort[i].sprite = Portrait(d);
                     prt.anchorMin = prt.anchorMax = new Vector2(.5f, 1); prt.pivot = new Vector2(.5f, .5f);
                     prt.anchoredPosition = new Vector2(0, -230); prt.sizeDelta = new Vector2(360, 450);
                 }

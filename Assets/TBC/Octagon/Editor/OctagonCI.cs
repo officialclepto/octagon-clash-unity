@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -431,6 +432,7 @@ namespace TBC.Octagon.Editor
             string[] ids = { "clepto", "tp", "sparring_mt", "sparring_wr" };
             int fights = 0, finishes = 0, decisions = 0, defensive = 0;
             var sum = new StringBuilder();
+            var subFights = new List<(string a, string b, FightResult res, FightStats sa, FightStats sb)>(); // Build 008
             for (int i = 0; i < ids.Length; i++)
                 for (int j = 0; j < ids.Length; j++)
                 {
@@ -438,21 +440,40 @@ namespace TBC.Octagon.Editor
                     var r = Soak(ids[i], ids[j], 100 + i * 10 + j, 60 * 60 * 6, out var brains);
                     fights++;
                     var res = r.sim.result;
-                    if (res != null && (res.method == FightMethod.KO || res.method == FightMethod.TKO)) finishes++; else decisions++;
+                    if (res != null && (res.method == FightMethod.KO || res.method == FightMethod.TKO || res.method == FightMethod.Submission)) finishes++; else decisions++;
                     var a = r.sim.f[0].stats; var b = r.sim.f[1].stats;
+                    subFights.Add((ids[i], ids[j], res, a, b));
                     defensive += a.evaded + b.evaded + a.checks + b.checks;
                     string when = res == null ? "" : $" R{res.round} {(int)(res.time / 60)}:{(int)(res.time % 60):00}";
                     sum.Append($"{ids[i],-12} vs {ids[j],-12} {(res == null ? "unfinished" : (res.winner < 0 ? "DRAW" : r.sim.f[res.winner].def.name) + " " + res.detail + when)}  " +
                                $"hp {r.sim.f[0].hp:0}-{r.sim.f[1].hp:0}  clinch/ground strikes {a.clinchStrikes + b.clinchStrikes}/{a.groundStrikes + b.groundStrikes}  " +
                                $"landed {a.landed}/{a.thrown} vs {b.landed}/{b.thrown}  kd {a.knockdowns}-{b.knockdowns}  td {a.takedowns}/{a.takedownAttempts}-{b.takedowns}/{b.takedownAttempts}  " +
-                               $"clinches {r.Count(FightEventType.ClinchStart)}  checks {a.checks}-{b.checks}  slips {a.evaded}-{b.evaded}\n");
+                               $"clinches {r.Count(FightEventType.ClinchStart)}  checks {a.checks}-{b.checks}  slips {a.evaded}-{b.evaded}  holds {a.subAttempts}-{b.subAttempts}  backs {a.backTakes}-{b.backTakes}\n");
                     Violations(r, $"soak {ids[i]} vs {ids[j]}");
                     Check(res != null, $"soak {ids[i]} vs {ids[j]} reaches a result");
-                    Check(a.thrown > 20 && b.thrown > 20, $"soak {ids[i]} vs {ids[j]}: both fighters engage ({a.thrown}/{b.thrown} thrown)");
+                    // Build 008: a hold can finish a fight inside the first minute, before anyone has thrown twenty; that says nothing about engaging
+                    bool early = res != null && res.round == 1 && res.time < 60f && res.method != FightMethod.Decision && res.method != FightMethod.Draw;
+                    Check(a.thrown > 20 && b.thrown > 20 || early, $"soak {ids[i]} vs {ids[j]}: both fighters engage ({a.thrown}/{b.thrown} thrown{(early ? $", over at {res.time:0} s by {res.detail}" : "")})");
                 }
             Info("CPU vs CPU (Normal, 3 x 90 s):\n" + sum);
             Info($"{finishes}/{fights} soak fights ended inside the distance, {decisions} went to the judges");
-            Check(decisions >= 2 && finishes >= 2, $"CPU fights have a mix of finishes and decisions ({finishes} finishes / {decisions} decisions)");
+            Info(SubSummary(subFights));
+            // Build 008: twelve fights are too few to judge how fights end (these twelve seeds give five submissions, sixty other fights
+            // gave eleven), so the mix is judged over the same twelve pairings three more times with other seeds
+            var ends = new Dictionary<FightMethod, int>();
+            int mixFights = 0, mixUnfinished = 0;
+            void Tally(FightResult res) { mixFights++; if (res == null) { mixUnfinished++; return; } ends.TryGetValue(res.method, out int n); ends[res.method] = n + 1; }
+            foreach (var x in subFights) Tally(x.res);
+            for (int set = 1; set <= 3; set++)
+                for (int i = 0; i < ids.Length; i++)
+                    for (int j = 0; j < ids.Length; j++)
+                        if (i != j) Tally(Soak(ids[i], ids[j], 100 + i * 10 + j + set * 1000, 60 * 60 * 6, out _).sim.result);
+            int Ends(params FightMethod[] ms) => ms.Sum(m => ends.TryGetValue(m, out int n) ? n : 0);
+            int mixFinishes = Ends(FightMethod.KO, FightMethod.TKO, FightMethod.Submission), mixJudges = mixFights - mixFinishes, mixSubs = Ends(FightMethod.Submission);
+            string mix = string.Join(", ", ends.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}")) + (mixUnfinished > 0 ? $", unfinished {mixUnfinished}" : "");
+            Info($"how {mixFights} CPU fights end (four sets of seeds): {mix}");
+            Check(mixJudges * 6 >= mixFights && mixFinishes * 6 >= mixFights, $"CPU fights have a mix of finishes and decisions ({mixFinishes} finishes / {mixJudges} to the judges in {mixFights} fights; this set {finishes} / {decisions})");
+            Check(mixSubs * 20 >= mixFights && mixSubs * 10 <= mixFights * 3, $"CPU fights: holds finish some fights, not most ({mixSubs} of {mixFights}, {mixSubs * 100 / Mathf.Max(1, mixFights)} %; Build 008 aims for 5 to 30 %)");
             Check(defensive > 0, $"CPUs slip and check during fights ({defensive} slips + checks)");
 
             // Pads / defense drills run without violations.
@@ -473,6 +494,7 @@ namespace TBC.Octagon.Editor
             }
 
             RunBuild005Tests();
+            SubmissionTests(); // Build 008
         }
 
         static Rig Soak(string a, string b, int seed, int maxTicks, out CpuBrain[] brains)

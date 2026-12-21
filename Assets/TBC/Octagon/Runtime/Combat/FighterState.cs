@@ -6,8 +6,12 @@ namespace TBC.Octagon
     public enum FighterMode
     {
         Neutral, Attack, Slip, Check, Hitstun, Blockstun, ClinchEntry, Clinch, Shoot, Sprawl, Stuffed,
-        Takedown, Ground, Knockdown, GetUp, KO, Victory
+        Takedown, Ground, Knockdown, GetUp, KO, Victory,
+        Submission // Build 008: both fighters, for as long as a hold lasts (FightSim.hold has the grip battle)
     }
+
+    /// <summary>Build 008: the five holds. None = no hold.</summary>
+    public enum SubHold { None, RearNaked, Armbar, Triangle, Kimura, Guillotine }
 
     public enum GuardLevel { None, High, Low }
     public enum GrappleRole { None, Dominant, Controlled, Top, Bottom }
@@ -49,6 +53,7 @@ namespace TBC.Octagon
     {
         public int thrown, landed, blocked, evaded, counters, checks, knockdowns, takedowns, takedownAttempts, sprawls;
         public int bestCombo, combo, feints, clinchStrikes, groundStrikes, headLanded, bodyLanded, legLanded;
+        public int subAttempts, subs, backTakes; // Build 008
         public float damage, controlTime;
         public float Accuracy => thrown > 0 ? (float)landed / thrown : 0f;
     }
@@ -116,6 +121,16 @@ namespace TBC.Octagon
         public bool strikeHeldNow;
         public float chargeHold = -1f, power, chargeLag;
         public bool Charging => move != null && chargeHold >= FightSim.PowerThreshold && strikeHeldNow && moveTime < Startup;
+        // Build 008 submissions. Both fighters carry the hold they are in, so the replay and the poses need nothing else: which hold, who
+        // has it on, how deep it is cranked and how far it has been peeled (0..1), seconds since the tap (-1 = no tap), the arm it goes
+        // after (+1 the defender's right, -1 the left), and after a hold that failed, how long before the next one.
+        public SubHold hold;
+        public int holdBy = -1;
+        public float holdDepth, holdPeel, holdTap = -1f;
+        public int holdSide = 1;
+        public float subCooldown;
+        public bool InHold => mode == FighterMode.Submission && hold != SubHold.None;
+        public bool HoldAttacker => hold != SubHold.None && holdBy == index;
 
         public FightStats stats;
         public float roundDamageDealt;
@@ -153,6 +168,7 @@ namespace TBC.Octagon
             role = o.role; grappleCooldown = o.grappleCooldown; groundUnanswered = o.groundUnanswered; groundUnansweredTimer = o.groundUnansweredTimer;
             strikeHand = o.strikeHand; strikeBody = o.strikeBody; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
+            hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
             stats = o.stats; roundDamageDealt = o.roundDamageDealt; roundSigLanded = o.roundSigLanded;
             roundKnockdownsScored = o.roundKnockdownsScored; roundTakedowns = o.roundTakedowns; roundControl = o.roundControl;
         }
@@ -162,7 +178,10 @@ namespace TBC.Octagon
     {
         Hit, Blocked, Whiff, Evaded, Checked, Counter, Feint, Knockdown, KO, TKO, ClinchStart, ClinchBreak, ClinchReversal,
         TakedownAttempt, TakedownLanded, Sprawled, GroundPass, Sweep, StandUp, RoundStart, RoundEnd, FightEnd, Callout, Bell, StanceSwitch,
-        PowerShot, Parry // Build 007: a loaded punch is released; a block timed into the punch knocks it away
+        PowerShot, Parry, // Build 007: a loaded punch is released; a block timed into the punch knocks it away
+        // Build 008: a hold goes on, a tap in the gold cranks it (attacker) or peels it (defender), a tap off the gold slips, the hold
+        // is escaped or survived, the defender taps, a mounted fighter turns away, and the top fighter takes the back
+        SubAttempt, SubCrank, SubDefend, SubSlip, SubEscape, SubTap, TurnAway, BackTake
     }
 
     public struct FightEvent

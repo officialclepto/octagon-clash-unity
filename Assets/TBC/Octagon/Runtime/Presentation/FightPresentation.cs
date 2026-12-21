@@ -68,6 +68,8 @@ namespace TBC.Octagon
             float want = Mathf.Clamp(2.95f + sep * .85f, 3.3f, 5.6f);
             float height = 1.5f, lookY = headTop * .5f + .14f;
             if (clinch) { want = 3.2f; height = 1.5f; }
+            bool held = a.mode == FighterMode.Submission;
+            if (held && ground == null) { want = 3.2f; height = 1.5f; lookY = 1.05f; } // Build 008: the guillotine
             if (grounded)
             {
                 // the kneeling fighter's head stays under the callouts. A takedown is framed standing first and follows the two of them down
@@ -75,6 +77,7 @@ namespace TBC.Octagon
                 want = Mathf.Lerp(want, 3.1f, low); height = Mathf.Lerp(height, 1.9f, low); lookY = Mathf.Lerp(lookY, .56f, low);
             }
             if (down) { lookY = Mathf.Min(lookY, .75f); }
+            if (held) want = Mathf.Lerp(want, want * .84f, CombatGeometry.Smooth(a.modeTime / 2.5f)); // Build 008: the camera leans in on a hold
 
             Vector3 baseDir = perp * side;
             if (shot == Shot.Broadcast)
@@ -194,9 +197,9 @@ namespace TBC.Octagon
                 case Shot.Finish:
                 {
                     // a low, slow move round the finish while it plays in slow motion, planned on the cut
-                    var won = a.IsDown ? b : a; var lost = a.IsDown ? a : b;
+                    var won = finishWinner == 0 ? a : finishWinner == 1 ? b : a.IsDown ? b : a; var lost = won == a ? b : a;
                     if (!init || shot != lastShot || shotTime + 1e-4f < lastShotTime) PlanFinish(won, lost, init ? CombatGeometry.Flat(pos - mid) : perp * side);
-                    float way = CombatGeometry.Smooth(shotTime / FinishMove), fell = lost.offMat != GrappleRole.None ? 1f : CombatGeometry.Smooth(lost.modeTime / 1.1f);
+                    float way = CombatGeometry.Smooth(shotTime / FinishMove), fell = lost.offMat != GrappleRole.None || lost.mode == FighterMode.Submission ? 1f : CombatGeometry.Smooth(lost.modeTime / 1.1f);
                     Vector3 body = lost.pos + finishLies * (.35f * fell);
                     target = FinishSpot(won.pos, body, Vector3.Slerp(finishFrom, finishTo, way), way);
                     Vector3 eye = target;
@@ -230,7 +233,7 @@ namespace TBC.Octagon
                     {
                         var s = i == 0 ? a : b;
                         float off = Mathf.Max(1f, CombatGeometry.Flat(s.pos - target).magnitude);
-                        float tall = s.mode == FighterMode.Ground ? (s.role == GrappleRole.Top ? 1.45f : .6f) : s.IsDown ? Topples(s) : s.mode == FighterMode.Victory ? Mathf.Lerp(1.92f, 2.45f, CombatGeometry.Smooth(s.modeTime / .7f)) : 1.92f;
+                        float tall = s.mode == FighterMode.Submission ? HoldTall(s, out _) : s.mode == FighterMode.Ground ? (s.role == GrappleRole.Top ? 1.45f : .6f) : s.IsDown ? Topples(s) : s.mode == FighterMode.Victory ? Mathf.Lerp(1.92f, 2.45f, CombatGeometry.Smooth(s.modeTime / .7f)) : 1.92f;
                         up = Mathf.Max(up, Mathf.Atan((tall * s.Scale - target.y) / off)); foot = Mathf.Min(foot, -Mathf.Atan(target.y / off));
                     }
                     fov = Fit(up, foot, .80f, .78f, 0f, cam.aspect, 40f, 60f, out float rise);
@@ -357,6 +360,7 @@ namespace TBC.Octagon
         void PlanFinish(FighterState won, FighterState lost, Vector3 nowDir)
         {
             Vector3 rest = FightSim.FallsTo(lost, out Vector3 head), front = won.Forward, line = CombatGeometry.RightOf(front);
+            if (lost.mode == FighterMode.Submission) { rest = lost.pos; head = lost.pos + CombatGeometry.Flat(won.pos - lost.pos).normalized * (.5f * lost.Scale); } // Build 008: tapped, in the hold
             finishLies = CombatGeometry.Flat(head - rest);
             float now = Mathf.Sign(Vector3.Dot(nowDir, line)), best = float.MinValue;
             for (int az = 0; az < 360; az += 15)
@@ -370,7 +374,7 @@ namespace TBC.Octagon
                     for (int i = 0; i < 4; i++)
                     {
                         float t = i / 3f, down = i == 0 ? 0f : i == 1 ? .25f : i == 2 ? .7f : 1f;
-                        if (lost.offMat != GrappleRole.None) down = 1f;
+                        if (lost.offMat != GrappleRole.None || lost.mode == FighterMode.Submission) down = 1f;
                         Vector3 dir = Vector3.Slerp(from, to, CombatGeometry.Smooth(t)), hips = Vector3.Lerp(lost.pos, rest, down), body = hips + finishLies * (.35f * down), stands = i < 2 ? won.pos : winnerGoes;
                         Vector3 eye = FinishSpot(stands, body, dir, t), toWon = CombatGeometry.Flat(stands - eye), toBody = CombatGeometry.Flat(body - eye);
                         float close = Mathf.Min(toBody.magnitude, Mathf.Min(CombatGeometry.Flat(hips + finishLies * down - eye).magnitude, CombatGeometry.Flat(hips - finishLies * down - eye).magnitude));
@@ -385,7 +389,23 @@ namespace TBC.Octagon
         }
         static readonly float[] FinishTurns = { -60f, -40f, 40f, 60f };
         /// <summary>How high a fighter who goes down still reaches (for 1.8 m): the head stays up for the first half second of the fall.</summary>
-        static float Topples(FighterState s) => s.offMat != GrappleRole.None ? .5f : Mathf.Lerp(1.95f, .45f, CombatGeometry.Smooth((s.modeTime - .5f) / .55f));
+        static float Topples(FighterState s) => s.mode == FighterMode.Submission ? HoldTall(s, out _) : s.offMat != GrappleRole.None ? .5f : Mathf.Lerp(1.95f, .45f, CombatGeometry.Smooth((s.modeTime - .5f) / .55f));
+
+        /// <summary>Build 008: how high a body in a hold reaches (for 1.8 m), and whether it lies along the mat.</summary>
+        static float HoldTall(FighterState s, out bool lying)
+        {
+            bool att = s.HoldAttacker;
+            switch (s.hold)
+            {
+                case SubHold.Guillotine: lying = false; return att ? 1.96f : 1.25f;
+                case SubHold.RearNaked: lying = false; return att ? 1.32f : 1.16f;
+                case SubHold.Armbar: lying = true; return .55f;
+                case SubHold.Triangle: lying = true; return att ? .75f : .95f;
+                default: lying = true; return att ? .85f : 1.25f;
+            }
+        }
+        /// <summary>Build 008: who won, for the finish shot (-1: the one who is not down).</summary>
+        public int finishWinner = -1;
         const float FinishHeight = .55f;
 
         static Vector3 FinishSpot(Vector3 won, Vector3 body, Vector3 dir, float way) =>
@@ -447,6 +467,7 @@ namespace TBC.Octagon
             if (n + 6 > keys.Length) return;
             bool lying = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.IsDown;
             float h = !lying ? 1.80f * s.Scale + .16f : s.mode == FighterMode.Ground && s.role == GrappleRole.Top ? 1.38f * s.Scale : 1.15f * s.Scale;
+            if (s.mode == FighterMode.Submission) h = (HoldTall(s, out lying) + .1f) * s.Scale; // Build 008
             if (s.mode == FighterMode.Takedown) h = Mathf.Lerp(1.80f * s.Scale + .16f, h, Lowered(s));
             float reach = lying ? .95f : .45f;
             keys[n++] = s.pos + Vector3.up * .03f;
@@ -498,7 +519,7 @@ namespace TBC.Octagon
         public const float Master = .6f;
         readonly AudioSource[] pool = new AudioSource[12];
         int next;
-        readonly AudioClip punch, heavy, body, kick, block, bell, thud, check, boom;
+        readonly AudioClip punch, heavy, body, kick, block, bell, thud, check, boom, slap;
         readonly List<AudioClip> clips = new List<AudioClip>();
         public bool Muted;
 
@@ -516,6 +537,7 @@ namespace TBC.Octagon
             check = Make("check", .14f, (t, n) => Mathf.Exp(-t * 35f) * (.5f * n(rnd) + .6f * Mathf.Sin(2 * Mathf.PI * 140f * t)));
             thud = Make("thud", .40f, (t, n) => Mathf.Exp(-t * 9f) * (.35f * n(rnd) * Mathf.Exp(-t * 20f) + Mathf.Sin(2 * Mathf.PI * 52f * t)));
             boom = Make("boom", 1.6f, (t, n) => Mathf.Exp(-t * 2.4f) * (.9f * Mathf.Sin(2 * Mathf.PI * (52f - t * 14f) * t) + .25f * n(rnd) * Mathf.Exp(-t * 12f)));
+            slap = Make("slap", .07f, (t, n) => Mathf.Exp(-t * 75f) * (.85f * n(rnd) + .25f * Mathf.Sin(2 * Mathf.PI * 330f * t))); // Build 008: a hand slapping skin or canvas
             bell = Make("bell", 1.8f, (t, n) => Mathf.Exp(-t * 2.2f) * (.55f * Mathf.Sin(2 * Mathf.PI * 880f * t) + .30f * Mathf.Sin(2 * Mathf.PI * 2420f * t) * Mathf.Exp(-t * 3f) + .18f * Mathf.Sin(2 * Mathf.PI * 4750f * t) * Mathf.Exp(-t * 6f)));
         }
 
@@ -553,6 +575,8 @@ namespace TBC.Octagon
 
         /// <summary>Build 007: a body lands on the canvas.</summary>
         public void Mat(float vol, float pan) => Play(thud, vol, 1f, pan);
+        /// <summary>Build 008: one slap of a hand that taps out.</summary>
+        public void Tap(float pan) => Play(slap, .42f, 1f, pan);
         /// <summary>Walkout / finish sub boom.</summary>
         public void Boom(float vol = .7f) => Play(boom, vol, 1f);
         /// <summary>Stereo position of a world point on screen (-1 left .. 1 right).</summary>
@@ -582,6 +606,10 @@ namespace TBC.Octagon
                 // Build 007: a parry is a sharp leather slap; releasing a loaded punch is a short grunt of a stamp
                 case FightEventType.Parry: Play(check, .7f, 1.3f, pan); Play(block, .45f, 1.45f, pan); break;
                 case FightEventType.PowerShot: Play(thud, .28f, 1.55f, pan); break;
+                // Build 008: a hold is grabbed and locked on; the tap-out ends on the finish boom (the taps themselves come from the hand, see FighterView)
+                case FightEventType.SubAttempt: Play(block, .32f, .7f, pan); break;
+                case FightEventType.BackTake: Play(block, .28f, .8f, pan); break;
+                case FightEventType.SubTap: Play(boom, .55f); break;
             }
         }
 

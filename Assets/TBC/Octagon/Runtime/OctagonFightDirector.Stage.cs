@@ -32,7 +32,7 @@ namespace TBC.Octagon
             var def = new FighterDef
             {
                 id = PreviewId, name = (string.IsNullOrEmpty(spec.last) ? spec.first : spec.last).ToUpperInvariant(), nickname = spec.nickname,
-                model = spec.model, portrait = spec.model, altModel = "", height = CareerData.BodyHeight(spec.model), stance = spec.stance,
+                model = spec.model, portrait = spec.model, height = CareerData.BodyHeight(spec.model), stance = spec.stance,
                 fullName = (spec.first + " " + spec.last).Trim().ToUpperInvariant(), hometown = spec.hometown, placeholderIdentity = true,
             };
             CareerEngine.ApplyLook(def, spec.hair, spec.hairColor, spec.shorts, spec.trim, spec.shortsStyle);
@@ -183,7 +183,7 @@ namespace TBC.Octagon
             else
             {
                 views[0].Destroy();
-                views[0] = new FighterView(transform, Sim.f[0].def, mats, true, false, made);
+                views[0] = new FighterView(transform, Sim.f[0].def, mats, true, made);
                 Face();
                 stageFresh = snap = true;
             }

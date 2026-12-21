@@ -1,0 +1,38 @@
+Octagon Clash (Unity preview) - credits for material made by other people
+========================================================================
+
+Crowd sound (Build 008)
+-----------------------
+"Free Crowd Cheering Sounds" by Gregor Quendel
+Source:  https://opengameart.org/content/free-crowd-cheering-sounds
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+         https://creativecommons.org/licenses/by/4.0/
+
+Changes made for the game: six short pieces were cut from tracks 02, 03, 04, 06,
+08 and 10 of the pack, faded, levelled and saved as Ogg Vorbis (the arena bed
+was made into a seamless loop). They are in
+Assets/TBC/Octagon/Resources/Octagon/Audio/Crowd/:
+
+  crowd_bed.ogg         track 10 "Ambience", 14 s to 31 s, looped
+  crowd_roar.ogg        track 02 "Strong cheering and soft rhythmic cheering", 4 s to 14 s
+  crowd_cheer_big.ogg   track 03 "Strong cheering - I", 5.5 s to 13.5 s
+  crowd_cheer.ogg       track 04 "Strong cheering - II - Short", 5 s to 11.5 s
+  crowd_cheer_soft.ogg  track 06 "Soft cheering - II", 3 s to 10.5 s
+  crowd_chant.ogg       track 08 "Rhythmic cheering", 5 s to 14 s
+
+The game also names the author on the main menu ("Crowd sound: Gregor Quendel,
+CC BY 4.0").
+
+Blood on the canvas (local phone builds only)
+---------------------------------------------
+The phone builds made on the owner's PC use three splatters from the owner's own
+Unity Asset Store purchase "Blood splatter decal package" (NorSat Entertainment,
+Asset Store Standard EULA). Tools/local_blood.py copies them into the git-ignored
+folder Assets/TBC/Octagon/Local/; they are not part of this repository, and a
+build without them draws its own stains.
+
+Everything else
+---------------
+The fighters, art, logos, app icons and theme song are the owner's own (see
+README). All other sounds are synthesised in code at startup (FightAudio).
+Asset Store packs used for local phone builds are not part of this repository.

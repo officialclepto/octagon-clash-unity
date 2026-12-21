@@ -73,6 +73,13 @@ namespace TBC.Octagon.Editor
                     // swap_<scene>: the same scene with the roles swapped (the smaller Clepto on top of the bigger TP)
                     if (filter != null && filter.Any(f => f.StartsWith("swap_"))) GroundLab(dir, cam, rt, "clepto", "tp", "swap_");
                     if (Want("clinch")) ClinchLab(dir, cam, rt, "clepto", "tp");
+                    if (Want("holds")) { HoldLab(dir, cam, rt, "clepto", "tp"); hudRef = null; Lap("holds"); } // Build 008
+                    if (Want("gloves")) { GloveLab(dir, cam, rt, filter != null && filter.Contains("gloves_diag")); hudRef = null; Lap("gloves"); } // Build 008
+                    if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
+                    if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
+                    if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
+                    if (filter != null && filter.Contains("holds_swap")) { HoldLab(dir, cam, rt, "tp", "clepto", "swap_"); hudRef = null; Lap("holds swapped"); }
+                    if (filter == null || filter.Contains("holds_all")) { HoldsEverySkin(dir, cam, rt); hudRef = null; Lap("holds on every skin"); } // Build 008
                     if (filter != null && filter.Contains("knee")) { KneeBuild007(dir, cam, rt, true); hudRef = null; Lap("knee"); }
                     if (filter != null && filter.Any(f => f.StartsWith("kicks"))) { KickBuild007(dir, cam, rt, true); hudRef = null; Lap("kicks"); }
                     if (filter != null && filter.Contains("punches")) { PunchBuild007(dir, cam, rt, true); hudRef = null; Lap("punches"); }
@@ -542,6 +549,7 @@ namespace TBC.Octagon.Editor
         /// pale square it is drawn on. On the desktop's profile and the phone's, in the light and in the fighters' shadows.</summary>
         static void StainBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt, bool film)
         {
+            Info($"stains: {(dir.DebugFx.LocalStains > 0 ? $"the owner's own splatter pack ({dir.DebugFx.LocalStains} textures, a local build)" : "drawn by the game (no local pack)")}"); // Build 008
             foreach (bool phone in new[] { false, true })
             {
                 dir.DebugStartFight(0, 0, 4); Settle(dir, 1.2f); Drive(dir, 20, t => default, null);
@@ -854,9 +862,8 @@ namespace TBC.Octagon.Editor
         /// every 10 degrees (0 = the front, 90 = their right), as high as the belt covers there, in centimetres at scale 1.</summary>
         static void WaistsBuild007(OctagonFightDirector dir)
         {
-            for (int n = 0; n <= dir.Data.fighters.Length; n++)
+            for (int i = 0; i < dir.Data.fighters.Length; i++)
             {
-                int i = n % dir.Data.fighters.Length; dir.DebugAltLook(n > i); // the last one is Clepto's other look
                 if (!Celebrate(dir, i, 1.2f)) { Fail($"waists: {dir.Data.fighters[i].id} never celebrated"); continue; }
                 var v = dir.DebugView(0); var w = dir.Sim.f[0]; float k = w.Scale;
                 if (!ChampionBelt.Pelvis(v, out var o, out var up, out var f)) { Fail("waists: no fighter models"); return; }
@@ -874,16 +881,14 @@ namespace TBC.Octagon.Editor
                         }
                 Info($"waist {v.ModelKey}: scale {k:0.000}, tilt {Vector3.Angle(up, Vector3.up):0}, turned {Vector3.SignedAngle(w.Forward, f, Vector3.up):0}:" + string.Concat(far.Select(q => $" {q * 100:0.0}")));
             }
-            dir.DebugAltLook(false);
         }
 
         /// <summary>"-labMoves shapes": how wide and how deep every body is in its stance, on the skin, for AnimatedFighterRig.ShapeOf.</summary>
         static void ShapesBuild007(OctagonFightDirector dir)
         {
             float Share(List<float> l, float q) { if (l.Count == 0) return 0; l.Sort(); return l[Mathf.Clamp((int)(l.Count * q), 0, l.Count - 1)]; }
-            for (int n = 0; n <= dir.Data.fighters.Length; n++)
+            for (int i = 0; i < dir.Data.fighters.Length; i++)
             {
-                int i = n % dir.Data.fighters.Length; dir.DebugAltLook(n > i);
                 dir.DebugStartFight(0, i, (i + 1) % dir.Data.fighters.Length); Settle(dir, 2f);
                 var v = dir.DebugView(0); float k = dir.Sim.f[0].Scale;
                 if (v?.rig == null) { Fail("shapes: no fighter models"); return; }
@@ -943,7 +948,6 @@ namespace TBC.Octagon.Editor
                 Info($"fit {v.ModelKey}: {fit}");
                 Info($"shape case \"{v.ModelKey}\": return new[] {{ {string.Join(", ", cm.Select((c, j) => (c * 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "f"))} }};");
             }
-            dir.DebugAltLook(false);
         }
 
         /// <summary>Build 007: the belt of a new champion goes round the waist of every body: on the skin, neither in it nor off it, while they celebrate.
@@ -951,10 +955,10 @@ namespace TBC.Octagon.Editor
         static void BeltBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt, bool film)
         {
             var tiles = new List<Color32[]>(); int count = 0, good = 0; string bad = ""; float most = 0, loose = 0, lean = 0; string mostWho = "", looseWho = "", leanWho = "";
-            for (int n = 0; n <= dir.Data.fighters.Length; n++)
+            for (int i = 0; i < dir.Data.fighters.Length; i++)
             {
-                int i = n % dir.Data.fighters.Length; dir.DebugAltLook(n > i); count++;
-                string who = n > i ? dir.Data.fighters[i].altModel : dir.Data.fighters[i].model;
+                count++;
+                string who = dir.Data.fighters[i].model;
                 if (!Celebrate(dir, i, .4f)) { bad += $" {who}: never celebrated;"; continue; }
                 dir.DebugCeremony(false, true, 0);
                 var belt = dir.DebugBelt; var v = dir.DebugView(0); var w = dir.Sim.f[0];
@@ -999,7 +1003,7 @@ namespace TBC.Octagon.Editor
                 if (tilt > lean) { lean = tilt; leanWho = who; }
                 if (sunk < .05f && off < .02f && tilt < 14f) good++; else bad += $" {who}: {sunk * 100:0} % under the skin, {off * 100:0.0} cm off, tilted {tilt:0};";
             }
-            dir.DebugAltLook(false); dir.DebugClearCeremony();
+            dir.DebugClearCeremony();
             if (film && tiles.Count > 0) WriteTiles("belt", tiles, rt.width, rt.height, 6);
             Check(good == count, $"title belt: round the waist of {good} of {count} bodies, on the skin while they celebrate (at most {most * 100:0} % under it: {mostWho}; {loose * 100:0.0} cm off: {looseWho}; tilted {lean:0}: {leanWho}){bad}");
         }
@@ -1008,18 +1012,16 @@ namespace TBC.Octagon.Editor
         static void BodiesBuild007(OctagonFightDirector dir, Camera cam, RenderTexture rt)
         {
             var tiles = new List<Color32[]>(); int sheet = 0, n = dir.Data.fighters.Length;
-            for (int k = 0; k <= n; k++)
+            for (int i = 0; i < n; i++)
             {
-                int i = k % n; dir.DebugAltLook(k > i);
                 dir.DebugStartFight(0, i, (i + 1) % n); Settle(dir, 3.2f); Drive(dir, 20, t => default, t => default);
                 var s = dir.Sim.f[0]; var v = dir.DebugView(0); float sc = s.Scale;
                 Vector3 at = CombatGeometry.Flat(s.pos), head = v.Bone(HumanBodyBones.Head).position, face = CombatGeometry.Flat(head);
                 tiles.Add(SideView(cam, rt, face, (s.Forward * .62f + s.Right * -.42f) * sc, head.y + .06f, head.y + .05f, 30));
                 foreach (var (f, r) in new[] { (1.2f, -.9f), (-1.1f, -.9f), (-1.1f, .9f) }) tiles.Add(SideView(cam, rt, at, (s.Forward * f + s.Right * r) * sc, 1.45f * sc, 1.18f * sc, 46));
-                if (tiles.Count < 20 && k < n) continue;
+                if (tiles.Count < 20 && i < n - 1) continue;
                 WriteTiles($"bodies_{++sheet}", tiles, rt.width, rt.height, 4); tiles.Clear();
             }
-            dir.DebugAltLook(false);
         }
 
         /// <summary>Build 007: reversals on the mat: the hip bump out of the guard and the bridge and roll out of the mount, with the bigger fighter on
@@ -1728,23 +1730,21 @@ namespace TBC.Octagon.Editor
         /// fight stance, cut out). They go to pose_&lt;key&gt;.png in the CI folder; copy them to Resources/Octagon/UI/Poses.</summary>
         static void PosePictures(OctagonFightDirector dir)
         {
-            foreach (var (id, alt) in new[] { ("clepto", false), ("clepto", true), ("sparring_mt", false), ("sparring_wr", false), ("sparring_ath", false), ("sparring_mid", false), ("sparring_fem", false) })
+            foreach (var id in new[] { "sparring_mt", "sparring_wr", "sparring_ath", "sparring_mid", "sparring_fem" }) // Build 008: Clepto has the owner's photo now
             {
                 int i = Array.FindIndex(dir.Data.fighters, f => f.id == id);
                 if (i < 0) { Fail("pose pictures: no fighter " + id); continue; }
                 var d = dir.Data.fighters[i];
-                dir.DebugAltLook(alt);
                 dir.DebugStartFight(0, i, i == 0 ? 1 : 0);
                 Settle(dir, 1f);
                 var picture = dir.DebugPosePicture(0);
-                string key = alt ? d.altModel : d.portrait;
+                string key = d.portrait;
                 if (picture == null) { Fail("pose pictures: " + key); continue; }
                 File.WriteAllBytes(Path.Combine(OutDir, "pose_" + key + ".png"), picture.EncodeToPNG());
                 var (body, edge) = CutOut(picture);
                 UnityEngine.Object.DestroyImmediate(picture);
                 Check(body && edge, $"pose picture: {key} (solid body: {body}, nothing cut off: {edge})");
             }
-            dir.DebugAltLook(false);
         }
 
         /// <summary>A fighter's cut-out picture: the body in the middle is solid, and no edge of the frame cuts it.</summary>
@@ -2887,8 +2887,8 @@ namespace TBC.Octagon.Editor
             Check(dir.DebugHud.TapeVisible, "ramp walkout: full tale of the tape (pose photos, record, measurements, ratings)");
             Check(dir.Views[0].Hidden && dir.Views[1].Hidden && dir.DebugFx.ShadeOf(0) == 0 && dir.DebugFx.ShadeOf(1) == 0,
                 $"ramp walkout: the cage is empty behind the tale of the tape, down to the shade on the mat (darkest {Mathf.Max(dir.DebugFx.ShadeOf(0), dir.DebugFx.ShadeOf(1))} of 255)");
-            var bust = dir.Data.fighters.Where(f => !(dir.DebugHud.Pose(f)?.rect.height > 900f) || !string.IsNullOrEmpty(f.altModel) && !(dir.DebugHud.Pose(f, true)?.rect.height > 900f)).Select(f => f.id).ToArray();
-            Check(bust.Length == 0, "tale of the tape: every roster fighter and alt look has a full-body picture" + (bust.Length > 0 ? " (missing: " + string.Join(", ", bust) + ")" : ""));
+            var bust = dir.Data.fighters.Where(f => !(dir.DebugHud.Pose(f)?.rect.height > 900f)).Select(f => f.id).ToArray();
+            Check(bust.Length == 0, "tale of the tape: every roster fighter has a full-body picture" + (bust.Length > 0 ? " (missing: " + string.Join(", ", bust) + ")" : ""));
             Shot(cam, rt, prefix + "e_tale");
             int c3 = fc.Cuts;
             Info($"walkout cuts: red {c1 - c0}, blue {c2 - c1}, tale {c3 - c2}");
@@ -3270,10 +3270,9 @@ namespace TBC.Octagon.Editor
                 foreach (var f in dir.Data.fighters)
                 {
                     Look(f.name + ", portrait", h.Portrait(f)); Look(f.name + ", full body", h.Pose(f));
-                    if (!string.IsNullOrEmpty(f.altModel)) { Look(f.name + " in the other look, portrait", h.AltPortrait(f)); Look(f.name + " in the other look, full body", h.Pose(f, true)); }
                 }
                 for (int round = 2; round <= 5; round++) Look("the card for round " + round, Resources.Load<Texture2D>("Octagon/UI/Cards/card_" + round));
-                Check(late.Count == 0 && looked >= 34, $"all {looked} pictures of the fighters and the round cards are read ahead, none in the middle of a fight" + (late.Count > 0 ? " (missing: " + string.Join("; ", late) + ")" : ""));
+                Check(late.Count == 0 && looked >= 32, $"all {looked} pictures of the fighters and the round cards are read ahead, none in the middle of a fight" + (late.Count > 0 ? " (missing: " + string.Join("; ", late) + ")" : ""));
             }
             catch (Exception e) { Fail("build 007 pictures: " + e); }
         }
@@ -3679,8 +3678,8 @@ namespace TBC.Octagon.Editor
             {
                 FighterDef red = all[i], blue = all[(i + 1) % all.Length];
                 string who = red.name + " vs " + blue.name;
-                h.SetVersus(red, blue, false, "MAIN EVENT", "McMORRAN ARENA\nPORT HURON, MICHIGAN\nFIGHT NIGHT · 3 ROUNDS"); h.ShowScreen("vs"); h.DebugLayoutProblems(); Look("versus, " + who);
-                h.SetTale(red, blue, "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", "OPEN WEIGHT MAIN EVENT  ·  3 ROUNDS", false); h.ShowScreen("tale");
+                h.SetVersus(red, blue, "MAIN EVENT", "McMORRAN ARENA\nPORT HURON, MICHIGAN\nFIGHT NIGHT · 3 ROUNDS"); h.ShowScreen("vs"); h.DebugLayoutProblems(); Look("versus, " + who);
+                h.SetTale(red, blue, "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", "OPEN WEIGHT MAIN EVENT  ·  3 ROUNDS"); h.ShowScreen("tale");
                 for (int part = 0; part < 3; part++)
                 {
                     h.UpdateWalkout(part, 2.2f, 4.4f); Look((part == 2 ? "tale of the tape, " : "walkout card, ") + who);

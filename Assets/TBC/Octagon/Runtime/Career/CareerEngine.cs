@@ -36,7 +36,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CareerSave
     {
-        public int version = 1;
+        public int version = 2; // 2 = Build 008: twelve attributes (SUBMISSIONS)
         public int seed, rng = 1;
         public CareerFighter me = new CareerFighter();
         public string weightClass = "Lightweight";
@@ -247,7 +247,7 @@ namespace TBC.Octagon
             {
                 CareerData.FromMult(pp), CareerData.FromMult(d.speed * st.punchSpeed), CareerData.FromMult(kp), CareerData.FromMult(d.speed * st.kickSpeed),
                 CareerData.FromMult(st.footSpeed), CareerData.FromMult(st.clinch), CareerData.FromMult(st.takedown), CareerData.FromMult(st.sprawl),
-                CareerData.FromMult(st.ground), CareerData.FromMult(d.cardio), CareerData.FromMult(d.chin)
+                CareerData.FromMult(st.ground), CareerData.FromMult(d.cardio), CareerData.FromMult(d.chin), CareerData.FromMult(st.submission)
             };
             int shift = Mathf.RoundToInt(rating - CareerData.Overall(v));
             for (int i = 0; i < CareerData.AttrCount; i++) f.a[i] = Mathf.Clamp(v[i] + shift, 25, 96);
@@ -662,7 +662,9 @@ namespace TBC.Octagon
             w.wins++; l.losses++; if (finish) w.finishes++;
             w.streak = Mathf.Max(1, w.streak + 1); l.streak = Mathf.Min(-1, l.streak - 1);
             RankAfterFight(w.id, l.id, title);
-            string how = finish ? (Rand() < .6f ? "KO" : "TKO") + " R" + RandInt(1, title ? 6 : 4) : "decision";
+            // Build 008: some finishes are submissions, more of them for a grappler against a weak ground game (the same one roll as before)
+            float subShare = Mathf.Clamp(.12f + (w.Get(CareerAttr.Submissions) - l.Get(CareerAttr.Ground)) / 120f, .04f, .4f), how1 = Rand();
+            string how = finish ? (how1 < subShare ? "submission" : how1 < subShare + (1f - subShare) * .6f ? "KO" : "TKO") + " R" + RandInt(1, title ? 6 : 4) : "decision";
             News((title ? "TITLE FIGHT: " : "") + Label(aWins ? ra : rb) + w.FullName + " def. " + Label(aWins ? rb : ra) + l.FullName + " by " + how);
         }
 
@@ -724,10 +726,12 @@ namespace TBC.Octagon
             if (roll < .03f) { r.winner = -1; r.method = FightMethod.Draw; r.round = rounds; r.time = 90; return r; }
             r.winner = Rand() < p ? 0 : 1;
             var w = r.winner == 0 ? S.me : opp; var l = r.winner == 0 ? opp : S.me;
-            float finishChance = .25f + (w.Get(CareerAttr.Punching) + w.Get(CareerAttr.Kicking) - 2 * l.Get(CareerAttr.Chin)) / 300f;
+            float finishChance = .25f + (w.Get(CareerAttr.Punching) + w.Get(CareerAttr.Kicking) - 2 * l.Get(CareerAttr.Chin)) / 300f
+                               + Mathf.Max(0, w.Get(CareerAttr.Submissions) - l.Get(CareerAttr.Ground)) / 250f; // Build 008: a grappler finishes too
             if (Rand() < Mathf.Clamp(finishChance, .1f, .7f))
             {
-                r.method = Rand() < .55f ? FightMethod.KO : FightMethod.TKO;
+                float subShare = Mathf.Clamp(.12f + (w.Get(CareerAttr.Submissions) - l.Get(CareerAttr.Ground)) / 120f, .04f, .45f), m = Rand();
+                r.method = m < subShare ? FightMethod.Submission : m < subShare + (1f - subShare) * .55f ? FightMethod.KO : FightMethod.TKO;
                 r.round = RandInt(1, rounds + 1); r.time = Range(10, 88);
             }
             else { r.method = FightMethod.Decision; r.round = rounds; r.time = 90; }
@@ -743,9 +747,9 @@ namespace TBC.Octagon
             var me = S.me;
             int rankBefore = RankOf(MeId);
             bool won = r.winner == 0, draw = r.winner < 0;
-            bool finish = r.method == FightMethod.KO || r.method == FightMethod.TKO;
+            bool finish = r.method == FightMethod.KO || r.method == FightMethod.TKO || r.method == FightMethod.Submission;
             S.report.Clear();
-            string how = draw ? "DRAW" : (finish ? r.method.ToString() + " · ROUND " + r.round : "DECISION");
+            string how = draw ? "DRAW" : (finish ? (r.method == FightMethod.Submission ? "SUBMISSION" : r.method.ToString()) + " · ROUND " + r.round : "DECISION");
             S.headline = (won ? "WIN" : draw ? "DRAW" : "LOSS") + " · " + how + (opp != null ? " · vs " + opp.FullName.ToUpperInvariant() : "");
 
             // records
@@ -960,7 +964,6 @@ namespace TBC.Octagon
             def.nickname = c.nickname;
             def.stance = c.stance;
             def.model = c.model;
-            def.altModel = "";
             if (baseDef == null) def.portrait = c.model;
             def.height = c.height;
             def.power = 1; def.speed = 1;
@@ -1038,6 +1041,9 @@ namespace TBC.Octagon
             s.takedown = CareerData.Mult(c.Get(CareerAttr.Takedowns));
             s.sprawl = CareerData.Mult(c.Get(CareerAttr.TakedownDefense));
             s.ground = CareerData.Mult(c.Get(CareerAttr.Ground));
+            // Build 008: holds. The skill widens the gold; how often a CPU goes for one follows the skill around its style
+            s.submission = CareerData.Mult(c.Get(CareerAttr.Submissions));
+            s.subBias = Mathf.Clamp01(b.subBias * Mathf.Lerp(.6f, 1.5f, Mathf.InverseLerp(30f, 90f, c.Get(CareerAttr.Submissions))));
             return s;
         }
 
@@ -1085,14 +1091,36 @@ namespace TBC.Octagon
             {
                 if (!File.Exists(SavePath)) return null;
                 var s = JsonUtility.FromJson<CareerSave>(File.ReadAllText(SavePath));
-                if (s == null || s.me == null || s.me.a == null || s.me.a.Length != CareerData.AttrCount) return null;
+                if (s == null || s.me == null || s.me.a == null || s.me.a.Length < 11) return null;
                 s.world ??= new List<CareerFighter>(); s.ranking ??= new List<string>(); s.house ??= new List<string>();
+                Migrate(s);
                 s.offers ??= new List<CareerOffer>(); s.seen ??= new List<string>(); s.news ??= new List<string>(); s.report ??= new List<string>();
                 if (s.xp == null || s.xp.Length != CareerData.AttrCount) s.xp = new float[CareerData.AttrCount];
                 s.fight ??= new CareerOffer();
                 return new CareerEngine(s);
             }
             catch (Exception e) { Debug.LogWarning("Octagon career: save could not be read: " + e.Message); return null; }
+        }
+
+        /// <summary>Build 008: a save from Build 007 has eleven attributes. Everyone gets SUBMISSIONS from their ground game and style
+        /// (a wrestler a little less, a boxer much less), and the XP for it starts at nothing. The career goes on where it was.</summary>
+        public static void Migrate(CareerSave s)
+        {
+            void Pad(CareerFighter f)
+            {
+                if (f == null || f.a == null || f.a.Length >= CareerData.AttrCount) return;
+                var a = new int[CareerData.AttrCount];
+                Array.Copy(f.a, a, f.a.Length);
+                int ground = f.a.Length > (int)CareerAttr.Ground ? f.a[(int)CareerAttr.Ground] : 45;
+                int off = f.style == "boxer" ? -10 : f.style == "muaythai" ? -6 : f.style == "wrestler" ? -4 : 0;
+                for (int i = f.a.Length; i < a.Length; i++) a[i] = Mathf.Clamp(ground + off, 25, 96);
+                f.a = a;
+            }
+            Pad(s.me);
+            foreach (var f in s.world) Pad(f);
+            if (s.xp == null) s.xp = new float[CareerData.AttrCount];
+            else if (s.xp.Length != CareerData.AttrCount) { var x = new float[CareerData.AttrCount]; Array.Copy(s.xp, x, Mathf.Min(s.xp.Length, x.Length)); s.xp = x; }
+            if (s.version < 2) s.version = 2;
         }
 
         public static void DeleteSave()

@@ -65,7 +65,7 @@ namespace TBC.Octagon
 
         public void AddImpulse(Vector3 v) { hitVel += v; }
 
-        public void Snap() { feetInit = false; smoothInit = false; limp = false; }
+        public void Snap() { feetInit = false; smoothInit = false; limp = false; backInit = false; }
 
         static Vector3 Lerp(Vector3 a, Vector3 b, float t) => Vector3.LerpUnclamped(a, b, t);
 
@@ -223,6 +223,19 @@ namespace TBC.Octagon
                 }
             }
 
+            // ---- Build 008: in a hold
+            UpdateBack(s, ground, dt);
+            bool holding = s.mode == FighterMode.Submission && s.hold != SubHold.None;
+            if (holding)
+            {
+                var stood = new Limbs { pelvis = pelvis, chest = chest, head = head, handL = handL, handR = handR, footL = CombatGeometry.FootRest(s, leadIsLeft), footR = CombatGeometry.FootRest(s, !leadIsLeft),
+                                        poleArmL = poleArmL, poleArmR = poleArmR, poleLegL = poleLegL, poleLegR = poleLegR };
+                var held = HoldTargets(s, o, ground, dt, stood, out bool plant);
+                pelvis = held.pelvis; chest = held.chest; head = held.head; handL = held.handL; handR = held.handR; footL = held.footL; footR = held.footR;
+                poleArmL = held.poleArmL; poleArmR = held.poleArmR; poleLegL = held.poleLegL; poleLegR = held.poleLegR;
+                plantFeet = plant; twist = 0f; kickFoot = -1;
+            }
+
             // ---- lying / ground layouts
             bool groundMode = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown;
             lyingTarget = s.mode == FighterMode.Knockdown || s.mode == FighterMode.KO ? 1f : s.mode == FighterMode.GetUp && s.offMat == GrappleRole.None ? 1f - Mathf.Clamp01(s.modeTime / Mathf.Max(.1f, s.modeDuration)) : 0f;
@@ -282,7 +295,13 @@ namespace TBC.Octagon
             // ---- smoothing (strike tips stay exact so visuals match the hit gate)
             bool knee = s.mode == FighterMode.Clinch && (s.move != null && s.move.Path == StrikePath.Knee || o.move != null && o.move.Path == StrikePath.Knee);
             float rate = 1f - Mathf.Exp((knee ? -70f : -24f) * dt); // a knee has its own timing: smoothed, the bodies came late and it landed short
-            if (s.mode != solvedMode || s.role != solvedRole) { smoothInit = false; solvedMode = s.mode; solvedRole = s.role; } // Build 007: the rig carries the old pose into the new one; here a third of the way went in one frame
+            if (s.mode != solvedMode || s.role != solvedRole)
+            {
+                // Build 007: the rig carries the old pose into the new one; here a third of the way went in one frame. (Build 008: a hold starts from the pose
+                // they were in and works its own way in.)
+                if (s.mode != FighterMode.Submission) smoothInit = false;
+                solvedMode = s.mode; solvedRole = s.role;
+            }
             if (!smoothInit) { sPelvis = pelvis; sChest = chest; sHead = head; sHandL = handL; sHandR = handR; sFootL = footL; sFootR = footR; smoothInit = true; }
             bool exactL = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) < 0;
             bool exactR = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) > 0;
@@ -294,7 +313,8 @@ namespace TBC.Octagon
 
             // the top fighter on the ground kneels over the opponent (faces along the axis); only fighters on their back face up
             bool groundTop = groundMode && ground != null && s.index == ground.top;
-            Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f, (groundMode && !groundTop) || lying > .3f);
+            if (holding) Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, holdFlat, holdUp);
+            else Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f, (groundMode && !groundTop && turned < .35f) || lying > .3f); // Build 008: turned over onto the knees, the face is down
         }
 
         /// <summary>Build 007: an elbow that would go through the mat swings up round the line from the shoulder to the hand.</summary>
@@ -405,7 +425,7 @@ namespace TBC.Octagon
             Vector3 pelvisRight = p.pelvisRot * Vector3.right;
             // Build 007: standing legs hang from the leg joints, which sit 5 to 11 cm under the hip bone. (Taken from the hip bone they came up short: the
             // solver lowered the hips to make them reach, and the drawn legs, longer by as much, went through the mat.)
-            Vector3 joints = horizontal ? sPelvis : sPelvis - spineUp * P.hipDrop;
+            Vector3 joints = horizontal && !(kneelJoints && s.mode == FighterMode.Submission) ? sPelvis : sPelvis - spineUp * P.hipDrop; // Build 008: kneeling up in a hold
             p.hipL = joints - pelvisRight * P.hipHalf;
             p.hipR = joints + pelvisRight * P.hipHalf;
 

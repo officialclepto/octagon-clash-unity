@@ -176,7 +176,7 @@ namespace TBC.Octagon
         }
 
         /// <param name="B">Where the bottom fighter's hips are: everything else is built around them.</param>
-        void GroundTargets(FighterState s, FighterState o, GroundState g, Vector3 B, float dt, out Vector3 pelvis, out Vector3 chest, out Vector3 head,
+        void GroundLayout(FighterState s, FighterState o, GroundState g, Vector3 B, float dt, out Vector3 pelvis, out Vector3 chest, out Vector3 head,
             out Vector3 handL, out Vector3 handR, out Vector3 footL, out Vector3 footR,
             out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR)
         {

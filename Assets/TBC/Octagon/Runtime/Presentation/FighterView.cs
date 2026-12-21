@@ -45,13 +45,13 @@ namespace TBC.Octagon
         public readonly AnimatedFighterRig rig;
 
         /// <param name="look">A created fighter's look that has been worked out already; without it, it is made here.</param>
-        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows, bool useAlt = false, FighterLook.Making look = null)
+        public FighterView(Transform parent, FighterDef def, MaterialLibrary mats, bool shadows, FighterLook.Making look = null)
         {
             root = new GameObject("Fighter " + def.name).transform;
             root.SetParent(parent, false);
             // 1) owner's fighter model + Mixamo clips from the generated animation library
             var lib = OctagonAnimLibrary.Load();
-            string key = useAlt && !string.IsNullOrEmpty(def.altModel) ? def.altModel : def.model;
+            string key = def.model; // Build 008: Clepto has one look (the cap and the locs); the "chris" model is gone
             var ch = lib != null && lib.HasCoreClips ? lib.Character(key) : null;
             if (ch != null)
             {

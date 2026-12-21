@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.Build.Player;
@@ -162,7 +163,7 @@ namespace TBC.Octagon.Editor
                     float mean = (float)(lum / Math.Max(1, n)); count++;
                     if (mean > maxLum) { maxLum = mean; brightest = Path.GetFileNameWithoutExtension(f); }
                 }
-                Check(count >= 16 && maxLum < .6f, $"portraits graded: {count} portraits, brightest mean {maxLum:0.00} ({brightest})");
+                Check(count >= 15 && maxLum < .6f, $"portraits graded: {count} portraits, brightest mean {maxLum:0.00} ({brightest})"); // Build 008: Clepto has one look (15)
             }
             // menu theme
             {
@@ -351,6 +352,22 @@ namespace TBC.Octagon.Editor
                 c.Save();
                 var l = CareerEngine.Load();
                 Check(l != null && JsonUtility.ToJson(l.S) == JsonUtility.ToJson(c.S), "career: save and load round-trip the whole career");
+                // Build 008: a Build 007 save has eleven skills; it loads with SUBMISSIONS worked out from the ground game
+                {
+                    var old = JsonUtility.FromJson<CareerSave>(JsonUtility.ToJson(c.S));
+                    int[] Cut(int[] a) { var b = new int[11]; Array.Copy(a, b, 11); return b; }
+                    old.me.a = Cut(old.me.a); foreach (var wf in old.world) wf.a = Cut(wf.a);
+                    old.xp = new float[11]; old.version = 1;
+                    File.WriteAllText(CareerEngine.SavePath, JsonUtility.ToJson(old));
+                    var m = CareerEngine.Load();
+                    bool ok = m != null && m.S.version == 2 && m.S.me.a.Length == CareerData.AttrCount && m.S.xp.Length == CareerData.AttrCount && m.S.world.All(wf => wf.a.Length == CareerData.AttrCount);
+                    bool kept = ok && Enumerable.Range(0, 11).All(i => m.S.me.a[i] == c.S.me.a[i]);
+                    int sub = ok ? m.S.me.a[(int)CareerAttr.Submissions] : -1, ground = c.S.me.a[(int)CareerAttr.Ground];
+                    int boxerGap = ok ? m.S.world.Where(wf => wf.style == "boxer").Select(wf => wf.a[(int)CareerAttr.Ground] - wf.a[(int)CareerAttr.Submissions]).DefaultIfEmpty(10).Min() : -1;
+                    Check(ok && kept && sub >= 25 && sub <= 96 && Mathf.Abs(sub - ground) <= 10 && boxerGap >= 0,
+                          $"career: a Build 007 save (eleven skills) loads with SUBMISSIONS {sub} from ground {ground}, the rest kept, the world padded, a boxer a step behind");
+                    c.Save();
+                }
                 File.WriteAllText(CareerEngine.SavePath, "{ broken json");
                 Check(CareerEngine.Load() == null, "career: a corrupt save is ignored instead of crashing");
                 CareerEngine.DeleteSave();

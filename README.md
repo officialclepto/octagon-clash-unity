@@ -4,13 +4,55 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **007 — Wow Factor** (current) | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 007)** |
+| **008 — Submissions** (current) | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 008)** |
+| 007 — Wow Factor | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 007) |
 | 006 — Fight Feel | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 006) |
 | 005 — Elite | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 005) |
 | 004 — Next Level | `build-004/next-level` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 004) |
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 008 — Submissions
+After the owner's Build 007 iPhone test. The full list is in `CHANGELOG.md`.
+- **Submissions:** SUB is on the KICK button wherever a kick did nothing before (the button shows a padlock and says SUB). The armbar from the mount; the rear-naked choke from the back (a mounted fighter who turns away gives up the back, and GRAB takes it); the triangle from the bottom of the guard, or with LEVEL held the kimura; and the guillotine on a head that comes in low, or from the clinch.
+- **The grip battle:** a panel over your right-hand buttons, no ring round the fighters. A needle sweeps the gauge: tap any button while it is on the gold to crank the hold (or to peel it, when you are the one caught). A tap off the gold slips, so mashing does not work. Your bar races the other one's: the attacker's to the tap, the defender's to the escape, and the hold ends after five seconds. Skill, the position, stamina and damage set how wide each gold is. Between two CPU fighters about one hold in five ends in a tap, and about one fight in four ends in a submission.
+- **Holds on every body:** each hold is measured on all 14 fighters. The choking forearm lies across the throat of whoever is caught, nobody kneels in the canvas, and the guillotine sinks the hips of a tall fighter to a short one.
+- **The finish:** the one caught taps three times with the free hand, in slow motion with the light show, then the replay from two cameras; the results say **SUBMISSION · ARMBAR · ROUND 2**. On the phone a tap-out is a squeeze that rises (Core Haptics on iPhone).
+- **Career:** a twelfth skill, SUBMISSIONS (your Build 007 save gets it from your ground game), a JIU-JITSU session that rolls with a wrestler, and submissions in the records, the news and the simulated fights.
+- **Clepto:** one Clepto with his photo pose, like everybody else; the second look is gone and so is the LOOK button.
+- **MMA gloves:** modelled open-finger gloves with the fingers in each fighter's own skin colour, made in Blender by `Tools/make_mma_glove.py`. Clepto's say "Cash" and "Out" in black script on a tan patch, like the gloves in his photo.
+- **A real crowd:** recorded crowd sound (an arena bed, cheers, a roar and a chant) that warms up with the big moments; quieter in training, silent in the menus. Credit: "Free Crowd Cheering Sounds" by Gregor Quendel, CC BY 4.0 (`CREDITS.txt`, and on the main menu).
+- **A little blood:** in the phone builds made on the owner's PC the stains on the canvas are the owner's own Asset Store splatters (`Tools/local_blood.py`; not in this repository). Settings > BLOOD still turns it off.
+- **Tester overlay:** tap the build line on the main menu five times quickly (or press F1) for frame rate, memory and what the fight and the CPU are doing. The same again turns it off.
+
+### First run and phone test (Build 008)
+Same as Build 005 below, with the `build-008/submissions` branch, the **(Build 008)** menu items and `Builds/Build008/`. The APK is `Builds/Build008/OctagonClash-Build008-0.8.0.apk`.
+
+For the blood from your own Asset Store pack in a phone build made on your PC, run this once in the project folder before building (it needs Pillow: `pip install pillow`):
+
+```
+python -I Tools/local_blood.py
+```
+
+It finds "Blood splatter decal package" in Unity's Asset Store download cache and puts three of its splatters in the git-ignored `Assets/TBC/Octagon/Local/`. Without it the game draws its own stains, as before.
+
+To see the tester overlay on a phone, tap the build line at the bottom of the main menu five times quickly.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on two scratch copies of the project: 504 checks in the two halves of the suite (345 and 159), and both halves again with the free area of an iPhone with a notch;
+- the submission tests (51 checks): SUB gives each hold in its own position and nothing where there is none; a perfect hold taps in about four seconds, not at once; a perfect defender escapes; mashing does not finish a hold; an untapped hold runs out after five seconds; each escape leaves the fighters where the hold left them; the gold is wider for the better position and grappler and against a hurt, tired man; the back take; training taps; the bell in a hold; the haptics;
+- in 48 CPU-against-CPU fights (the twelve pairings with four sets of seeds): 20 knockouts, 3 TKOs, 12 submissions and 13 decisions;
+- the career checks (29), including the save from Build 007 that gets the SUBMISSIONS skill on load;
+- the hold labs: all five holds between Clepto and TP, both ways round, from the start of the hold to the tap and the release; and each hold on all 14 fighters against the next one on the roster, measured on the skin (the choking forearm 7 to 11 cm from the middle of the drawn neck, the kneeling knees 4 to 5 cm over the mat, nothing deeper in the canvas than Build 007 allowed);
+- the glove, crowd, tester-overlay, finish and grip-panel labs, and the gloves, holds, blood, overlay, finish and grip panel again with the phone's render profile and an iPhone's notch;
+- the grip panel on an iPhone, a 16:9 phone and a 4:3 tablet, each also with an iPhone's notch: it lies over none of the buttons, and no words lie over other words while Clepto's armbar starts and is cranked to the tap, or while TP's choke starts and after Clepto has fought out of it; after the tap the panel and its help line are gone, and from the back the plates say BACK TAKEN and BACK CONTROL;
+- a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: settings, all four touch layouts, a fight to the finish with its replay, a title fight with a round break, a watched fight, training, a career up to its first fight, an armbar cranked to the tap and a rear-naked choke fought off, six fights in a row and 130 seconds of random taps and swipes: 198 checks passed, no error, no T-pose or jump, and the memory is free again after every fight;
+- the screenshots were reviewed: every hold on every fighter, the grip battle on each screen shape, the tap, the replay and the results, Clepto's "Cash" and "Out" gloves, the gloves on every fighter, the canvas blood, the tester overlay, and fighter select with Clepto's photo;
+- the Android APK builds (106 MB, version 0.8.0 (8), arm64, Android 8.0 or later, debug-signed; SHA-256 `931750c766bf79f7b86fb21495fdb776ed89d7757b15b0df9ab3230fb24d690c`), with the owner's blood splatters in it;
+- the iOS Xcode project exports (version 0.8.0 (8), iOS 16 or later, Core Haptics linked, the owner's blood splatters in it);
+
+Not verified: interactive Play on your machine, and the APK and the IPA on a phone. The grip battle by thumb, the squeeze of a tap-out and the crowd have not been felt or heard on a device.
 
 ## Build 007 — Wow Factor
 After the Build 006 phone test. The full list is in `CHANGELOG.md`; the research behind it is in `Docs/Research-Build007.md`.

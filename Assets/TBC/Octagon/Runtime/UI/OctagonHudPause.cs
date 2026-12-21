@@ -125,6 +125,11 @@ namespace TBC.Octagon
                     break;
             }
             P("COMBOS", "Jab » cross, hook or a kick.  Cross » hook or a kick.  Hook » cross, uppercut or a kick.");
+            // Build 008: submissions
+            string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
+            string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";
+            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back.");
+            P("GRIP BATTLE", "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips. Fill it first to make him tap, or to get out. A hold that fails costs you.");
             return s.ToString();
         }
 
@@ -175,7 +180,7 @@ namespace TBC.Octagon
                 parts.Add(("red panel", InSafe(selPanel[0]))); parts.Add(("blue panel", InSafe(selPanel[1])));
                 var at = InSafe(selTitle.rectTransform).center; var words = new Vector2(selTitle.preferredWidth, selTitle.fontSize); // capitals only
                 parts.Add(("title", new Rect(at - words * .5f, words)));
-                foreach (var (n, b) in new[] { ("BACK", backBtn), ("PICKING", sideBtn), ("RANDOM", randomBtn), ("LOOK", lookBtn), ("ROUNDS", roundsBtn), ("CPU", cpuBtn), ("FIGHT", startBtn) })
+                foreach (var (n, b) in new[] { ("BACK", backBtn), ("PICKING", sideBtn), ("RANDOM", randomBtn), ("ROUNDS", roundsBtn), ("CPU", cpuBtn), ("FIGHT", startBtn) })
                     if (b.rt.gameObject.activeSelf) parts.Add((n, InSafe(b.rt)));
                 for (int i = 0; i < tiles.Count; i++) if (tiles[i].rt.gameObject.activeSelf) parts.Add(("photo " + (i + 1), InSafe(tiles[i].rt)));
             }

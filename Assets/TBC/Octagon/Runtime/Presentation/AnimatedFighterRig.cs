@@ -253,7 +253,8 @@ namespace TBC.Octagon
         {
             float kicks = s.mode == FighterMode.Attack && s.move != null && s.move.IsKick ? CombatGeometry.LimbSide(s, s.move.Limb) : 0f;
             bearsL = Mathf.MoveTowards(bearsL, kicks > 0f ? 1f : 0f, dt / .12f); bearsR = Mathf.MoveTowards(bearsR, kicks < 0f ? 1f : 0f, dt / .12f);
-            standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown ? 0f : 1f, dt / .12f);
+            bool matHold = s.mode == FighterMode.Submission && s.hold != SubHold.Guillotine; // Build 008: only the guillotine is done on the feet
+            standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || matHold ? 0f : 1f, dt / .12f);
             float k = Upright() * standsW;
             if (k <= 0f) return;
             GroundFoot(soleL, uLegL, lLegL, lift, k, bearsL); GroundFoot(soleR, uLegR, lLegR, lift, k, bearsR);
@@ -563,6 +564,7 @@ namespace TBC.Octagon
                 case FighterMode.Ground:
                 case FighterMode.Sprawl:
                 case FighterMode.Stuffed:
+                case FighterMode.Submission: // Build 008: holds are posed in code
                     wantProc = 1;
                     return default;
             }
@@ -727,6 +729,10 @@ namespace TBC.Octagon
                     hips.localPosition = Vector3.Lerp(savedHipsPos, hips.localPosition, procW);
                 }
             }
+
+            // Build 008: the choking forearm on the other one's drawn neck
+            if (procW > .001f && s.HoldAttacker && (s.hold == SubHold.RearNaked || s.hold == SubHold.Guillotine))
+                ChokeContact(s, other, poser, procW * CombatGeometry.Smooth(Mathf.Clamp01(s.modeTime / .5f)));
 
             float clipW = 1 - procW;
             holdW = 0f;
@@ -1030,6 +1036,56 @@ namespace TBC.Octagon
             AimLimb(uLegR, lLegR, footR, p.kneeR, p.ankleR);
             footL.rotation = FootLook(p.footFwdL, p.footUpL) * footRestL;
             footR.rotation = FootLook(p.footFwdR, p.footUpR) * footRestR;
+        }
+
+        /// <summary>Build 008: the holds are posed against an average body, so on some pairs the choking forearm went through the other
+        /// one's drawn neck and on others it closed a hand's width off it. Once the pose is drawn, this lays the forearm (elbow to wrist)
+        /// on the throat side of his real neck, 7.5 to 11 cm from the middle of it at his size, and aims the arm again from the drawn
+        /// shoulder with the drawn arm's lengths.</summary>
+        /// <summary>For the hold labs: what the last choke pass found (null when it is off).</summary>
+        public static bool NoteChokes;
+        public string ChokeNote { get; private set; }
+
+        void ChokeContact(FighterState s, FighterState o, FighterPoser poser, float w)
+        {
+            if (w <= .001f || o == null || poser == null || Opponent == null || !Opponent.Valid) return;
+            Transform on = Opponent.Bone(HumanBodyBones.Neck), oh = Opponent.Bone(HumanBodyBones.Head);
+            Vector3 t = poser.ChokeThroat;
+            if (oh == null || t.sqrMagnitude < .5f) return;
+            Vector3 mid = on != null ? (on.position + oh.position) * .5f : oh.position;
+            bool right = s.holdSide >= 0;
+            Transform u = right ? uArmR : uArmL, l = right ? lArmR : lArmL, h = right ? handR : handL;
+            if (u == null || l == null || h == null) return;
+            float U = Vector3.Distance(u.position, l.position), F = Vector3.Distance(l.position, h.position);
+            float lo = .075f * o.Scale, hi = .11f * o.Scale;
+            Vector3 handWas = h.position;
+            for (int it = 0; it < 4; it++)
+            {
+                Vector3 e = l.position, seg = h.position - e;
+                float k = seg.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector3.Dot(mid - e, seg) / seg.sqrMagnitude) : 0f;
+                Vector3 off = e + seg * k - mid;
+                float front = Vector3.Dot(off, t);
+                Vector3 lat = off - t * front;
+                float f2 = Mathf.Clamp(front, lo, hi), latMax = Mathf.Sqrt(Mathf.Max(0f, hi * hi - f2 * f2));
+                Vector3 want = t * f2 + (lat.magnitude > latMax ? lat.normalized * latMax : lat);
+                Vector3 shift = (want - off) * w;
+                if (NoteChokes && it == 0) { Vector3 miss = root.InverseTransformDirection(mid - poser.ChokeNeck); ChokeNote = $"guess off by ({miss.x * 100:0} right, {miss.y * 100:0} up, {miss.z * 100:0} ahead) cm; spine {Opponent.Measured.spine / Mathf.Max(.01f, o.Scale):0.00} neck {Opponent.Measured.neck / Mathf.Max(.01f, o.Scale):0.00} | "; }
+                if (NoteChokes) ChokeNote = ChokeNote + (it == 0 ? "" : " | ") + $"it{it} front {front * 100:0} lat {lat.magnitude * 100:0} k {k:0.00} want {want.magnitude * 100:0} reach {(h.position + shift - u.position).magnitude / (U + F):0.00} w {w:0.00}";
+                if (shift.sqrMagnitude < 1e-6f) break;
+                Vector3 tip = h.position + shift, bend = e + shift;
+                Vector3 elbow = FighterPoser.SolveIK(u.position, ref tip, U, F, bend - (u.position + tip) * .5f);
+                AimLimb(u, l, h, elbow, tip);
+            }
+            // the other hand holds on to it (the clasp, the grip behind the head) and goes where it went
+            Vector3 moved = h.position - handWas;
+            Transform u2 = right ? uArmL : uArmR, l2 = right ? lArmL : lArmR, h2 = right ? handL : handR;
+            if (moved.sqrMagnitude > 1e-6f && u2 != null && l2 != null && h2 != null)
+            {
+                float U2 = Vector3.Distance(u2.position, l2.position), F2 = Vector3.Distance(l2.position, h2.position);
+                Vector3 tip2 = h2.position + moved, bend2 = l2.position + moved;
+                Vector3 elbow2 = FighterPoser.SolveIK(u2.position, ref tip2, U2, F2, bend2 - (u2.position + tip2) * .5f);
+                AimLimb(u2, l2, h2, elbow2, tip2);
+            }
         }
 
         /// <summary>Point the upper bone at the solved elbow/knee, roll it so the joint bends as a hinge in the plane of the

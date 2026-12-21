@@ -32,6 +32,7 @@ namespace TBC.Octagon
             public bool round, hold, held, wasHeld, visible = true; public int pointer = int.MinValue;
             public Image ring; public Color ringColor = new Color(1, 1, 1, .35f);
             public Image glow; public Color glowColor; // Build 006 button art: shown while held
+            public Image icon; // Build 008: the KICK button shows a padlock when it is SUB
             public Color idle = new Color(.10f, .12f, .16f, .78f), active = new Color(.95f, .55f, .18f, .95f);
             public bool Edge => held && !wasHeld;
         }
@@ -280,6 +281,7 @@ namespace TBC.Octagon
             BuildCareer();
             StyleTouch();
             BuildTouchLayout();
+            BuildHold();
             ShowScreen("title");
             UpdateSafeArea(true);
         }
@@ -358,7 +360,7 @@ namespace TBC.Octagon
             var spr = Resources.Load<Sprite>("Octagon/UI/Icons/" + name);
             if (spr == null) return;
             var img = Img(b.rt, "Icon", new Color(1, 1, 1, .95f), spr);
-            img.preserveAspect = true;
+            img.preserveAspect = true; b.icon = img;
             Stretch(img.rectTransform, b.rt.sizeDelta.x * .26f, b.rt.sizeDelta.y * .14f, b.rt.sizeDelta.x * .26f, b.rt.sizeDelta.y * .40f);
             b.label.rectTransform.anchorMin = new Vector2(0, 0); b.label.rectTransform.anchorMax = new Vector2(1, .42f);
             b.label.rectTransform.offsetMin = b.label.rectTransform.offsetMax = Vector2.zero;
@@ -636,19 +638,26 @@ namespace TBC.Octagon
         }
 
         // ------------------------------------------------------------ fight hud
-        public void SetContextLabels(FighterState me, GroundState g = null)
+        public void SetContextLabels(FightSim sim)
         {
+            var me = sim.f[0]; var g = sim.ground;
             bool clinch = me.mode == FighterMode.Clinch, ground = me.mode == FighterMode.Ground;
             bool dom = me.role == GrappleRole.Dominant, top = me.role == GrappleRole.Top;
-            bKick.label.text = clinch ? (dom ? "KNEE" : "—") : ground ? "—" : "KICK";
+            // Build 008: the KICK button is SUB wherever there is a hold to put on (it says which), and in a hold every button taps
+            bool inHold = me.mode == FighterMode.Submission;
+            var sub = inHold ? SubHold.None : sim.SubFor(me, levelLatched || bLevel != null && bLevel.held, true);
+            bKick.label.text = inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? "KNEE" : "—") : ground ? "—" : "KICK";
+            var icon = inHold || sub != SubHold.None ? subIcon : kickIcon;
+            if (bKick.icon != null && icon != null && bKick.icon.sprite != icon) bKick.icon.sprite = icon;
             bLow.label.text = clinch || ground ? "—" : "LOW\nKICK";
             bool guardBottom = ground && !top && (g == null || g.position == GroundPosition.Guard);
             bHook.label.text = clinch || top || guardBottom ? "ELBOW" : ground ? "—" : "HOOK";
             bUpper.label.text = clinch || top || guardBottom ? "ELBOW" : ground ? "—" : "UPPER";
             bJab.label.text = ground ? (top || guardBottom ? "PUNCH" : "—") : clinch ? "SHORT" : "JAB";
             bCross.label.text = ground ? (top || guardBottom ? "PUNCH" : "—") : clinch ? "SHORT" : "CROSS";
-            bool mounted = ground && g != null && g.position == GroundPosition.Mount;
-            bGrab.label.text = clinch ? (dom ? "TRIP" : "PUMMEL") : ground ? (top ? (mounted ? "—" : "PASS") : mounted ? "ROLL" : "SWEEP") : "GRAB";
+            bool mounted = ground && g != null && g.position == GroundPosition.Mount, back = ground && g != null && g.position == GroundPosition.Back;
+            bool turned = mounted && top && g.turnAway >= 0f; // he turned away: the back is there
+            bGrab.label.text = clinch ? (dom ? "TRIP" : "PUMMEL") : ground ? (top ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : "SWEEP") : "GRAB";
             bSlip.label.text = clinch ? (dom ? "LET GO" : "BREAK") : ground ? (top ? "STAND" : "ESCAPE") : "SLIP";
             bBlock.label.text = ground && !top ? "COVER" : "BLOCK";
         }
@@ -693,8 +702,9 @@ namespace TBC.Octagon
                 else if (s.legDamage > 55) status = "LEG COMPROMISED";
                 else if (s.daze > 60) status = "HURT";
                 else if (s.mode == FighterMode.Clinch) status = s.role == GrappleRole.Dominant ? "CLINCH CONTROL" : "IN THE CLINCH";
-                else if (s.role == GrappleRole.Top) status = sim.ground != null && sim.ground.position == GroundPosition.Mount ? "FULL MOUNT" : "TOP · GUARD";
-                else if (s.role == GrappleRole.Bottom) status = "ON BACK";
+                // Build 008: from the back it said TOP · GUARD and ON BACK of a man on his hands and knees with the other on his back
+                else if (s.role == GrappleRole.Top) status = sim.ground == null ? "TOP · GUARD" : sim.ground.position == GroundPosition.Mount ? "FULL MOUNT" : sim.ground.position == GroundPosition.Back ? "BACK CONTROL" : "TOP · GUARD";
+                else if (s.role == GrappleRole.Bottom) status = sim.ground != null && sim.ground.position == GroundPosition.Back ? "BACK TAKEN" : "ON BACK";
                 statusT[i].text = status;
             }
             int rk = sim.config.training ? 0 : sim.round * 100 + sim.config.rounds;
@@ -706,7 +716,7 @@ namespace TBC.Octagon
             float pop = calloutAge < .12f ? Mathf.Lerp(1.45f, 1f, calloutAge / .12f) : 1f;
             calloutRt.localScale = Vector3.one * pop;
             var cc = calloutT.color; cc.a = Mathf.Clamp01(1.6f - calloutAge * 1.1f); calloutT.color = cc;
-            float bw = string.IsNullOrEmpty(calloutT.text) ? 0 : Mathf.Min(1100f, calloutT.preferredWidth + 90f);
+            float bw = string.IsNullOrEmpty(calloutT.text) ? 0 : Mathf.Min(bandBanner, calloutT.preferredWidth + 90f); // narrower beside the grip panel
             calloutBack.rectTransform.sizeDelta = new Vector2(bw * Mathf.Clamp01(calloutAge / .1f), CalloutH);
             calloutBack.rectTransform.localScale = Vector3.one * pop;
             var cbc = calloutBack.color; cbc.a = .72f * cc.a; calloutBack.color = cbc;
@@ -724,10 +734,15 @@ namespace TBC.Octagon
                 trainingT.text = trainingText;
                 trainingT.rectTransform.anchoredPosition = new Vector2(170, string.IsNullOrEmpty(statusT[0].text) ? -275 : -297); // under "TOP · GUARD"
             }
-            SetContextLabels(sim.f[0], sim.ground);
+            SetContextLabels(sim);
+            UpdateHold(sim, dt);
+            ClearOfHold();
             var me = sim.f[0];
             int opState = sim.f[1].mode == FighterMode.Shoot ? 1 : sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting ? 2 : 0;
-            int pk = (int)me.mode * 1000 + (int)me.role * 100 + (int)Device * 10 + opState + (sim.ground != null && sim.ground.position == GroundPosition.Mount ? 10000 : 0);
+            int pk = (int)me.mode * 1000 + (int)me.role * 100 + (int)Device * 10 + opState + (sim.ground != null ? 10000 * (1 + (int)sim.ground.position) : 0)
+                     + (sim.SubFor(me, false, true) == SubHold.Guillotine && sim.ground == null && sim.clinch == null ? 100000 : 0) + (me.HoldAttacker ? 200000 : 0)
+                     + (sim.ground != null && sim.ground.turnAway >= 0f ? 400000 : 0)
+                     + (sim.phase != FightPhase.Fighting || sim.hold != null && sim.hold.tapAt >= 0f ? 800000 : 0);
             if (pk == promptKey) return;
             promptKey = pk;
             string prompt = HelpFor(sim);
@@ -744,24 +759,40 @@ namespace TBC.Octagon
             var me = sim.f[0];
             bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount, top = me.role == GrappleRole.Top, control = me.role == GrappleRole.Dominant;
             bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting;
+            // Build 008: holds
+            bool back = sim.ground != null && sim.ground.position == GroundPosition.Back, turned = sim.ground != null && sim.ground.turnAway >= 0f;
+            bool neck = sim.ground == null && sim.clinch == null && sim.SubFor(me, false, true) == SubHold.Guillotine;
+            if (me.mode == FighterMode.Submission)
+                // Build 008: after the tap and once the fight is over there is nothing more to do (the line stood under the result)
+                return sim.phase != FightPhase.Fighting || sim.hold == null || sim.hold.tapAt >= 0f ? "" : me.HoldAttacker ? (Device == PromptDevice.Touch ? "TAP ANY BUTTON AS THE NEEDLE CROSSES THE GOLD" : "TAP ANY KEY AS THE NEEDLE CROSSES THE GOLD")
+                                       : (Device == PromptDevice.Touch ? "TAP IN THE GOLD TO FIGHT OUT OF IT" : "TAP ANY KEY IN THE GOLD TO FIGHT OUT OF IT");
             if (Device == PromptDevice.Touch)
             {
+                if (neck) return "HIS NECK IS THERE — TAP GUILLOTINE!";
+                if (me.mode == FighterMode.Ground && top && turned) return "HE TURNED AWAY — TAP TAKE BACK!";
+                if (me.mode == FighterMode.Ground && top && back) return "BACK — PUNCH, OR CHOKE";
+                if (me.mode == FighterMode.Ground && back) return "BACK TAKEN — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + ", TAP ESCAPE OR TURN IN";
                 if (me.mode == FighterMode.Clinch) return control ? "CLINCH CONTROL — KNEE, ELBOW OR TRIP" : "CONTROLLED — TAP BREAK OR PUMMEL";
                 if (me.mode == FighterMode.Ground && top)
                     return (mount ? "MOUNT — " : "TOP — ") + (SwipeScheme ? "TAP THE PAD TO PUNCH, SWIPE SIDEWAYS FOR ELBOWS" : "LEVEL + PUNCH GOES TO THE BODY");
                 if (me.mode == FighterMode.Ground)
-                    return (mount ? "MOUNTED — " : "GUARD — ") + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + (mount ? ", TAP ESCAPE OR ROLL" : ", TAP ESCAPE OR SWEEP");
+                    return mount ? "MOUNTED — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + ", TAP ESCAPE OR ROLL"
+                                 : "GUARD — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + " · LEVEL + TRIANGLE = KIMURA";
                 return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "OPPONENT DOWN — TAP GRAB TO POUNCE" : "";
             }
+            if (neck) return $"HIS NECK IS THERE — GUILLOTINE [{Key("kick")}]!";
             if (me.mode == FighterMode.Clinch)
                 return control ? $"CLINCH CONTROL — KNEE [{Key("kick")}] · ELBOW [{Key("hook")}] · SHORT [{Key("punches")}] · TRIP [{Key("grab")}] · LET GO [{Key("slip")}]"
-                               : $"CONTROLLED — TAP [{Key("block")}] or [{Key("slip")}] TO BREAK · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}]";
+                               : $"CONTROLLED — BREAK [{Key("slip")}] · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}] · GUILLOTINE [{Key("kick")}]";
+            if (me.mode == FighterMode.Ground && top && turned) return $"HE TURNED AWAY — TAKE THE BACK [{Key("grab")}]!";
+            if (me.mode == FighterMode.Ground && top && back) return $"BACK — PUNCH [{Key("punches")}] · CHOKE [{Key("kick")}] · STAND UP [{Key("slip")}]";
+            if (me.mode == FighterMode.Ground && back) return $"BACK TAKEN — COVER [{Key("block")}] · ESCAPE [{Key("slip")}] · TURN IN [{Key("grab")}]";
             if (me.mode == FighterMode.Ground && top)
-                return mount ? $"MOUNT — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · STAND UP [{Key("slip")}]"
+                return mount ? $"MOUNT — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · ARMBAR [{Key("kick")}]"
                              : $"TOP — PUNCH [{Key("punches")}] · BODY [{Key("level")}+{Key("punches")}] · ELBOW [{Key("elbows")}] · PASS [{Key("grab")}] · STAND [{Key("slip")}]";
             if (me.mode == FighterMode.Ground)
                 return mount ? $"MOUNTED — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO BRIDGE · ROLL [{Key("grab")}]"
-                             : $"GUARD — COVER [{Key("block")}] · STRIKE [{Key("punches")}] / [{Key("elbows")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}]";
+                             : $"GUARD — COVER [{Key("block")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}] · TRIANGLE [{Key("kick")}] · KIMURA [{Key("level")}+{Key("kick")}]";
             return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"OPPONENT DOWN — POUNCE [{Key("grab")}]" : "";
         }
 
@@ -801,6 +832,7 @@ namespace TBC.Octagon
 
         void PlaceCallout(float anchor, float y)
         {
+            UnclearOfHold();
             if (calloutRt != null) Place(calloutRt, new Vector2(.5f, anchor), new Vector2(0, y), calloutRt.sizeDelta);
             if (calloutBack != null) Place(calloutBack.rectTransform, new Vector2(.5f, anchor), new Vector2(0, y), calloutBack.rectTransform.sizeDelta);
         }
