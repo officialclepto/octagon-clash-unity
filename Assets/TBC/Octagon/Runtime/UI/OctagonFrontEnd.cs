@@ -29,7 +29,7 @@ namespace TBC.Octagon
             "Create a fighter · Fight House · rankings · become a superstar",
             "Quick fight · pick any two fighters · 3 rounds",
             "Five rounds for the belt",
-            "Sparring, defence drill or pads with stats",
+            "A submission class, sparring, defence drill, pads",
             "Two CPUs fight while you watch",
             "Difficulty, rounds, quality, sound, controls, haptics, frame rate"
         };
@@ -44,7 +44,11 @@ namespace TBC.Octagon
 
         // select
         readonly List<Btn> tiles = new List<Btn>();
-        readonly List<Image> tileFrames = new List<Image>();
+        readonly List<Image> tileFrames = new List<Image>(), tilePics = new List<Image>();
+        readonly List<Text> tileTags = new List<Text>();
+        readonly List<int> tilePlaces = new List<int>();
+        Btn newTile, moreTile; // Build 009: the empty place for a fighter of your own, and the one that turns the page
+        int selPage, selPages = 1, selFocus = -1;
         readonly Image[] bigPortrait = new Image[2];
         readonly Text[] selName = new Text[2], selNick = new Text[2], selInfo = new Text[2], selStyle = new Text[2], selSideT = new Text[2];
         readonly RectTransform[,] statFill = new RectTransform[2, 4];
@@ -64,7 +68,13 @@ namespace TBC.Octagon
         {
             if (string.IsNullOrEmpty(path)) return null;
             if (sprites.TryGetValue(path, out var s)) return s;
-            s = Resources.Load<Sprite>("Octagon/UI/" + path);
+            int own = path.IndexOf("/" + CareerLegends.Prefix, System.StringComparison.Ordinal);
+            if (own > 0) // Build 009: the fighter of a finished career: their own pictures, beside the save
+            {
+                SetPicture(path, CareerLegends.Picture(path.Substring(own + 1), path.StartsWith("Poses/")));
+                if (sprites.TryGetValue(path, out s)) return s;
+            }
+            else s = Resources.Load<Sprite>("Octagon/UI/" + path);
             sprites[path] = s;
             return s;
         }
@@ -85,7 +95,7 @@ namespace TBC.Octagon
             foreach (var f in fighters)
             {
                 string key = string.IsNullOrEmpty(f.portrait) ? f.model : f.portrait;
-                if (!string.IsNullOrEmpty(key)) { Add("Portraits/" + key, typeof(Sprite)); Add("Poses/" + key, typeof(Sprite)); }
+                if (!string.IsNullOrEmpty(key) && !key.StartsWith(CareerLegends.Prefix)) { Add("Portraits/" + key, typeof(Sprite)); Add("Poses/" + key, typeof(Sprite)); }
             }
             for (int round = 2; round <= 5; round++) Add("Cards/card_" + round, typeof(Texture2D));
         }
@@ -452,51 +462,116 @@ namespace TBC.Octagon
                 b.rt.anchoredPosition = new Vector2(x + shift, b.rt.anchoredPosition.y);
         }
 
+        /// <summary>CI: the words under the places of the photo grid that are on screen.</summary>
+        public List<string> DebugGrid
+        {
+            get
+            {
+                var all = new List<string>();
+                foreach (var b in tiles) if (b.visible) all.Add(b.label.text);
+                foreach (var b in new[] { newTile, moreTile }) if (b != null && b.visible) all.Add(b.label.text);
+                return all;
+            }
+        }
+
         static float StatBar(float v) => Mathf.Clamp(.15f + (v - .88f) / .36f * .85f, .08f, 1f);
 
-        public void SetSelect(FighterDef[] roster, int p, int c, bool pickingOpponent, string mode, string rounds, string diff)
+        const int GridColumns = 5, GridPlaces = 15;
+
+        /// <summary>One place of the photo grid.</summary>
+        Btn GridTile(string name, string words, string action)
         {
-            while (tiles.Count < roster.Length)
+            var b = new Btn { round = false };
+            b.rt = Anchored(selGrid, name, new Vector2(.5f, .5f), Vector2.zero, new Vector2(110, 140));
+            b.bg = Img(b.rt, "Bg", new Color(.05f, .06f, .09f, .92f), rounded);
+            b.idle = new Color(.05f, .06f, .09f, .92f); b.active = new Color(.2f, .22f, .3f, .95f);
+            b.label = Label(b.rt, words, 14, TextAnchor.LowerCenter, Color.white, FontStyle.Bold);
+            Stretch(b.label.rectTransform, 2, 0, 2, 4);
+            if (action != null) b.click = () => OnAction?.Invoke(action);
+            menuButtons.Add(b);
+            return b;
+        }
+
+        Image TileFrame(Btn b, Color color)
+        {
+            var frame = Img(b.rt, "Cursor", color, rounded); Stretch(frame.rectTransform, -5, -5, -5, -5);
+            frame.type = Image.Type.Sliced; frame.fillCenter = false; frame.pixelsPerUnitMultiplier = 3.5f; // thin outline that keeps the name readable
+            return frame;
+        }
+
+        public void NextPage() { selPage = (selPage + 1) % selPages; }
+
+        /// <summary>The photo grid and both corners. Build 009: the owner's fighters, then the fighters of finished careers, then one empty place that says
+        /// how to get one. With more than fifteen of them the last place turns the page.</summary>
+        /// <param name="places">What a tap on each of them sends ("pick-" and this number).</param>
+        public void SetSelect(IReadOnlyList<FighterDef> roster, IReadOnlyList<int> places, FighterDef p, FighterDef c, bool pickingOpponent, string mode, string rounds, string diff)
+        {
+            while (tiles.Count < roster.Count)
             {
                 int idx = tiles.Count;
-                int col = idx % 5, row = idx / 5;
-                var b = new Btn { round = false };
-                b.rt = Anchored(selGrid, "Tile " + roster[idx].id, new Vector2(.5f, .5f), new Vector2(-232 + col * 116, 196 - row * 148), new Vector2(110, 140));
-                b.bg = Img(b.rt, "Bg", new Color(.05f, .06f, .09f, .92f), rounded);
-                b.idle = new Color(.05f, .06f, .09f, .92f); b.active = new Color(.2f, .22f, .3f, .95f);
-                var pic = Img(b.rt, "Portrait", Color.white, null); pic.sprite = Portrait(roster[idx]); pic.preserveAspect = true; pic.enabled = pic.sprite != null;
+                var b = GridTile("Photo " + (idx + 1), "", null);
+                b.click = () => OnAction?.Invoke("pick-" + tilePlaces[idx]);
+                var pic = Img(b.rt, "Portrait", Color.white, null); pic.preserveAspect = true;
                 Stretch(pic.rectTransform, 4, 4, 4, 26);
-                b.label = Label(b.rt, roster[idx].name, 14, TextAnchor.LowerCenter, Color.white, FontStyle.Bold);
-                Stretch(b.label.rectTransform, 2, 0, 2, 4);
-                if (roster[idx].champion) { var ch = Label(b.rt, "CHAMP", 13, TextAnchor.UpperRight, Gold, FontStyle.Bold); Stretch(ch.rectTransform, 0, 4, 6, 0); }
-                if (roster[idx].trainingPartner) { var ch = Label(b.rt, "PARTNER", 11, TextAnchor.UpperLeft, new Color(.7f, .8f, .9f), FontStyle.Bold); Stretch(ch.rectTransform, 6, 4, 0, 0); }
-                var frame = Img(b.rt, "Cursor", Color.clear, rounded); Stretch(frame.rectTransform, -5, -5, -5, -5);
-                frame.type = Image.Type.Sliced; frame.fillCenter = false; frame.pixelsPerUnitMultiplier = 3.5f; // thin outline that keeps the name readable
-                tileFrames.Add(frame);
-                b.click = () => OnAction?.Invoke("pick-" + idx);
-                tiles.Add(b); menuButtons.Add(b);
+                b.label.transform.SetAsLastSibling();
+                var tag = Label(b.rt, "", 13, TextAnchor.UpperRight, Gold, FontStyle.Bold); Stretch(tag.rectTransform, 0, 4, 6, 0);
+                tilePics.Add(pic); tileTags.Add(tag); tileFrames.Add(TileFrame(b, Color.clear)); tilePlaces.Add(-1);
+                tiles.Add(b);
+            }
+            if (newTile == null)
+            {
+                newTile = GridTile("Your fighter", "YOUR FIGHTER", "career");
+                newTile.idle = newTile.bg.color = new Color(.05f, .06f, .09f, .6f);
+                var plus = Big(newTile.rt, "+", 56, TextAnchor.MiddleCenter, new Color(Gold.r, Gold.g, Gold.b, .85f)); Place(plus.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 30), new Vector2(100, 60));
+                var how = Label(newTile.rt, "FINISH A CAREER\nTO GET YOURS IN", 12, TextAnchor.MiddleCenter, new Color(.72f, .78f, .88f), FontStyle.Bold); Place(how.rectTransform, new Vector2(.5f, .5f), new Vector2(0, -22), new Vector2(106, 34));
+                TileFrame(newTile, new Color(Gold.r, Gold.g, Gold.b, .28f));
+                moreTile = GridTile("More", "", "page");
+                var arrow = Big(moreTile.rt, "›", 72, TextAnchor.MiddleCenter, Color.white); Place(arrow.rectTransform, new Vector2(.5f, .5f), new Vector2(0, 16), new Vector2(100, 80));
             }
             LayoutSelect();
+
+            int cells = roster.Count + 1, per = cells <= GridPlaces ? GridPlaces : GridPlaces - 1, focus = -1;
+            for (int i = 0; i < roster.Count; i++) if (roster[i] == (pickingOpponent ? c : p)) focus = i;
+            selPages = (cells + per - 1) / per;
+            if (focus >= 0 && focus != selFocus) selPage = focus / per; // the page with the pick, until the player turns it
+            selFocus = focus; selPage = Mathf.Clamp(selPage, 0, selPages - 1);
+            int rows = selPages > 1 ? 3 : (cells + GridColumns - 1) / GridColumns;
+            float top = 196f - (3 - rows) * 74f; // two rows stand in the middle
+            void Put(Btn b, int at, bool on)
+            {
+                b.visible = on; b.rt.gameObject.SetActive(on);
+                if (on) b.rt.anchoredPosition = new Vector2(-232 + at % GridColumns * 116, top - at / GridColumns * 148);
+            }
             for (int i = 0; i < tiles.Count; i++)
             {
-                bool isP = i == p, isC = i == c;
+                Put(tiles[i], i % per, i < roster.Count && i / per == selPage);
+                if (!tiles[i].visible) continue;
+                var d = roster[i];
+                tilePlaces[i] = places[i];
+                tilePics[i].sprite = Portrait(d); tilePics[i].enabled = tilePics[i].sprite != null;
+                FitName(tiles[i].label, d.name, 14, 106);
+                tileTags[i].text = d.champion ? "CHAMP" : d.fromCareer ? "CAREER" : "";
+                bool isP = d == p, isC = d == c;
                 tileFrames[i].color = isP && isC ? Gold : isP ? Red : isC ? Blue : Color.clear;
-                tiles[i].visible = i < roster.Length;
-                tiles[i].rt.gameObject.SetActive(i < roster.Length);
             }
-            FighterDef[] f = { roster[p], roster[c] };
+            Put(newTile, roster.Count % per, roster.Count / per == selPage);
+            Put(moreTile, GridPlaces - 1, selPages > 1);
+            moreTile.label.text = "PAGE " + (selPage + 1) + " OF " + selPages;
+
+            FighterDef[] f = { p, c };
             for (int i = 0; i < 2; i++)
             {
                 var d = f[i];
                 bigPortrait[i].sprite = Portrait(d);
                 bigPortrait[i].enabled = bigPortrait[i].sprite != null;
                 FitName(selName[i], d.name, 36);
-                selNick[i].text = d.champion ? "LIGHTWEIGHT CHAMPION" : d.nickname;
+                selNick[i].text = d.champion ? d.weightClass.ToUpperInvariant() + " CHAMPION" : d.fromCareer ? d.honors : d.nickname;
                 string rec = string.IsNullOrEmpty(d.record) ? "" : "  ·  " + d.record;
                 selInfo[i].text = (d.fullName != d.name && !string.IsNullOrEmpty(d.fullName) ? d.fullName + "\n" : "") +
                                   $"{d.heightText} · {d.weightText} · {d.weightClass}{rec}";
                 selStyle[i].text = (d.Style != null ? d.Style.name.ToUpperInvariant() : d.style.ToUpperInvariant()) + " · " + d.stance.ToUpperInvariant() + " · " + d.hometown.ToUpperInvariant();
-                float[] v = { d.power, d.speed, d.chin, d.cardio };
+                var y = d.fromCareer ? d.Style : null; // what they trained in their career is in their fight style
+                float[] v = { y != null ? (y.punchPower + y.kickPower) * .5f : d.power, y != null ? (y.punchSpeed + y.kickSpeed + y.footSpeed) / 3f : d.speed, d.chin, d.cardio };
                 for (int k = 0; k < 4; k++) statFill[i, k].sizeDelta = new Vector2(200 * StatBar(v[k]), 0);
                 sidePlate[i].color = (i == 1) == pickingOpponent
                     ? new Color(i == 0 ? .45f : .06f, .04f, i == 0 ? .07f : .38f, .82f)

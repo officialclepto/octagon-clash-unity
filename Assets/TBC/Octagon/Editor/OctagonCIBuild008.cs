@@ -29,13 +29,14 @@ namespace TBC.Octagon.Editor
         /// <summary>"-labMoves holds" (or holds_armbar, holds_rnc...): every hold with fighter 0 as the attacker, from the position before it through
         /// the way in, the squeeze, the fight against it and the tap to letting go, from the broadcast camera and three fixed ones (hl_*.png).
         /// The rear-naked choke starts with the turn away under the mount and the back take. Contacts are measured on the skinned bodies.</summary>
-        /// <summary>Build 008: the modelled MMA gloves close up. Clepto (CASH on the right glove, OUT on the left) and TP in the guard from
+        /// <summary>Build 008: the modelled MMA gloves close up. Clepto and TP in the guard from
         /// in front and from the side, and a jab at full reach from the side and from where it lands. Checks every fighter in the roster wears
-        /// the modelled glove with the fingers in their own skin, and that only Clepto has words on his knuckles.</summary>
+        /// the modelled glove with the fingers in their own skin. Build 009: the owner's glove, its wrap on the forearm in the fighter's colour,
+        /// and no words on anyone's knuckles (the owner dropped Clepto's patches).</summary>
         static void GloveLab(OctagonFightDirector dir, Camera cam, RenderTexture rt, bool diag = false)
         {
             int Who(string id) => Array.FindIndex(dir.Data.fighters, f => f.id == id);
-            int n = dir.Data.fighters.Length, worded = 0, modelled = 0, skin = 0;
+            int n = dir.Data.fighters.Length, worded = 0, modelled = 0, skin = 0, wraps = 0;
             var odd = new List<string>();
             for (int i = 0; i < n; i += 2)
             {
@@ -44,7 +45,8 @@ namespace TBC.Octagon.Editor
                 for (int k = 0; k < 2; k++)
                 {
                     var v = dir.DebugView(k);
-                    string id = dir.Data.fighters[k == 0 ? i : (i + 1) % n].id;
+                    var def = dir.Data.fighters[k == 0 ? i : (i + 1) % n];
+                    string id = def.id;
                     if (k == 1 && i + 1 >= n) continue; // an odd roster: the last pairs with the first, already counted
                     foreach (var bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
                     {
@@ -57,15 +59,22 @@ namespace TBC.Octagon.Editor
                         bool isModelled = mesh != null && mesh.name.Contains("MMA") && mesh.subMeshCount == mats.Length;
                         bool isSkin = fingers != null && c.r > c.b * 1.2f && c.r > .3f;
                         bool words = hand != null && hand.GetComponentsInChildren<MeshFilter>().Any(f => f.name.StartsWith("Lettering"));
-                        if (isModelled) modelled++; if (isSkin) skin++; if (words) worded++;
-                        if (!isModelled || !isSkin || words != (id == "clepto"))
-                            odd.Add($"{id} {bone}: {(mesh != null ? mesh.name : "no glove")}, fingers {c.r:0.00} {c.g:0.00} {c.b:0.00}, {(words ? "words" : "no words")}");
+                        // Build 009: the wrap on the forearm, the owner's model, in the fighter's colour
+                        var fore = v?.Bone(bone == HumanBodyBones.LeftHand ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                        var cuffF = fore == null ? null : fore.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name.StartsWith("Cuff"));
+                        var wrap = cuffF == null ? null : cuffF.GetComponent<MeshRenderer>().sharedMaterials.FirstOrDefault(m => m != null && m.name.Contains("wrap"));
+                        Color wc = wrap != null && wrap.HasProperty("_BaseColor") ? wrap.GetColor("_BaseColor") : Color.clear, want = FighterGloves.StrapColour(def.shorts);
+                        bool wrapped = cuffF != null && cuffF.sharedMesh != null && cuffF.sharedMesh.name.Contains("MMA") && wrap != null
+                                       && Mathf.Abs(wc.r - want.r) + Mathf.Abs(wc.g - want.g) + Mathf.Abs(wc.b - want.b) < .03f;
+                        if (isModelled) modelled++; if (isSkin) skin++; if (words) worded++; if (wrapped) wraps++;
+                        if (!isModelled || !isSkin || words || !wrapped)
+                            odd.Add($"{id} {bone}: {(mesh != null ? mesh.name : "no glove")}, fingers {c.r:0.00} {c.g:0.00} {c.b:0.00}, {(words ? "words" : "no words")}, wrap {(cuffF != null && cuffF.sharedMesh != null ? cuffF.sharedMesh.name : "none")} {wc.r:0.00} {wc.g:0.00} {wc.b:0.00}");
                         if (k == 0 && i == 0 && bone == HumanBodyBones.RightHand) Info($"gloves: {mesh?.name}, {mesh?.vertexCount} vertices in {mesh?.subMeshCount} parts");
                     }
                 }
             }
             int hands = n * 2;
-            Check(odd.Count == 0, $"gloves: all {n} fighters wear the modelled MMA glove on both hands, the fingers in their own skin, words on Clepto's only ({modelled} modelled, {skin} skin, {worded} with words of {hands}){(odd.Count > 0 ? ": " + string.Join("; ", odd.Take(4)) : "")}");
+            Check(odd.Count == 0, $"gloves: all {n} fighters wear the owner's MMA glove on both hands, the fingers in their own skin, the wrap in their own colour, no words on anyone's ({modelled} modelled, {skin} skin, {wraps} wraps, {worded} with words, of {hands}){(odd.Count > 0 ? ": " + string.Join("; ", odd.Take(4)) : "")}");
 
             int a = Who("clepto"), b = Who("tp");
             if (a < 0 || b < 0) { Fail("glove lab: roster ids missing clepto / tp"); return; }

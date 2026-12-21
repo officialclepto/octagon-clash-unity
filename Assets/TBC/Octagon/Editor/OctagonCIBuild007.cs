@@ -78,6 +78,9 @@ namespace TBC.Octagon.Editor
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
+                    if (Want("look")) { LookLab(dir, cam, rt); hudRef = null; Lap("look"); } // Build 009 (the owner's reference picture)
+                    if (Want("roster")) { RosterBuild009(dir, cam, rt); hudRef = null; Lap("roster"); } // Build 009
+                    if (Want("class")) { ClassRulesBuild009(dir.Data); ClassLab(dir, cam, rt); hudRef = null; Lap("submission class"); } // Build 009
                     if (filter != null && filter.Contains("holds_swap")) { HoldLab(dir, cam, rt, "tp", "clepto", "swap_"); hudRef = null; Lap("holds swapped"); }
                     if (filter == null || filter.Contains("holds_all")) { HoldsEverySkin(dir, cam, rt); hudRef = null; Lap("holds on every skin"); } // Build 008
                     if (filter != null && filter.Contains("knee")) { KneeBuild007(dir, cam, rt, true); hudRef = null; Lap("knee"); }
@@ -142,13 +145,13 @@ namespace TBC.Octagon.Editor
             Finish(Application.isBatchMode);
         }
 
-        /// <summary>Batch mode never ends a frame, so every render of the fight adds one more crowd to all later pictures: thousands of them made the tests slow
-        /// and filled the graphics memory. One is enough, and one more with the arms up for a walkout.</summary>
+        /// <summary>The house of the captures: in its seats, or on its feet for a walkout. (Until Build 009 the crowd was drawn anew for every picture, and batch mode never
+        /// ends a frame: thousands of crowds filled the graphics memory. Now the people are one mesh in the scene.)</summary>
         static void OneCrowd(OctagonFightDirector dir, bool cheering = false)
         {
             var stands = dir.DebugArena.crowd; stands.Hold = false;
             if (cheering) stands.Excite(1.2f);
-            stands.Render(.11f, 7f); stands.Hold = true;
+            stands.Render(.11f, 7f);
         }
 
         // ------------------------------------------------------------ the finish and its replay
@@ -454,20 +457,19 @@ namespace TBC.Octagon.Editor
             float at = Slow(t => 35, 60), hitch = Slow(t => t % 4f < 1f ? 20 : 58, 60), fine = Slow(t => 28, 30), fast = Slow(t => 70, 120);
             Check(at > 4.5f && at < 6f && hitch < 0 && fine < 0 && fast < 0, $"phone: 35 of 60 fps for {at:0.0} s steps down a preset; hitches, a steady 28 of 30 and 70 of 120 fps don't");
 
-            // the stands: light figures, their faces pointing outwards, and the arms go up with the excitement
-            var (torso, skull, arms) = dir.DebugArena.crowd.Spectator; int inward = 0;
-            foreach (var part in new[] { torso, skull })
-            {
-                var cp = part.vertices; var ct = part.triangles;
-                for (int i = 0; i < ct.Length; i += 3)
-                {
-                    Vector3 a = cp[ct[i]], b = cp[ct[i + 1]], c = cp[ct[i + 2]], mid = (a + b + c) / 3f;
-                    if (Vector3.Dot(Vector3.Cross(b - a, c - a), new Vector3(mid.x, (mid.y - part.bounds.center.y) * .3f, mid.z)) <= 0) inward++;
-                }
-            }
-            int tris = (torso.triangles.Length + skull.triangles.Length) / 3, withArms = tris + arms.triangles.Length / 3;
-            Check(inward == 0 && tris <= 170 && withArms <= 250, $"stands: a spectator takes {tris} triangles, {withArms} with the arms up (Unity's capsule: 832), all facing outwards");
+            // the stands (Build 009: pictures of people in one mesh): there, light, all of them turned to the lens, and the arms go up with the excitement
             var stands = dir.DebugArena.crowd;
+            stands.Render(.11f, 1f);
+            Vector3 lens = cam.transform.position; int shown = 0, away = 0;
+            var cp = stands.Drawn.vertices; var ct = stands.Drawn.triangles;
+            for (int i = 0; i < ct.Length; i += 3)
+            {
+                Vector3 a = cp[ct[i]], b = cp[ct[i + 1]], c = cp[ct[i + 2]], face = Vector3.Cross(b - a, c - a);
+                if (face.sqrMagnitude < 1e-8f) continue;
+                shown++; if (Vector3.Dot(face, lens - (a + b + c) / 3f) <= 0) away++;
+            }
+            Check(stands.DrawnBy.enabled && shown == stands.Visible * 4 && away == 0 && cp.Length < 65000,
+                $"stands: {stands.Visible} people in one mesh, four triangles each ({shown} drawn, {away} turned away from the lens)");
             for (int i = 0; i < 60; i++) stands.Render(.1f, i * .1f);
             int calm = stands.Cheering; stands.Excite(1.2f); stands.Render(.11f, 7f); int wild = stands.Cheering;
             Check(stands.Visible > 100 && calm < stands.Visible / 20 && wild > stands.Visible / 12, $"stands: {stands.Visible} spectators, {calm} with the arms up in a quiet moment, {wild} after a big one");
@@ -2476,6 +2478,8 @@ namespace TBC.Octagon.Editor
             StageBuild007(dir, cam, rt); Lap("create a fighter");
             ListBuild007(dir, cam, rt); Lap("career lists");
             FirstPictureBuild007(dir, cam, rt); PicturesBuild007(dir); Lap("first pictures");
+            RosterBuild009(dir, cam, rt); Lap("roster (Build 009)");
+            ClassRulesBuild009(dir.Data); ClassLab(dir, cam, rt); Lap("submission class (Build 009)");
             SessionBuild007(dir); Lap("long session");
             try
             {
@@ -3885,7 +3889,7 @@ namespace TBC.Octagon.Editor
                 sim.DebugStartTakedown(0);
                 for (int k = 0; k < 130; k++) { sim.Tick(default, default); sim.events.Clear(); dir.DebugRender(FightSim.Dt); }
                 h.UpdateFight(sim, 1f / 60, false, "");
-                Check(h.HelpLine.Contains("PUNCH") && h.HelpPlateWidth > 200f && h.HelpPlateWidth < 700f, $"controls: on the mat the help line adds what the buttons don't say ({h.HelpPlateWidth:0} units wide: {h.HelpLine})");
+                Check(h.HelpLine.Contains("PASS") && h.HelpLine.Contains("ARMBAR") && h.HelpPlateWidth > 200f && h.HelpPlateWidth < 700f, $"controls: on the mat the help line adds what the buttons don't say ({h.HelpPlateWidth:0} units wide: {h.HelpLine})");
                 ReadScene(cam, rt); Shot(cam, rt, "21e_touch_on_the_mat");
                 string runsInto = "";
                 for (int by = 0; by < 2; by++) // on top, then underneath

@@ -6,7 +6,7 @@ namespace TBC.Octagon
 {
     public enum FightPhase { Intro, Fighting, RoundBreak, Over }
     public enum FightMethod { None, KO, TKO, Decision, Draw, Submission }
-    public enum TrainingDrill { None, Sparring, Defense, Pads, Grappling } // Build 008: Grappling = the jiu-jitsu roll of the career camp
+    public enum TrainingDrill { None, Sparring, Defense, Pads, Grappling, Submissions } // Build 008: Grappling = the jiu-jitsu roll of the career camp; Build 009: Submissions = the class (FightSim.Lesson)
     public enum Difficulty { Easy, Normal, Hard }
 
     [Serializable]
@@ -121,6 +121,7 @@ namespace TBC.Octagon
             for (int j = 0; j < 3; j++) judgeBias[j] = (float)(rng.NextDouble() - .5) * 2f;
             Setup(f[0], 0, data.Fighter(config.fighterA));
             Setup(f[1], 1, data.Fighter(config.fighterB));
+            if (config.training && config.drill == TrainingDrill.Submissions) lesson = new SubLesson();
             StartRound(1);
         }
 
@@ -381,6 +382,7 @@ namespace TBC.Octagon
 
             Step(f[0], ca, f[1]);
             Step(f[1], cb, f[0]);
+            LessonStep();
 
             if (hold != null) HoldStep();
             else if (clinch != null) ClinchStep();
@@ -415,6 +417,7 @@ namespace TBC.Octagon
 
         void Step(FighterState s, FighterCommand c, FighterState o)
         {
+            LessonCommand(s, ref c);
             s.modeTime += Dt;
             s.blockHeld = c.block;
             s.strikeHeldNow = HeldFor(c, s.moveButton);
@@ -1152,7 +1155,7 @@ namespace TBC.Octagon
             if (o.mode == FighterMode.Blockstun || o.mode == FighterMode.Hitstun) chance += .3f;
             if (o.mode == FighterMode.Attack && o.InRecovery) chance += .2f;
             if (o.vel.magnitude > 1f && Vector3.Dot(o.vel, (o.pos - s.pos).normalized) > .5f) chance -= .25f;
-            if (Rand < Mathf.Clamp(chance, .2f, .95f)) StartClinch(s, o);
+            if (Teaching || Rand < Mathf.Clamp(chance, .2f, .95f)) StartClinch(s, o);
             else { SetMode(s, FighterMode.Stuffed, .30f); Emit(FightEventType.Callout, o.index, text: "CLINCH DENIED"); }
         }
 
@@ -1305,7 +1308,7 @@ namespace TBC.Octagon
             s.stats.takedownAttempts++;
             float chance = .32f * s.style.takedown / Mathf.Max(.4f, o.style.sprawl) + (o.stamina < 25 ? .2f : 0) + (clinch.pressCage > .5f ? .1f : 0);
             if (time - o.lastHitTime < .6f && !o.lastHitBlocked) chance += .15f;
-            if (Rand < Mathf.Clamp(chance, .1f, .85f)) { clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!", .25f); }
+            if (Teaching || Rand < Mathf.Clamp(chance, .1f, .85f)) { clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!", .25f); }
             else { clinch.breakMeter += 25; neckWindow[o.index] = 1.1f; Emit(FightEventType.Callout, o.index, text: "TRIP DEFENDED"); } // his head came down: the neck is there
         }
 
@@ -1344,7 +1347,7 @@ namespace TBC.Octagon
             if (o.mode == FighterMode.Hitstun || (o.mode == FighterMode.Attack && o.InRecovery)) chance += .15f;
             if (o.mode == FighterMode.Neutral && o.guard == GuardLevel.Low) chance -= .30f; // low guard = partial sprawl
             if (o.stamina > 60) chance -= .05f;
-            if (Rand < Mathf.Clamp(chance, .30f, .95f)) StartTakedown(s, o, true, 0f, false, "TAKEDOWN!");
+            if (Teaching || Rand < Mathf.Clamp(chance, .30f, .95f)) StartTakedown(s, o, true, 0f, false, "TAKEDOWN!");
             else
             {
                 SetMode(s, FighterMode.Stuffed, .55f); neckWindow[o.index] = .7f;
@@ -1479,7 +1482,7 @@ namespace TBC.Octagon
                     s.grappleCooldown = 1.5f;
                     s.stamina = Mathf.Max(0, s.stamina - 8);
                     float chance = .35f * s.style.ground / Mathf.Max(.4f, o.style.ground) + (o.daze > 50 ? .25f : 0);
-                    if (Rand < chance)
+                    if (Teaching || Rand < chance)
                     {
                         g.position = GroundPosition.Mount; g.escape = Mathf.Min(g.escape, 0); g.passTime = g.timer;
                         Emit(FightEventType.GroundPass, s.index, o.index, text: "FULL MOUNT!");
@@ -1573,7 +1576,7 @@ namespace TBC.Octagon
             dom.vel = other.vel = Vector3.zero;
             FaceOpponent(dom, 600); FaceOpponent(other, 600);
             dom.roundControl += Dt * .5f; dom.stats.controlTime += Dt * .5f;
-            if (cl.timer > data.rules.clinchRefBreak && cl.timer - cl.lastStrike > 4f) EndClinch("REFEREE: BREAK!");
+            if (cl.timer > data.rules.clinchRefBreak && cl.timer - cl.lastStrike > 4f && !Teaching) EndClinch("REFEREE: BREAK!");
         }
 
         void GroundStep()
@@ -1582,10 +1585,10 @@ namespace TBC.Octagon
             g.timer += Dt;
             g.effort = Mathf.Max(0, g.effort - 2.6f * Dt);
             // Build 008: the back was there and nobody took it: the turn carries him most of the way out
-            if (g.turnAway >= 0 && g.timer - g.turnAway > TurnAwayWindow)
+            if (g.turnAway >= 0 && g.timer - g.turnAway > (Teaching ? LessonTurnWindow : TurnAwayWindow))
             {
                 g.turnAway = -1;
-                if (g.position == GroundPosition.Mount) g.escape += 30f;
+                if (g.position == GroundPosition.Mount && !Teaching) g.escape += 30f;
                 if (g.escape >= 100) { EndGround("ESCAPED THE MOUNT"); return; }
             }
             g.escape = Mathf.Max(g.fromKnockdown ? -25 : 0, g.escape - 4f * Dt);
@@ -1613,7 +1616,7 @@ namespace TBC.Octagon
             top.yaw = Mathf.LerpAngle(top.yaw * Mathf.Rad2Deg, yawTop * Mathf.Rad2Deg, k) * Mathf.Deg2Rad;
             bot.yaw = Mathf.LerpAngle(bot.yaw * Mathf.Rad2Deg, (yawTop + (g.position == GroundPosition.Back ? 0f : Mathf.PI)) * Mathf.Rad2Deg, k) * Mathf.Deg2Rad; // Build 008: face down under the back, both face the same way
             if (top.mode == FighterMode.Ground) { top.roundControl += Dt; top.stats.controlTime += Dt; }
-            if (g.timer - g.lastStrike > data.rules.groundRefStandUp && top.mode == FighterMode.Ground) EndGround("REFEREE STANDS THEM UP");
+            if (g.timer - g.lastStrike > data.rules.groundRefStandUp && top.mode == FighterMode.Ground && !Teaching) EndGround("REFEREE STANDS THEM UP");
         }
     }
 }

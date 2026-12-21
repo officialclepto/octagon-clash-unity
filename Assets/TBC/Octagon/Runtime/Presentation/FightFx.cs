@@ -5,8 +5,8 @@ namespace TBC.Octagon
 {
     /// <summary>
     /// Arena and impact effects: sweat spray off the head on clean shots, blood mist and canvas stains on heavy ones,
-    /// crowd camera flashes that build with the action, haze shafts under the lighting rig and dust drifting in them, and (Build 007) the soft shade
-    /// where a body touches the mat.
+    /// crowd camera flashes that build with the action, haze shafts under the lighting rig and dust drifting in them, (Build 007) the soft shade
+    /// where a body touches the mat, and (Build 009) the moving beams round the cage and a soft shadow for the preset without real ones.
     /// Particle systems are stepped by the director (so slow motion slows them too) and every texture is generated
     /// here: original, tiny, no licensed assets.
     /// </summary>
@@ -16,14 +16,16 @@ namespace TBC.Octagon
         readonly MaterialLibrary mats;
         readonly ParticleSystem sweat, blood, flashes, dust, puff;
         readonly Texture2D dot, soft, splat, shaft;
-        readonly Material decalMat, beamMat, showMat, showWhite;
+        readonly Material decalMat, showMat, showWhite;
         readonly List<Transform> decals = new List<Transform>();
         readonly List<Renderer> decalRenderers = new List<Renderer>();
         /// <summary>Build 008: the owner's own blood splatters (their Asset Store pack, written by Tools/local_blood.py into a git-ignored
         /// folder), in the builds made on their PC. Without them the stains are the ones drawn here.</summary>
         readonly List<Material> localStains = new List<Material>();
         public int LocalStains => localStains.Count;
-        readonly List<Transform> beams = new List<Transform>(), show = new List<Transform>();
+        readonly List<Transform> show = new List<Transform>();
+        /// <summary>Build 009: the arena's shadowed key light (the director hands it over): the soft shadow of PERFORMANCE falls the same way.</summary>
+        public Light Key;
         const int Fans = 8, PerFan = 3;
         const float ShowLength = 12f;
         float showK, showT; bool showOn; Color showColour = Color.white;
@@ -111,25 +113,7 @@ namespace TBC.Octagon
                 localStains.Add(m);
             }
 
-            // haze shafts: one soft camera-facing card under each lighting-rig panel
-            beamMat = Own(new Material(mats.Get(MaterialLibrary.Kind.Additive, new Color(1f, .95f, .86f) * .055f, 0, shaft)));
-            beamMat.name = "Haze shaft";
-            var beamMesh = Own(Trapezoid(1.1f, 3.0f, 6.25f));
-            for (int i = 0; i < 8; i++)
-            {
-                float ang = (i + .5f) * Mathf.PI / 4f;
-                var go = new GameObject("Haze shaft " + i);
-                go.transform.SetParent(root, false);
-                go.transform.position = new Vector3(Mathf.Sin(ang), 0, Mathf.Cos(ang)) * 3.6f + Vector3.up * .02f;
-                go.AddComponent<MeshFilter>().sharedMesh = beamMesh;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = beamMat;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-                r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-                beams.Add(go.transform);
-            }
+            BuildAir();
             // the light show: long cards from the floor behind the fence up into the dark
             showMat = Own(new Material(mats.Get(MaterialLibrary.Kind.Additive, Color.white, 0, shaft))); showMat.name = "Show beam";
             showWhite = Own(new Material(showMat)); showWhite.name = "Show beam white";
@@ -194,7 +178,7 @@ namespace TBC.Octagon
         {
             quality = q;
             bool low = q == QualityPreset.Performance;
-            foreach (var b in beams) b.gameObject.SetActive(!low);
+            airBeams.gameObject.SetActive(!low);
             dust.gameObject.SetActive(!low);
             var em = dust.emission; em.rateOverTime = q == QualityPreset.Quality ? 14f : 8f;
         }
@@ -308,15 +292,115 @@ namespace TBC.Octagon
             flashes.Simulate(dt, true, false, false);
             puff.Simulate(dt, true, false, false);
             if (dust.gameObject.activeSelf) dust.Simulate(dt, true, false, false);
-            if (cam != null)
-                foreach (var b in beams)
-                {
-                    if (!b.gameObject.activeSelf) continue;
-                    var to = CombatGeometry.Flat(cam.transform.position - b.position);
-                    if (to.sqrMagnitude > 1e-4f) b.rotation = Quaternion.LookRotation(-to.normalized, Vector3.up);
-                }
+            UpdateAir(dt, cam);
             UpdateShow(dt, cam);
             UpdateContact();
+        }
+
+        // ------------------------------------------------------------------ light in the air
+        /// <summary>Build 009: the light that stands in the haze: a shaft under each panel of the rig, behind the fighters only, and moving lamps round the cage over the
+        /// first rows, with their beams between the fence and the stands (the owner's reference picture is full of them). One mesh and one draw call; every beam fades
+        /// by itself. (The shafts of Build 004 were eight cards of their own, so faint that nobody could see them.)</summary>
+        const int RigShafts = 8, Movers = 10, AirRows = 8, PerBeam = AirRows * 2;
+        readonly Vector3[] airAt = new Vector3[(RigShafts + Movers) * PerBeam];
+        readonly Color32[] airCol = new Color32[(RigShafts + Movers) * PerBeam];
+        Mesh airMesh;
+        Renderer airBeams;
+        float airT;
+        /// <summary>How bright the beams are at the lamp: the rig's shafts and the moving lamps.</summary>
+        public const float ShaftGlow = .10f, MoverGlow = .17f;
+        /// <summary>All the light in the air as it is drawn (tests).</summary>
+        public Renderer Air => airBeams;
+
+        void BuildAir()
+        {
+            var uv = new Vector2[airAt.Length]; var tri = new int[(RigShafts + Movers) * (AirRows - 1) * 6];
+            int n = 0;
+            for (int b = 0; b < RigShafts + Movers; b++)
+                for (int r = 0; r < AirRows; r++)
+                {
+                    int v = b * PerBeam + r * 2;
+                    uv[v] = new Vector2(0f, .5f); uv[v + 1] = new Vector2(1f, .5f); // across the beam; how it fades along its way is in the colours
+                    if (r == AirRows - 1) continue;
+                    tri[n++] = v; tri[n++] = v + 1; tri[n++] = v + 2; tri[n++] = v + 2; tri[n++] = v + 1; tri[n++] = v + 3;
+                }
+            airMesh = Own(new Mesh { name = "Light in the air" });
+            airMesh.MarkDynamic();
+            airMesh.vertices = airAt; airMesh.uv = uv; airMesh.colors32 = airCol; airMesh.triangles = tri;
+            airMesh.bounds = new Bounds(Vector3.up * 3f, new Vector3(30f, 14f, 30f));
+            var mat = Own(new Material(mats.Get(MaterialLibrary.Kind.ParticleAdditive, Color.white, 0, Own(AirTexture(64)))));
+            mat.name = "Light in the air"; mat.renderQueue = 2980; // over the stands and the shade on the mat, under the sparks
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            var go = new GameObject("Light in the air");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = airMesh;
+            airBeams = go.AddComponent<MeshRenderer>();
+            airBeams.sharedMaterial = mat; airBeams.receiveShadows = false;
+            airBeams.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            airBeams.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            airBeams.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+
+        /// <summary>Across a beam of light in haze: wide and soft, a little brighter in the middle. (With the show beams' texture all the light sat in a thin core,
+        /// and the depth of field blurred it by the depth of whatever stood behind it, row by row: the beams wobbled.)</summary>
+        static Texture2D AirTexture(int w)
+        {
+            var tex = new Texture2D(w, 4, TextureFormat.RGBA32, false) { name = "Light in the air", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * 4];
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + .5f) / w * 2f - 1f, edge = Mathf.Clamp01(1f - u * u), c = edge * edge * (.75f + .25f * Mathf.Exp(-u * u * 10f));
+                for (int y = 0; y < 4; y++) px[y * w + x] = new Color32((byte)(255 * c), (byte)(255 * c), (byte)(255 * c), 255);
+            }
+            tex.SetPixels32(px); tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary>One beam from the lamp to where it ends, turned to the lens. k: how much of it there is (0 to 1).</summary>
+        void Beam(int beam, Vector3 lamp, Vector3 end, float narrow, float wide, Color colour, float k, Vector3 eye)
+        {
+            int v = beam * PerBeam;
+            if (k < .01f) { for (int j = 0; j < PerBeam; j++) { airAt[v + j] = lamp; airCol[v + j] = default; } return; }
+            Vector3 side = Vector3.Cross(end - lamp, eye - lamp);
+            side = side.sqrMagnitude > 1e-6f ? side.normalized : Vector3.right;
+            for (int r = 0; r < AirRows; r++)
+            {
+                float t = r / (AirRows - 1f);
+                Vector3 at = Vector3.Lerp(lamp, end, t), half = side * (Mathf.Lerp(narrow, wide, t) * .5f);
+                // the light spreads, so the beam pales, and it is gone before it could draw a line across the floor
+                float b = k * Mathf.Lerp(1f, .34f, Mathf.Sqrt(t)) * Mathf.Clamp01((1f - t) * 2.2f);
+                Color32 c = new Color(colour.r * b, colour.g * b, colour.b * b, 1f);
+                airAt[v + r * 2] = at - half; airAt[v + r * 2 + 1] = at + half;
+                airCol[v + r * 2] = airCol[v + r * 2 + 1] = c;
+            }
+        }
+
+        void UpdateAir(float dt, Camera cam)
+        {
+            if (cam == null || quality == QualityPreset.Performance) return;
+            airT += dt;
+            Vector3 eye = cam.transform.position, pair = Vector3.zero; int n = 0;
+            if (Bodies != null) foreach (var b in Bodies) if (b != null && b.root != null) { pair += b.root.position; n++; }
+            if (n > 0) pair /= n;
+            Vector3 away = CombatGeometry.Flat(pair - eye); float reach = away.magnitude; away = reach > .01f ? away / reach : Vector3.forward;
+            // under the rig: only well behind the pair, never a veil over them
+            for (int i = 0; i < RigShafts; i++)
+            {
+                float round = (i + .5f) * Mathf.PI / 4f;
+                Vector3 at = new Vector3(Mathf.Sin(round), 0, Mathf.Cos(round)) * 3.6f;
+                float behind = Mathf.InverseLerp(.8f, 2.6f, Vector3.Dot(at - CombatGeometry.Flat(eye), away) - reach);
+                Beam(i, at + Vector3.up * 6.25f, at * .96f + Vector3.up * .02f, .9f, 2.6f, new Color(1f, .95f, .88f), ShaftGlow * CombatGeometry.Smooth(behind), eye);
+            }
+            for (int i = 0; i < Movers; i++)
+            {
+                float round = (i + .5f) * Mathf.PI * 2f / Movers, pace = .22f + .05f * (i * 3 % 5);
+                Vector3 outward = new Vector3(Mathf.Sin(round), 0, Mathf.Cos(round)), along = new Vector3(outward.z, 0, -outward.x);
+                Vector3 lamp = outward * 10.4f + Vector3.up * 8.6f;
+                Vector3 end = outward * (8.6f + 1.4f * Mathf.Sin(airT * pace * .7f + i * 2.1f)) + along * (3.4f * Mathf.Sin(airT * pace + i * 1.7f)) + Vector3.down * 2.4f;
+                float far = Mathf.InverseLerp(4.5f, 8f, Vector3.Dot((lamp + end) * .5f - eye, away)); // on the far side of the cage
+                Beam(RigShafts + i, lamp, end, .35f, 2.8f, i % 3 == 2 ? new Color(1f, .84f, .70f) : new Color(.62f, .78f, 1f), MoverGlow * CombatGeometry.Smooth(far), eye);
+            }
+            airMesh.vertices = airAt; airMesh.colors32 = airCol;
         }
 
         // ------------------------------------------------------------------ contact shade
@@ -328,8 +412,12 @@ namespace TBC.Octagon
         float ShadeDark => quality == QualityPreset.Performance ? .92f : .80f;
         readonly FighterView[] shaded = new FighterView[2];
         readonly Transform[] limbFrom = new Transform[2 * Limbs], limbTo = new Transform[2 * Limbs];
-        readonly Vector3[] shadePos = new Vector3[2 * Limbs * PerLimb];
-        readonly Color32[] shadeCol = new Color32[2 * Limbs * PerLimb];
+        /// <summary>First the shade under both fighters, then (Build 009) the shadows they cast.</summary>
+        readonly Vector3[] shadePos = new Vector3[2 * 2 * Limbs * PerLimb];
+        readonly Color32[] shadeCol = new Color32[2 * 2 * Limbs * PerLimb];
+        /// <summary>How dark one limb's cast shadow is where it starts on the mat; where limbs overlap it gets darker. (.36 at first: the canvas is lit into the
+        /// shoulder of the tone curve, where taking a third of its light hardly changes the picture. A real shadow takes four fifths.)</summary>
+        public const float CastDark = .6f;
         Mesh shadeMesh;
         public Renderer ContactShade { get; private set; }
 
@@ -347,8 +435,13 @@ namespace TBC.Octagon
                 for (int k = 0; k < Limbs; k++)
                 {
                     int n = i * Limbs + k;
-                    if (on && limbFrom[n] != null && limbTo[n] != null) Capsule(n * PerLimb, k, limbFrom[n].position, limbTo[n].position);
-                    else Fold(n * PerLimb);
+                    int cast = (2 * Limbs + n) * PerLimb;
+                    if (on && limbFrom[n] != null && limbTo[n] != null)
+                    {
+                        Capsule(n * PerLimb, k, limbFrom[n].position, limbTo[n].position);
+                        if (quality == QualityPreset.Performance) Cast(cast, k, limbFrom[n].position, limbTo[n].position); else Fold(cast);
+                    }
+                    else { Fold(n * PerLimb); Fold(cast); }
                 }
             }
             shadeMesh.vertices = shadePos;
@@ -360,6 +453,14 @@ namespace TBC.Octagon
         {
             int most = 0;
             for (int i = who * Limbs * PerLimb; i < (who + 1) * Limbs * PerLimb; i++) most = Mathf.Max(most, shadeCol[i].a);
+            return most;
+        }
+
+        /// <summary>The darkest point of the shadow a fighter casts (PERFORMANCE), 0 to 255 (for the tests).</summary>
+        public int CastOf(int who)
+        {
+            int most = 0, from = (2 * Limbs + who * Limbs) * PerLimb;
+            for (int i = from; i < from + Limbs * PerLimb; i++) most = Mathf.Max(most, shadeCol[i].a);
             return most;
         }
 
@@ -389,11 +490,31 @@ namespace TBC.Octagon
             float ka = Mathf.Clamp01(1f - Mathf.Max(0f, a.y - r) / ShadeReach), kb = Mathf.Clamp01(1f - Mathf.Max(0f, b.y - r) / ShadeReach);
             float edge = Arena.FenceApothem + .1f, dark = 255f * ShadeDark;
             if (ka + kb < .02f || CombatGeometry.Flat(a).sqrMagnitude > edge * edge) { Fold(v); return; } // in the air, or on the way to the cage
-            var ca = new Color32(12, 9, 8, (byte)(dark * ka * ka)); var cb = new Color32(12, 9, 8, (byte)(dark * kb * kb));
+            Lay(v, a, b, r * 2.5f, new Color32(12, 9, 8, (byte)(dark * ka * ka)), new Color32(12, 9, 8, (byte)(dark * kb * kb)));
+        }
+
+        /// <summary>Build 009: PERFORMANCE has no shadow map, and a fighter without a shadow stands nowhere. Each limb throws a soft one along the key light: in the
+        /// same mesh as the shade, so it costs a phone next to nothing. The higher the limb, the softer.</summary>
+        void Cast(int v, int k, Vector3 a, Vector3 b)
+        {
+            Vector3 sun = Key != null ? Key.transform.forward : new Vector3(.25f, -.85f, .47f);
+            float edge = Arena.FenceApothem + .1f;
+            if (sun.y > -.2f || CombatGeometry.Flat(a).sqrMagnitude > edge * edge) { Fold(v); return; }
+            if (k == 1) b = a + (a - (limbTo[(v / PerLimb - 1) % (2 * Limbs)] != null ? limbTo[(v / PerLimb - 1) % (2 * Limbs)].position : a)).normalized * .11f;
+            float ha = Mathf.Max(0f, a.y), hb = Mathf.Max(0f, b.y), soft = 1f + (ha + hb) * .22f;
+            Vector3 pa = a - sun * (ha / sun.y), pb = b - sun * (hb / sun.y);
+            // it fades out before the fence (it would lie on the apron, or under it)
+            Color32 Dark(float h, Vector3 p) => new Color32(12, 9, 8, (byte)(255f * CastDark * Mathf.Clamp01(1f - h / 3.4f)
+                * Mathf.Clamp01((Arena.FenceApothem - .15f - CombatGeometry.Flat(p).magnitude) / .5f)));
+            Lay(v, pa, pb, LimbRadius(k) * 1.9f * soft, Dark(ha, pa), Dark(hb, pb));
+        }
+
+        /// <summary>A soft capsule flat on the mat, from a to b and w to every side.</summary>
+        void Lay(int v, Vector3 a, Vector3 b, float w, Color32 ca, Color32 cb)
+        {
             a.y = b.y = .003f;
             Vector3 d = b - a; float len = d.magnitude;
             d = len > .01f ? d / len : Vector3.forward;
-            float w = r * 2.5f;
             Vector3 side = new Vector3(d.z, 0, -d.x) * w, cap = d * w;
             shadePos[v] = a - cap - side; shadePos[v + 1] = a - cap + side; shadePos[v + 2] = a - side; shadePos[v + 3] = a + side;
             shadePos[v + 4] = b - side; shadePos[v + 5] = b + side; shadePos[v + 6] = b + cap - side; shadePos[v + 7] = b + cap + side;
@@ -402,8 +523,8 @@ namespace TBC.Octagon
 
         void BuildContact()
         {
-            var uv = new Vector2[shadePos.Length]; var tri = new int[2 * Limbs * 18];
-            for (int n = 0; n < 2 * Limbs; n++)
+            var uv = new Vector2[shadePos.Length]; var tri = new int[2 * 2 * Limbs * 18];
+            for (int n = 0; n < 2 * 2 * Limbs; n++)
             {
                 for (int j = 0; j < PerLimb; j++) uv[n * PerLimb + j] = new Vector2(j < 2 ? 0f : j < 6 ? .5f : 1f, j % 2);
                 for (int q = 0; q < 3; q++)

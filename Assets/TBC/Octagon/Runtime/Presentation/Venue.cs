@@ -55,10 +55,25 @@ namespace TBC.Octagon
             if (arenaModel == null || cageModel == null) return null;
             var v = new Venue { root = new GameObject("Venue (owner's arena and cage)").transform };
             v.root.SetParent(parent, false);
-            v.arena = Place(arenaModel, v.root, Resources.Load<Material>(Dir + "arena_Mat"), false);
+            v.dimmed = Dimmed(Resources.Load<Material>(Dir + "arena_Mat"));
+            v.arena = Place(arenaModel, v.root, v.dimmed, false);
             v.cage = Place(cageModel, v.root, Resources.Load<Material>(Dir + "cage_Mat"), cageShadows);
-            if (v.arena == null || v.cage == null) { OctagonUtil.Kill(v.root.gameObject); return null; }
+            if (v.arena == null || v.cage == null) { OctagonUtil.Kill(v.root.gameObject); v.Dispose(); return null; }
             return v;
+        }
+
+        /// <summary>Build 009: the arena behind the fence a little darker (a copy: the asset stays as it is). Lit as brightly as the cage, its walls, statues and
+        /// screens crowded the fighters; in the owner's reference picture everything past the fence is dark.</summary>
+        public const float ArenaLight = .68f;
+        Material dimmed;
+        /// <summary>Frees the dimmed copy (the arena's root goes with the arena).</summary>
+        public void Dispose() { if (dimmed != null) { OctagonUtil.Kill(dimmed); dimmed = null; } }
+        static Material Dimmed(Material asset)
+        {
+            if (asset == null) return null;
+            var m = new Material(asset) { name = asset.name + " (dimmed)" };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(ArenaLight, ArenaLight, ArenaLight, 1f));
+            return m;
         }
 
         static Renderer Place(GameObject model, Transform parent, Material mat, bool shadows)

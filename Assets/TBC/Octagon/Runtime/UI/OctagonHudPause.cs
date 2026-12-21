@@ -128,7 +128,7 @@ namespace TBC.Octagon
             // Build 008: submissions
             string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";
-            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back.");
+            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all five.");
             P("GRIP BATTLE", "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips. Fill it first to make him tap, or to get out. A hold that fails costs you.");
             return s.ToString();
         }
@@ -183,6 +183,7 @@ namespace TBC.Octagon
                 foreach (var (n, b) in new[] { ("BACK", backBtn), ("PICKING", sideBtn), ("RANDOM", randomBtn), ("ROUNDS", roundsBtn), ("CPU", cpuBtn), ("FIGHT", startBtn) })
                     if (b.rt.gameObject.activeSelf) parts.Add((n, InSafe(b.rt)));
                 for (int i = 0; i < tiles.Count; i++) if (tiles[i].rt.gameObject.activeSelf) parts.Add(("photo " + (i + 1), InSafe(tiles[i].rt)));
+                foreach (var (n, b) in new[] { ("YOUR FIGHTER", newTile), ("PAGE", moreTile) }) if (b != null && b.rt.gameObject.activeSelf) parts.Add((n, InSafe(b.rt)));
             }
             else if (screen == "main")
             {

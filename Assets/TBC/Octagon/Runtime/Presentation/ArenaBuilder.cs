@@ -23,6 +23,13 @@ namespace TBC.Octagon
         /// <summary>Build 007: a follow spot for the walkouts (off during the fight).</summary>
         public Light followSpot;
         public const float FollowSpotPower = 26f;
+        /// <summary>Build 009: the shadowed key light over the cage: degrees above the canvas (72 before), the way it shines seen from above (28 before: from the left
+        /// of the broadcast camera; now from its right, as in the owner's reference picture, so the face of the fighter on the left and the back of the one on the
+        /// right are in the light), and its strength (1.4 before).</summary>
+        public const float KeyElevation = 58f, KeyHeading = -34f, KeyPower = 1.55f;
+        /// <summary>Build 009: what the canvas gives back of the light. White paint in white light was brighter than the picture can show: the print, the
+        /// shadows and the dirt on it burnt out, and the fighters stood on a sheet of paper.</summary>
+        public static readonly Color CanvasTint = new Color(.83f, .83f, .84f);
         public Material matMaterial;
         public Texture2D matTexture, fenceTexture;
 
@@ -52,6 +59,7 @@ namespace TBC.Octagon
         public void Dispose()
         {
             crowd?.Dispose();
+            venue?.Dispose();
             if (root != null) OctagonUtil.Kill(root.gameObject);
             if (ownsMatTexture && matTexture != null) { OctagonUtil.Kill(matTexture); matTexture = null; }
         }
@@ -117,7 +125,7 @@ namespace TBC.Octagon
             var printed = ownerMat != null ? PrintedMat(ownerMat) : null;
             if (printed != null) { a.ownsMatTexture = true; Resources.UnloadAsset(ownerMat); ownerMat = printed; }
             a.matTexture = ownerMat != null ? ownerMat : MatTexture(1024);
-            a.matMaterial = mats.Get(MaterialLibrary.Kind.Lit, Color.white, .30f, a.matTexture);
+            a.matMaterial = mats.Get(MaterialLibrary.Kind.Lit, Arena.CanvasTint, .30f, a.matTexture);
             // with the venue the mat ends at the fence line (the cage model's apron starts there) and sits 2 mm over the
             // model's floor so the two never z-fight
             var matMesh = Prism(venue ? fenceV : fenceV + .05f, venue ? .002f : 0f, -.04f, true);
@@ -151,7 +159,7 @@ namespace TBC.Octagon
 
             // fence
             a.fenceTexture = ChainLink(256);
-            var fenceMat = mats.Get(MaterialLibrary.Kind.Cutout, new Color(.10f, .10f, .11f), .55f, a.fenceTexture, new Vector2(1, 1));
+            var fenceMat = mats.Get(MaterialLibrary.Kind.Cutout, new Color(.05f, .05f, .056f), .25f, a.fenceTexture, new Vector2(1, 1));
             var postMat = mats.Lit(Steel, .35f);
             var padMat = mats.Lit(new Color(.05f, .05f, .06f), .25f);
             var accentMat = mats.Lit(Accent, .3f);
@@ -208,15 +216,16 @@ namespace TBC.Octagon
                 Mesh(a.root, "Stand tier " + k, Joined(Ring(Arena.VertexRadius(ap), Arena.VertexRadius(ap + depth), h, skip), rail), standMat, false);
                 Mesh(a.root, "Stand riser " + k, Wall(Arena.VertexRadius(ap), h - rise, h + front, skip), riserMat, false);
             }
-            a.crowd = new CrowdRenderer(a.root, mats, tiers);
-            // owner's crowd photo on the back wall behind the stands
-            var crowdTex = Resources.Load<Texture2D>("Octagon/UI/crowd");
-            if (crowdTex != null)
+            // Build 009: behind the last row the arena goes on as a painting (Tools/make_bowl.py): two more decks full of people, the LED ribbon, tunnels, the
+            // roof's lamps in the haze. Above the fence there was only black. One quad a side; the picture goes round twice.
+            Renderer bowl = null;
+            var bowlTex = Resources.Load<Texture2D>("Octagon/Arena/bowl");
+            if (bowlTex != null)
             {
-                var backMat = mats.Get(MaterialLibrary.Kind.Unlit, new Color(.36f, .36f, .42f), 0, crowdTex, new Vector2(1, 1));
-                float backAp = venue ? firstAp + tierCount * depth + .4f : 13.4f, backY = floorY + rise * tierCount;
-                Mesh(a.root, "Crowd back wall", Wall(Arena.VertexRadius(backAp), backY, venue ? backY + 8.5f : 7.4f), backMat, false);
+                float backAp = firstAp + tierCount * depth + .4f, drop = floorY + rise * tierCount - 2.70f; // painted for the venue's stands, whose last row is 2.7 m up
+                bowl = Mesh(a.root, "Bowl (painted decks)", Panorama(Arena.VertexRadius(backAp), 1.7f + drop, 15f + drop, 4), mats.Get(MaterialLibrary.Kind.Unlit, Color.white, 0, bowlTex), false).GetComponent<Renderer>();
             }
+            a.crowd = new CrowdRenderer(a.root, mats, tiers, bowl);
 
             // lighting rig: one shadowed key, coloured unshadowed spots, emissive panels
             var trussMat = mats.Lit(new Color(.12f, .12f, .13f), .5f);
@@ -254,11 +263,13 @@ namespace TBC.Octagon
 
             var keyGo = new GameObject("Key light (main, shadowed)");
             keyGo.transform.SetParent(a.root, false);
-            keyGo.transform.rotation = Quaternion.Euler(72f, 28f, 0);
+            // Build 009 (the owner's reference picture): lower and stronger, nearly white. At 72 degrees the fighters' shadows were short
+            // and mostly behind them, and the rig spots (no shadows) washed out what was left: they floated on the canvas.
+            keyGo.transform.rotation = Quaternion.Euler(Arena.KeyElevation, Arena.KeyHeading, 0);
             a.key = keyGo.AddComponent<Light>();
             a.key.type = LightType.Directional;
-            a.key.color = new Color(1f, .96f, .90f);
-            a.key.intensity = 1.4f;
+            a.key.color = new Color(1f, .985f, .965f);
+            a.key.intensity = Arena.KeyPower;
             a.key.shadowStrength = .85f;
             for (int i = 0; i < 4; i++)
             {
@@ -269,8 +280,8 @@ namespace TBC.Octagon
                 go.transform.LookAt(new Vector3(0, .9f, 0));
                 var l = go.AddComponent<Light>();
                 l.type = LightType.Spot; l.spotAngle = 62; l.innerSpotAngle = 30; l.range = 14;
-                l.intensity = i % 2 == 0 ? 9f : 6f;
-                l.color = i % 2 == 0 ? new Color(.84f, .90f, 1f) : new Color(1f, .86f, .74f);
+                l.intensity = i % 2 == 0 ? 6.5f : 4.5f; // Build 009: 9 and 6; the key carries the shape now
+                l.color = i % 2 == 0 ? new Color(.84f, .90f, 1f) : new Color(1f, .90f, .80f);
                 l.shadows = LightShadows.None;
                 a.spots.Add(l);
             }
@@ -428,6 +439,7 @@ namespace TBC.Octagon
                 RenderTexture.active = prev;
                 var px = tex.GetPixels32();
                 PrintCentre(px, size);
+                Wear(px, size);
                 tex.SetPixels32(px);
                 tex.Apply(true, true); // upload with mipmaps and drop the CPU copy
                 return tex;
@@ -439,6 +451,39 @@ namespace TBC.Octagon
                 return null;
             }
             finally { if (rt != null) RenderTexture.ReleaseTemporary(rt); }
+        }
+
+        /// <summary>Build 009: what a season of fights leaves on the canvas (scuffs, foot marks, smudges, old stains, dirt along the fence: a grey picture made by
+        /// Tools/make_canvas_wear.py), multiplied into the print. Skipped when the picture is missing.</summary>
+        static void Wear(Color32[] px, int size)
+        {
+            var map = Resources.Load<Texture2D>("Octagon/Arena/canvas_wear");
+            if (map == null) return;
+            const int n = 1024;
+            var rt = RenderTexture.GetTemporary(n, n, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var prev = RenderTexture.active;
+            Graphics.Blit(map, rt);
+            RenderTexture.active = rt;
+            var small = new Texture2D(n, n, TextureFormat.RGBA32, false, false);
+            small.ReadPixels(new Rect(0, 0, n, n), 0, 0, false);
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            var wear = small.GetPixels32();
+            OctagonUtil.Kill(small); Resources.UnloadAsset(map);
+            int step = n * 256 / size; // the wear's pixels for one of the mat's, in 256ths
+            for (int y = 0; y < size; y++)
+            {
+                int wy = Mathf.Max(0, y * step + step / 2 - 128), y0 = Mathf.Min(n - 1, wy >> 8), y1 = Mathf.Min(n - 1, y0 + 1), fy = wy & 255;
+                for (int x = 0; x < size; x++)
+                {
+                    int wx = Mathf.Max(0, x * step + step / 2 - 128), x0 = Mathf.Min(n - 1, wx >> 8), x1 = Mathf.Min(n - 1, x0 + 1), fx = wx & 255;
+                    int low = wear[y0 * n + x0].r * (256 - fx) + wear[y0 * n + x1].r * fx, high = wear[y1 * n + x0].r * (256 - fx) + wear[y1 * n + x1].r * fx;
+                    int k = (low * (256 - fy) + high * fy) >> 16, i = y * size + x; // 0..255
+                    var p = px[i];
+                    // dirt is a little warm, and dark ink hides most of it
+                    p.r = (byte)(p.r * (k + 3 > 255 ? 255 : k + 3) / 255); p.g = (byte)(p.g * k / 255); p.b = (byte)(p.b * (k < 6 ? 0 : k - (255 - k) / 14) / 255);
+                    px[i] = p;
+                }
+            }
         }
 
         /// <summary>Canvas colour sampled off the art; the logo disc (radius .168 of the width) is re-inked over it.</summary>
@@ -523,10 +568,25 @@ namespace TBC.Octagon
                 var p0 = Vtx(i, r); var p1 = Vtx(i + 1, r);
                 v.Add(new Vector3(p0.x, y0, p0.z)); v.Add(new Vector3(p1.x, y0, p1.z)); v.Add(new Vector3(p1.x, y1, p1.z)); v.Add(new Vector3(p0.x, y1, p0.z));
                 uv.Add(Vector2.zero); uv.Add(Vector2.right); uv.Add(Vector2.one); uv.Add(Vector2.up);
-                // faces inward (toward the cage)
-                t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3);
+                // faces inward, toward the cage (until Build 009 it faced outward, so nobody ever saw the walls before the rows or the picture behind them)
+                t.Add(b); t.Add(b + 2); t.Add(b + 1); t.Add(b); t.Add(b + 3); t.Add(b + 2);
             }
             return Finish("Octagon wall", v, uv, t);
+        }
+
+        /// <summary>A wall round the arena that faces the cage, with one picture going round it: `sides` of the eight to a picture.</summary>
+        static Mesh Panorama(float r, float y0, float y1, int sides)
+        {
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            for (int i = 0; i < 8; i++)
+            {
+                int b = v.Count; float u0 = i / (float)sides, u1 = (i + 1) / (float)sides;
+                var p0 = Vtx(i, r); var p1 = Vtx(i + 1, r);
+                v.Add(new Vector3(p0.x, y0, p0.z)); v.Add(new Vector3(p1.x, y0, p1.z)); v.Add(new Vector3(p1.x, y1, p1.z)); v.Add(new Vector3(p0.x, y1, p0.z));
+                uv.Add(new Vector2(u0, 0)); uv.Add(new Vector2(u1, 0)); uv.Add(new Vector2(u1, 1)); uv.Add(new Vector2(u0, 1));
+                t.Add(b); t.Add(b + 2); t.Add(b + 1); t.Add(b); t.Add(b + 3); t.Add(b + 2);
+            }
+            return Finish("Panorama", v, uv, t);
         }
 
         /// <summary>Two meshes in one, to draw them with one call; the parts are thrown away.</summary>
@@ -591,188 +651,185 @@ namespace TBC.Octagon
         }
     }
 
-    /// <summary>Instanced crowd with two LOD tiers (figures near, flat outlines far). Density follows the quality preset. Build 007: they were capsules
-    /// and plain cards; now a spectator has shoulders and a head, looks about, and puts the arms up when something happens.</summary>
+    /// <summary>Build 009: the house. Every seat holds a picture of a real figure: 48 people in street clothes, each sitting and cheering, rendered from the game's
+    /// own bodies by Tools/make_crowd.py. All of them are one mesh and one draw call with four triangles each (the lathe-turned dolls of Build 007 took up to 250, in dozens
+    /// of calls, and looked like dolls). They turn to the lens, jump up with the arms in the air when something happens and sit down again. The painted decks behind them
+    /// share the house lights.</summary>
     public sealed class CrowdRenderer
     {
-        readonly List<Matrix4x4>[] near = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
-        readonly List<Matrix4x4>[] far = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
-        readonly List<Matrix4x4>[] cheering = { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
-        readonly List<Vector4> seats = new List<Vector4>(); // xyz + tier
-        readonly Material[] mats = new Material[3], skins = new Material[3];
-        readonly Mesh body, head, arms, farBody, farHead;
-        readonly Matrix4x4[] buffer = new Matrix4x4[1023];
-        float excite, timer;
+        /// <summary>The sheet of people: each person's two pictures side by side, calm and cheering, from the top left.</summary>
+        const int Columns = 16, Rows = 6, People = Columns * Rows / 2, SheetWide = 2048, SheetTall = 1024, CellPixels = 170;
+        /// <summary>What one picture shows, in metres: its width and height, and how far over the floor of a standing person it starts.</summary>
+        const float CellWide = 1.069f, CellTall = 1.42f, CellFrom = .93f;
+        /// <summary>How much lower somebody sits than they stand, and how much lower a standing row looks (nobody stands up straight with the arms up).</summary>
+        const float Sitting = .60f, OnTheirFeet = .16f;
+        /// <summary>The hem of the shirt drawn on down to the floor (four corners, dark at once), then the picture (four).</summary>
+        const int Corners = 8;
+
+        struct Seat
+        {
+            public Vector3 at;
+            public float luck, tall, phase, up;
+            public int person; public bool turned;
+            public Color32 light, dim, dark;
+        }
+
+        readonly Seat[] seats;
+        readonly Vector3[] at; readonly Vector2[] uv; readonly Color32[] tint;
+        readonly Mesh mesh;
+        readonly MeshRenderer people;
+        readonly Material peopleMat, bowlMat;
+        readonly bool stocked;
+        float excite, timer, since, house = 1f;
+        Vector3 seenFrom;
         QualityPreset density = QualityPreset.Balanced;
 
+        /// <summary>How bright the people in the first row and the painted decks are (before the grade).</summary>
+        public const float FrontRow = .62f, BackRow = .30f, Bowl = .52f;
+
+        /// <summary>People drawn at the moment.</summary>
         public int Visible { get; private set; }
-        /// <summary>One spectator of the rows near the cage (tests).</summary>
-        public (Mesh body, Mesh head, Mesh arms) Spectator => (body, head, arms);
-        /// <summary>How many of them have their arms up.</summary>
-        public int Cheering => cheering[0].Count + cheering[1].Count + cheering[2].Count;
+        /// <summary>How many of them are on their feet with the arms up.</summary>
+        public int Cheering { get; private set; }
+        /// <summary>The camera they are seen from (the director sets it): the pictures turn to it.</summary>
+        public Transform Lens;
+        /// <summary>The house lights: 1 in a fight, lower for a walkout and a finish. They fade over about a second.</summary>
+        public float House = 1f;
+        /// <summary>How lively the house is when nothing happens (0 to 1): some of them stand up for a walkout.</summary>
+        public float Keen;
+        /// <summary>All the people as they are drawn (tests).</summary>
+        public Mesh Drawn => mesh;
+        public Renderer DrawnBy => people;
 
-        int tierCount = 6;
-
-        public CrowdRenderer(Transform parent, MaterialLibrary lib, List<(float apothem, float height, int skip)> tiers)
+        public CrowdRenderer(Transform parent, MaterialLibrary lib, List<(float apothem, float height, int skip)> tiers, Renderer bowl)
         {
-            // low figures in the space of Unity's capsule (2 m high, 1 m wide); it took 832 triangles for one spectator, and at some hundred of them
-            // the stands took more than the arena, the cage and the fighters together
-            body = Join("Spectator", Turned(8, new Vector3(.14f, .56f, .22f), new Vector3(.15f, .48f, .24f), new Vector3(.36f, .41f, .30f), new Vector3(.50f, .28f, .36f),
-                new Vector3(.49f, .08f, .42f), new Vector3(.40f, -.36f, .40f), new Vector3(.44f, -1f, .46f)));
-            head = Join("Spectator head", Turned(8, new Vector3(0, 1f, 0), new Vector3(.13f, .95f, .22f), new Vector3(.19f, .80f, .32f), new Vector3(.17f, .66f, .29f), new Vector3(.10f, .54f, .20f)));
-            var arm = Turned(5, new Vector3(0, 1.46f, 0), new Vector3(.095f, 1.38f, .14f), new Vector3(.07f, 1.22f, .10f), new Vector3(.09f, .84f, .13f), new Vector3(.13f, .30f, .20f));
-            float[] bend = { .50f, .50f, .53f, .63f, .43f }; // hands up, elbows out
-            arms = Join("Spectator arms", Bent(arm, 5, bend, 1f), Bent(arm, 5, bend, -1f));
-            farBody = Outline("Far spectator", new Vector2(.50f, -.5f), new Vector2(.42f, -.16f), new Vector2(.50f, .10f), new Vector2(.42f, .18f), new Vector2(.14f, .23f), new Vector2(.12f, .29f));
-            farHead = Outline("Far spectator head", new Vector2(.11f, .28f), new Vector2(.17f, .33f), new Vector2(.19f, .41f), new Vector2(.13f, .48f), new Vector2(.04f, .50f));
-            Color[] shirts = { new Color(.16f, .17f, .22f), new Color(.30f, .12f, .13f), new Color(.20f, .24f, .30f) };
-            Color[] tones = { new Color(.40f, .28f, .22f), new Color(.21f, .14f, .105f), new Color(.46f, .345f, .28f) };
-            for (int i = 0; i < 3; i++) { mats[i] = lib.Get(MaterialLibrary.Kind.LitInstanced, shirts[i], .1f); skins[i] = lib.Get(MaterialLibrary.Kind.LitInstanced, tones[i], .15f); }
-            tierCount = tiers.Count;
-            for (int k = 0; k < tiers.Count; k++)
+            bowlMat = bowl != null ? bowl.sharedMaterial : null;
+            var list = new List<Seat>();
+            int n = 0;
+            for (int k = tiers.Count - 1; k >= 0; k--) // the last row first: whoever sits in front is drawn over it
             {
-                float ap = tiers[k].apothem + .45f;
-                float r = Arena.VertexRadius(ap);
+                float r = Arena.VertexRadius(tiers[k].apothem + .45f), back = tiers.Count > 1 ? k / (tiers.Count - 1f) : 0f;
                 for (int side = 0; side < 8; side++)
                 {
                     if ((tiers[k].skip & (1 << side)) != 0) continue;
                     Vector3 p0 = new Vector3(Mathf.Sin(side * Mathf.PI / 4), 0, Mathf.Cos(side * Mathf.PI / 4)) * r;
                     Vector3 p1 = new Vector3(Mathf.Sin((side + 1) * Mathf.PI / 4), 0, Mathf.Cos((side + 1) * Mathf.PI / 4)) * r;
-                    int n = Mathf.FloorToInt((p1 - p0).magnitude / .62f);
-                    for (int j = 1; j < n; j++)
+                    int places = Mathf.FloorToInt((p1 - p0).magnitude / .60f);
+                    for (int j = 1; j < places; j++)
                     {
-                        Vector3 p = Vector3.Lerp(p0, p1, j / (float)n);
-                        p.y = tiers[k].height;
-                        seats.Add(new Vector4(p.x, p.y, p.z, k));
+                        n++;
+                        // every other row half a seat along, and nobody quite in line (the seats made a grid over the far fence)
+                        float along = j + (k % 2) * .5f + (Hash(n * 3 + 11) - .5f) * .36f;
+                        if (along >= places) continue;
+                        Vector3 p = Vector3.Lerp(p0, p1, along / places); p.y = tiers[k].height;
+                        // the light: less towards the back, uneven, and with the colour of the ribbon on that side (red over the red corner, blue over the blue one)
+                        float lit = Mathf.Lerp(FrontRow, BackRow, back) * Mathf.Lerp(.72f, 1.18f, Hash(n * 7 + 5)), s = Mathf.Sin(2f * Mathf.Atan2(p.x, p.z));
+                        var c = new Color(lit * (1f + .22f * Mathf.Max(0, -s)), lit * (.94f - .06f * Mathf.Abs(s)), lit * (1.04f + .30f * Mathf.Max(0, s)), 1f);
+                        list.Add(new Seat
+                        {
+                            at = p, luck = Hash(n), phase = Hash(n * 13 + 5), tall = Mathf.Lerp(.95f, 1.06f, Hash(n * 5 + 1)), person = Mathf.Min(People - 1, (int)(Hash(n * 11 + 7) * People)),
+                            turned = Hash(n * 17 + 3) > .5f, light = c, dim = new Color(c.r * .34f, c.g * .34f, c.b * .38f, 1f), dark = new Color(c.r * .08f, c.g * .08f, c.b * .10f, 1f)
+                        });
                     }
                 }
             }
-            Rebuild(0);
+            seats = list.ToArray();
+            at = new Vector3[seats.Length * Corners]; uv = new Vector2[at.Length]; tint = new Color32[at.Length];
+            var tri = new int[seats.Length * 12];
+            for (int i = 0; i < seats.Length; i++)
+                for (int q = 0; q < 2; q++)
+                {
+                    int t = i * 12 + q * 6, v = i * Corners + q * 4; // left below, right below, left above, right above, as the lens sees them
+                    tri[t] = v; tri[t + 1] = v + 2; tri[t + 2] = v + 3; tri[t + 3] = v; tri[t + 4] = v + 3; tri[t + 5] = v + 1;
+                }
+            mesh = new Mesh { name = "The house (" + seats.Length + " seats)" };
+            mesh.MarkDynamic();
+            mesh.vertices = at; mesh.uv = uv; mesh.colors32 = tint; mesh.triangles = tri;
+            mesh.bounds = new Bounds(new Vector3(0, 2f, 0), new Vector3(48f, 14f, 48f));
+            var sheet = Resources.Load<Texture2D>("Octagon/Arena/people");
+            stocked = sheet != null;
+            if (!stocked) Debug.LogWarning("[Octagon] the stands are empty: Resources/Octagon/Arena/people is missing");
+            peopleMat = lib.Get(MaterialLibrary.Kind.ParticleAlpha, Color.white, 0, stocked ? sheet : Texture2D.blackTexture);
+            peopleMat.name = "People in the stands"; peopleMat.renderQueue = 2600; // before everything else that is see-through: the haze and the flashes lie over them
+            var go = new GameObject("People in the stands");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            people = go.AddComponent<MeshRenderer>();
+            people.sharedMaterial = peopleMat; people.shadowCastingMode = ShadowCastingMode.Off; people.receiveShadows = false;
+            people.lightProbeUsage = LightProbeUsage.Off; people.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            people.enabled = stocked;
+            Rebuild(0, 0);
+            Shine();
         }
 
-        public void SetDensity(QualityPreset q) { density = q; Rebuild(0); }
+        public void SetDensity(QualityPreset q) { density = q; Rebuild(0, 0); }
         /// <summary>The head of somebody in the stands (the camera flashes come from there).</summary>
-        public bool AnySeat(System.Random r, out Vector3 at)
+        public bool AnySeat(System.Random r, out Vector3 where)
         {
-            at = default;
-            if (seats.Count == 0) return false;
-            var s = seats[r.Next(seats.Count)];
-            at = new Vector3(s.x, s.y + 1.15f, s.z) - new Vector3(s.x, 0, s.z).normalized * .35f;
+            where = default;
+            if (seats.Length == 0) return false;
+            var s = seats[r.Next(seats.Length)].at;
+            where = new Vector3(s.x, s.y + 1.15f, s.z) - new Vector3(s.x, 0, s.z).normalized * .35f;
             return true;
         }
         public void Excite(float amount) { excite = Mathf.Min(1.5f, excite + amount); }
 
-        void Rebuild(float t)
+        /// <summary>Everybody where they are now: who stands and who sits, turned to the lens. No allocations.</summary>
+        void Rebuild(float dt, float time)
         {
-            foreach (var l in near) l.Clear();
-            foreach (var l in far) l.Clear();
-            foreach (var l in cheering) l.Clear();
-            int maxTierNear = density == QualityPreset.Performance ? 1 : density == QualityPreset.Balanced ? 2 : 3;
-            int maxTier = Mathf.RoundToInt((tierCount - 1) * (density == QualityPreset.Performance ? .6f : density == QualityPreset.Balanced ? .8f : 1f));
-            float keep = density == QualityPreset.Performance ? .55f : density == QualityPreset.Balanced ? .8f : 1f;
-            Visible = 0;
-            for (int i = 0; i < seats.Count; i++)
+            Vector3 eye = Lens != null ? Lens.position : Vector3.zero;
+            seenFrom = eye;
+            float keep = density == QualityPreset.Performance ? .82f : .94f, share = Mathf.Max(.015f, Keen * .3f) + Mathf.Max(0f, excite - .1f) * .8f;
+            Visible = Cheering = 0;
+            for (int i = 0; i < seats.Length; i++)
             {
-                var s = seats[i];
-                int tier = (int)s.w;
-                if (tier > maxTier) continue;
-                float h = Hash(i);
-                if (h > keep) continue;
-                float bounce = Mathf.Max(0, Mathf.Sin(t * (6f + h * 3f) + h * 20f)) * (.03f + excite * .10f);
-                Vector3 p = new Vector3(s.x, s.y + .55f + bounce, s.z);
-                Quaternion face = Quaternion.LookRotation(-CombatGeometry.Flat(p).normalized);
-                int m = Mathf.FloorToInt(Hash(i * 7 + 3) * 2.999f);
-                if (tier <= maxTierNear)
-                {
-                    var at = Matrix4x4.TRS(p, face * Quaternion.Euler(0, (Hash(i * 5 + 1) - .5f) * 34f, 0), new Vector3(.42f, .52f + h * .08f, .32f));
-                    near[m].Add(at);
-                    if (Hash(i * 13 + 5) < (excite - .1f) * .8f) cheering[m].Add(at);
-                }
-                else far[m].Add(Matrix4x4.TRS(p + Vector3.up * .1f, face * Quaternion.Euler(0, 180, 0), new Vector3(.45f, 1.05f + h * .15f, 1)));
-                Visible++;
+                ref var s = ref seats[i];
+                int v = i * Corners;
+                float ex = s.at.x - eye.x, ez = s.at.z - eye.z, d = Mathf.Sqrt(ex * ex + ez * ez);
+                if (s.luck > keep || d < 1.6f) { for (int j = 0; j < Corners; j++) at[v + j] = Vector3.zero; continue; } // an empty seat, or right before the lens
+                float mood = s.phase + Mathf.Floor(time * .22f + s.luck) * .618f; mood -= Mathf.Floor(mood); // others get up every few seconds
+                s.up = Mathf.MoveTowards(s.up, mood < share ? 1f : 0f, dt * 6f);
+                bool cheers = s.up > .5f;
+                float lift = s.up * Mathf.Abs(Mathf.Sin(time * (5f + s.luck * 3f) + s.phase * 20f)) * (.04f + excite * .10f);
+                float low = s.at.y + lift + (CellFrom - Mathf.Lerp(Sitting, OnTheirFeet, s.up)) * s.tall, high = low + CellTall * s.tall;
+                float half = CellWide * .5f * s.tall / d, rx = ez * half, rz = -ex * half, sway = Mathf.Sin(time * (.6f + s.luck) + s.phase * 17f) * .03f;
+                float x = s.at.x, z = s.at.z, topX = x + rx * sway, topZ = z + rz * sway;
+                at[v] = new Vector3(x - rx, s.at.y, z - rz); at[v + 1] = new Vector3(x + rx, s.at.y, z + rz);
+                at[v + 2] = at[v + 4] = new Vector3(x - rx, low, z - rz); at[v + 3] = at[v + 5] = new Vector3(x + rx, low, z + rz);
+                at[v + 6] = new Vector3(topX - rx, high, topZ - rz); at[v + 7] = new Vector3(topX + rx, high, topZ + rz);
+                int cell = s.person * 2 + (cheers ? 1 : 0), column = cell % Columns, row = cell / Columns;
+                float u0 = (column + .008f) / Columns, u1 = (column + .992f) / Columns, vTop = 1f - (row * CellPixels + 1f) / SheetTall, vLow = 1f - ((row + 1) * CellPixels - 1.5f) / SheetTall;
+                if (s.turned) { float keepU = u0; u0 = u1; u1 = keepU; }
+                uv[v] = uv[v + 2] = uv[v + 4] = new Vector2(u0, vLow); uv[v + 1] = uv[v + 3] = uv[v + 5] = new Vector2(u1, vLow);
+                uv[v + 6] = new Vector2(u0, vTop); uv[v + 7] = new Vector2(u1, vTop);
+                tint[v] = tint[v + 1] = s.dark; tint[v + 2] = tint[v + 3] = s.dim; tint[v + 4] = tint[v + 5] = tint[v + 6] = tint[v + 7] = s.light;
+                Visible++; if (cheers) Cheering++;
             }
+            mesh.vertices = at; mesh.uv = uv; mesh.colors32 = tint;
+        }
+
+        /// <summary>The house lights on the people and on the painted decks.</summary>
+        void Shine()
+        {
+            peopleMat.SetColor("_BaseColor", new Color(house, house, house, 1f));
+            if (bowlMat != null) bowlMat.SetColor("_BaseColor", new Color(house * Bowl, house * Bowl, house * Bowl, 1f));
         }
 
         static float Hash(int i) { unchecked { int h = i * 1103515245 + 12345; h ^= h >> 15; h *= 668265263; return ((h >> 8) & 0xffff) / 65535f; } }
 
-        /// <summary>Tests only: live on, but don't draw. Batch mode never ends a frame, so every call would draw one more crowd over the last one.</summary>
-        public bool Hold;
+        bool hold;
+        /// <summary>Tests only: live on, but don't show them.</summary>
+        public bool Hold { get => hold; set { hold = value; people.enabled = stocked && !hold; } }
 
         public void Render(float dt, float time)
         {
-            timer -= dt;
+            timer -= dt; since += dt;
             excite = Mathf.MoveTowards(excite, 0, dt * .35f);
-            if (timer <= 0) { timer = .1f; Rebuild(time); }
-            if (Hold) return;
-            for (int m = 0; m < 3; m++)
-            {
-                Draw(body, mats[m], near[m]); Draw(head, skins[m], near[m]); Draw(arms, skins[m], cheering[m]);
-                Draw(farBody, mats[m], far[m]); Draw(farHead, skins[m], far[m]);
-            }
+            if (house != House) { house = Mathf.MoveTowards(house, House, dt * .8f); Shine(); }
+            // ten times a second is enough for people who sit; when they jump it is thirty, and at once after a camera cut
+            if (timer <= 0 || Lens != null && (Lens.position - seenFrom).sqrMagnitude > .25f) { timer = excite > .05f || Keen > 0 ? 1f / 30f : .1f; Rebuild(since, time); since = 0; }
         }
 
-        void Draw(Mesh mesh, Material mat, List<Matrix4x4> list)
-        {
-            if (mat == null || list.Count == 0) return;
-            var rp = new RenderParams(mat) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-            for (int start = 0; start < list.Count; start += buffer.Length)
-            {
-                int n = Mathf.Min(buffer.Length, list.Count - start);
-                list.CopyTo(start, buffer, 0, n);
-                Graphics.RenderMeshInstanced(rp, mesh, 0, buffer, n);
-            }
-        }
-
-        /// <summary>A body turned on a lathe, oval: rows from top to bottom (half width, height, half depth); a row without width is one point.</summary>
-        static (List<Vector3> at, List<int> tri) Turned(int around, params Vector3[] rows)
-        {
-            var at = new List<Vector3>(); var tri = new List<int>();
-            for (int y = 0; y < rows.Length; y++)
-                for (int x = 0; x < around; x++)
-                {
-                    float a = x * Mathf.PI * 2f / around;
-                    at.Add(new Vector3(Mathf.Sin(a) * rows[y].x, rows[y].y, Mathf.Cos(a) * rows[y].z));
-                    if (y == 0) continue;
-                    int c = y * around + x, d = y * around + (x + 1) % around, up = c - around, upNext = d - around;
-                    if (rows[y - 1].x > 0) { tri.Add(upNext); tri.Add(up); tri.Add(d); }
-                    if (rows[y].x > 0) { tri.Add(up); tri.Add(c); tri.Add(d); }
-                }
-            return (at, tri);
-        }
-
-        static (List<Vector3>, List<int>) Bent((List<Vector3> at, List<int> tri) limb, int around, float[] aside, float side)
-        {
-            var at = new List<Vector3>(limb.at);
-            for (int i = 0; i < at.Count; i++) at[i] += Vector3.right * (aside[i / around] * side);
-            return (at, limb.tri);
-        }
-
-        static Mesh Join(string name, params (List<Vector3> at, List<int> tri)[] parts)
-        {
-            var at = new List<Vector3>(); var tri = new List<int>();
-            foreach (var (p, t) in parts) { foreach (int i in t) tri.Add(i + at.Count); at.AddRange(p); }
-            var m = new Mesh { name = name };
-            m.SetVertices(at); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds();
-            return m;
-        }
-
-        /// <summary>A flat figure facing -Z like Unity's quad, left and right the same: rows from bottom to top (half width, height).</summary>
-        static Mesh Outline(string name, params Vector2[] rows)
-        {
-            var at = new List<Vector3>(); var tri = new List<int>();
-            for (int y = 0; y < rows.Length; y++)
-            {
-                at.Add(new Vector3(-rows[y].x, rows[y].y, 0)); at.Add(new Vector3(rows[y].x, rows[y].y, 0));
-                if (y == 0) continue;
-                int l = y * 2, below = l - 2;
-                tri.Add(below); tri.Add(l + 1); tri.Add(below + 1);
-                tri.Add(l + 1); tri.Add(below); tri.Add(l);
-            }
-            var m = new Mesh { name = name };
-            m.SetVertices(at); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds();
-            return m;
-        }
-
-        public void Dispose() { OctagonUtil.Kill(body); OctagonUtil.Kill(head); OctagonUtil.Kill(arms); OctagonUtil.Kill(farBody); OctagonUtil.Kill(farHead); }
+        public void Dispose() => OctagonUtil.Kill(mesh);
     }
 }

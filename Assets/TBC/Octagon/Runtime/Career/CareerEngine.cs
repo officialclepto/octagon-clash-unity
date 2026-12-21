@@ -62,6 +62,7 @@ namespace TBC.Octagon
         public string rival = "";
         public bool champion;
         public int defenses, titleWins, legacy;
+        public bool leftRoster;                               // Build 009: over, and the player took the fighter out of FIGHTER SELECT again
         public string pendingEvent = "";
         public List<string> seen = new List<string>();
         public List<string> news = new List<string>();
@@ -277,7 +278,7 @@ namespace TBC.Octagon
             var mine = new List<FighterDef>();
             if (roster != null && !S.women)
                 foreach (var d in roster)
-                    if (d != null && !d.trainingPartner && string.Equals(d.weightClass, S.weightClass, StringComparison.OrdinalIgnoreCase)) mine.Add(d);
+                    if (d != null && !d.trainingPartner && !d.fromCareer && string.Equals(d.weightClass, S.weightClass, StringComparison.OrdinalIgnoreCase)) mine.Add(d);
             mine.Sort((x, y) => y.champion.CompareTo(x.champion));
             var slots = new string[20];
             int nextRosterSlot = 4;

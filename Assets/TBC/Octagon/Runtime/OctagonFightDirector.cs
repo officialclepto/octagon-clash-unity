@@ -14,10 +14,13 @@ namespace TBC.Octagon
     {
         enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results }
 
-        static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU" };
+        static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU", "MODE: TRAINING · SUBMISSIONS" };
+        const int ClassMode = 5; // Build 009: the submission class
+        /// <summary>The mode is one of the drills of the Training Camp.</summary>
+        bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "008";
+        public const string BuildNumber = "009";
         const string BuildLabel = "Build " + BuildNumber + " · 0.8.0";
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
@@ -104,9 +107,7 @@ namespace TBC.Octagon
             muted = PlayerPrefs.GetInt("octagon.muted", 0) == 1;
             Haptics.Level = Mathf.Clamp(PlayerPrefs.GetInt("octagon.haptics", 2), 0, 2);
             fpsMode = Mathf.Clamp(PlayerPrefs.GetInt("octagon.fps", 0), 0, 3);
-            pIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.player", 0), 0, Data.fighters.Length - 1);
-            cIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.cpu", 1), 0, Data.fighters.Length - 1);
-            if (cIdx == pIdx) cIdx = (pIdx + 1) % Data.fighters.Length;
+            CallUp(); // Build 009: fighter select without the training partners, with the fighters of finished careers; and the last picks
 
             var camGo = new GameObject("Fight camera");
             camGo.transform.SetParent(transform, false);
@@ -115,13 +116,14 @@ namespace TBC.Octagon
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(.018f, .022f, .032f);
             cam.nearClipPlane = .1f; cam.farClipPlane = 60f; cam.fieldOfView = 42f;
-            cam.allowDynamicResolution = true;
+            cam.allowDynamicResolution = false; // Build 009: the presets scale the picture with URP's render scale (RenderScale)
             if (Application.isPlaying) camGo.AddComponent<AudioListener>();
             var ucd = cam.GetUniversalAdditionalCameraData();
             if (ucd != null) ucd.renderPostProcessing = true; // BroadcastLook sets the grade, AA and dithering per quality preset
             fcam = new FightCamera(cam);
 
             arena = ArenaBuilder.Build(transform, mats, quality);
+            arena.crowd.Lens = cam.transform;
             look = new BroadcastLook(transform, cam) { Key = arena.key };
             look.ApplyQuality(quality);
             look.CaptureReflections(); // the lit, empty arena (fighters are spawned after this)
@@ -129,7 +131,7 @@ namespace TBC.Octagon
             crowd = new CrowdAudio(transform) { Muted = muted };
             music = new MenuMusic(transform) { Muted = muted };
             fx = new ImpactFx(transform, mats);
-            fightFx = new FightFx(transform, mats, quality) { Blood = PlayerPrefs.GetInt("octagon.blood", 1) == 1, Crowd = arena.crowd, Bodies = views };
+            fightFx = new FightFx(transform, mats, quality) { Blood = PlayerPrefs.GetInt("octagon.blood", 1) == 1, Crowd = arena.crowd, Bodies = views, Key = arena.key };
             hud = new OctagonHud(transform) { ShowTouchControls = Application.isMobilePlatform };
             if (Application.isMobilePlatform) input.SetDevice(hud.Device = PromptDevice.Touch);
             hud.OnAction = OnHudAction;
@@ -156,6 +158,7 @@ namespace TBC.Octagon
                 case 1: c.training = true; c.drill = TrainingDrill.Sparring; break;
                 case 2: c.training = true; c.drill = TrainingDrill.Defense; break;
                 case 3: c.training = true; c.drill = TrainingDrill.Pads; break;
+                case ClassMode: c.training = true; c.drill = TrainingDrill.Submissions; break;
             }
             return c;
         }
@@ -213,7 +216,7 @@ namespace TBC.Octagon
         public void StartFightFromMenu()
         {
             careerFight = careerDrill = false;
-            PlayerPrefs.SetInt("octagon.player", pIdx); PlayerPrefs.SetInt("octagon.cpu", cIdx);
+            SavePicks();
             BuildFight(MakeConfig(false), modeIdx == 4);
             if (!Sim.config.training) { BeginWalkout(); return; }
             BeginFight();
@@ -284,7 +287,8 @@ namespace TBC.Octagon
             feTimer = 0;
             settingsOpen = false;
             wanted.Clear();
-            if (screen == "select") pickingOpp = false;
+            if (screen == "select") { pickingOpp = false; LegendPictures(); }
+            if (screen == "vs") WantPicks();
             bool needAttract = Sim == null || attractP != pIdx || attractC != cIdx || brainA == null;
             if (screen != "select" && screen != "vs" && needAttract)
             {
@@ -310,12 +314,12 @@ namespace TBC.Octagon
         {
             var p = Data.fighters[pIdx]; var c = Data.fighters[cIdx];
             string diff = "CPU: " + difficulty.ToString().ToUpperInvariant();
-            string rounds = modeIdx >= 1 && modeIdx <= 3 ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
+            string rounds = InCamp ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
             hud.SetMain(p, c, mainFocus, settingsOpen, diff, "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
                 "Octagon Clash · " + BuildLabel + " · Motor City MMA\n" + CrowdCredit, fightFx == null || fightFx.Blood, settingsRow,
                 "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode]);
-            hud.SetSelect(Data.fighters, pIdx, cIdx, pickingOpp, ModeLine(), rounds, diff);
-            hud.SetVersus(p, c, titleFight ? TitleBout(p, c) : modeIdx == 4 ? "EXHIBITION" : modeIdx >= 1 && modeIdx <= 3 ? "TRAINING CAMP" : "MAIN EVENT",
+            hud.SetSelect(rosterDefs, roster, p, c, pickingOpp, ModeLine(), rounds, diff);
+            hud.SetVersus(p, c, titleFight ? TitleBout(p, c) : modeIdx == 4 ? "EXHIBITION" : InCamp ? "TRAINING CAMP" : "MAIN EVENT",
                 "McMORRAN ARENA\nPORT HURON, MICHIGAN\n" + ModeLine());
             string footer = "KEYS  WASD move · J jab · K cross · U hook · I uppercut · O kick · L low kick · SPACE block · SHIFT level · Q/E slip · G grab · X stance · P pause · R reset · ENTER fight";
             hud.SetMenu(p, c, views[0] != null ? views[0].ModelNote : "", views[1] != null ? views[1].ModelNote : "",
@@ -330,8 +334,17 @@ namespace TBC.Octagon
             fightFx?.ApplyQuality(quality);
             var ucd = cam.GetUniversalAdditionalCameraData();
             if (ucd != null) ucd.renderShadows = quality != QualityPreset.Performance;
-            float scale = quality == QualityPreset.Performance ? .8f : quality == QualityPreset.Balanced ? .9f : 1f;
-            if (Application.isPlaying) ScalableBufferManager.ResizeBuffers(scale, scale);
+            RenderScale(quality == QualityPreset.Performance ? .8f : quality == QualityPreset.Balanced ? .9f : 1f);
+        }
+
+        /// <summary>Build 009: the lower presets draw the 3D picture smaller and URP stretches it to the screen in its own final pass. Builds
+        /// 007 and 008 did this with dynamic resolution, which on the owner's iPhone stretched a corner of the picture over the whole screen
+        /// in PERFORMANCE: the fighters pushed off the right edge and cut, the picture coarse. In the built game only: the settings asset of
+        /// the project stays as it is (as <see cref="PhoneProfile"/>).</summary>
+        public static void RenderScale(float scale)
+        {
+            if (Application.isEditor) return;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp) rp.renderScale = Mathf.Clamp(scale, .5f, 1f);
         }
 
         // ---- Build 007: every phone started on PERFORMANCE (30 fps, no shadows, no bloom, half the lights) and that start value was saved, so nobody saw more.
@@ -409,7 +422,7 @@ namespace TBC.Octagon
                 case "career": OpenCareer(); break;
                 case "fightnight": titleFight = false; modeIdx = 0; EnterFrontEnd("select"); break;
                 case "titlefight": titleFight = true; modeIdx = 0; EnterFrontEnd("select"); break;
-                case "training": titleFight = false; modeIdx = 1; EnterFrontEnd("select"); break;
+                case "training": titleFight = false; modeIdx = hud.KnowsHolds ? 1 : ClassMode; EnterFrontEnd("select"); break; // Build 009: first the class, for who has never put on a hold
                 case "watch": titleFight = false; modeIdx = 4; EnterFrontEnd("select"); break;
                 case "settings": settingsOpen = !settingsOpen; settingsRow = 0; RefreshMenu(); break;
                 case "tester": // Build 008: five taps on the build line, at most a second apart
@@ -422,12 +435,8 @@ namespace TBC.Octagon
                     RefreshMenu(); break;
                 case "back": EnterFrontEnd(fe == "select" ? "main" : "title"); break;
                 case "side": pickingOpp = !pickingOpp; RefreshMenu(); break;
-                case "random":
-                {
-                    int r = Random.Range(0, Data.fighters.Length);
-                    if (pickingOpp) cIdx = r == pIdx ? (r + 1) % Data.fighters.Length : r; else pIdx = r == cIdx ? (r + 1) % Data.fighters.Length : r;
-                    RefreshMenu(); break;
-                }
+                case "random": PickAnyone(); RefreshMenu(); break;
+                case "page": hud.NextPage(); RefreshMenu(); break;
                 case "vs-skip": if (fe == "vs") StartFightFromMenu(); break;
                 case "p-prev": pIdx = Cycle(pIdx, -1, cIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
                 case "p-next": pIdx = Cycle(pIdx, 1, cIdx); BuildFight(MakeConfig(true), true); RefreshMenu(); break;
@@ -436,7 +445,7 @@ namespace TBC.Octagon
                 case "mode": modeIdx = (modeIdx + 1) % ModeNames.Length; RefreshMenu(); break;
                 case "difficulty": difficulty = (Difficulty)(((int)difficulty + 1) % 3); RefreshMenu(); break;
                 case "rounds":
-                    if (fe == "select" && modeIdx >= 1 && modeIdx <= 3) modeIdx = modeIdx % 3 + 1;
+                    if (fe == "select" && InCamp) modeIdx = modeIdx == ClassMode ? 1 : modeIdx == 3 ? ClassMode : modeIdx + 1;
                     else if (!(fe == "select" && titleFight)) roundIdx = (roundIdx + 1) % RoundOptions.Length;
                     RefreshMenu(); break;
                 case "quality":
@@ -455,7 +464,7 @@ namespace TBC.Octagon
                 case "select": EnterFrontEnd("select"); break;
                 default:
                     if (id.StartsWith("career-")) { OnCareerAction(id); break; }
-                    if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && k >= 0 && k < Data.fighters.Length) Pick(k);
+                    if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && roster.Contains(k)) Pick(k);
                     break;
             }
         }
@@ -501,15 +510,7 @@ namespace TBC.Octagon
                     break;
                 case "select":
                 {
-                    if (nav != Vector2.zero)
-                    {
-                        int n = Data.fighters.Length, cur = pickingOpp ? cIdx : pIdx;
-                        int next = cur + (int)nav.x - (int)nav.y * 5;
-                        next = (next % n + n) % n;
-                        if (pickingOpp) { if (next == pIdx) next = (next + (int)Mathf.Sign(nav.x + nav.y * -5) + n) % n; cIdx = next; }
-                        else { if (next == cIdx) next = (next + (int)Mathf.Sign(nav.x + nav.y * -5) + n) % n; pIdx = next; }
-                        RefreshMenu();
-                    }
+                    if (nav != Vector2.zero) { MovePick(nav); RefreshMenu(); }
                     if (input.ConfirmPressed) { if (!pickingOpp) { pickingOpp = true; RefreshMenu(); } else OnHudAction("start"); }
                     if (input.BackPressed) { if (pickingOpp) { pickingOpp = false; RefreshMenu(); } else EnterFrontEnd("main"); }
                     break;
@@ -690,13 +691,6 @@ namespace TBC.Octagon
             var plate = beltMesh.bounds; // a glint as it goes on
             fx.Spawn(belt.transform.TransformPoint(new Vector3(0, plate.center.y, plate.max.z)), .7f, new Color(1f, .82f, .35f));
             if (state != AppState.Results) hud.Callout(BeltCall(Sim.result.winner) + " CHAMPION!", new Color(1f, .82f, .3f));
-        }
-
-        int Cycle(int i, int dir, int avoid)
-        {
-            int n = Data.fighters.Length;
-            do i = (i + dir + n) % n; while (i == avoid);
-            return i;
         }
 
         void RefreshPause()
@@ -987,7 +981,8 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 var s = Sim.f[i];
-                float wet = .12f + rounds * .28f + (1f - s.stamina / Mathf.Max(1f, s.maxStamina)) * .45f;
+                // Build 009: they come out warmed up, already with a sheen (the owner's reference picture); it was nearly dry at the first bell
+                float wet = .32f + rounds * .24f + (1f - s.stamina / Mathf.Max(1f, s.maxStamina)) * .4f;
                 views[i]?.SetSweat(wet);
             }
         }
@@ -1092,6 +1087,9 @@ namespace TBC.Octagon
         /// <summary>Build 008: the crowd under the walkout and the fight (not the menus), chanting while a hold is on.</summary>
         void UpdateCrowd(float dt)
         {
+            // Build 009: the house lights go down for a walkout, with half the house on its feet, and a little for the finish
+            arena.crowd.House = state == AppState.Walkout ? .5f : state == AppState.PostFight || state == AppState.Replay ? .75f : 1f;
+            arena.crowd.Keen = state == AppState.Walkout ? 1f : 0f;
             if (crowd == null) return;
             bool live = Sim != null && state != AppState.Menu;
             crowd.Calm = Sim != null && Sim.config.training;
@@ -1433,9 +1431,24 @@ namespace TBC.Octagon
             return trainingCache;
         }
 
+        /// <summary>Build 009: the submission class beside the fight: the five holds, the learned ones in green, the one in hand in gold.</summary>
+        string LessonText()
+        {
+            var les = Sim.lesson; var s = Sim.f[0].stats; var sb = new StringBuilder();
+            int all = SubLesson.Order.Length;
+            sb.Append("<b>SUBMISSION CLASS</b>   ").Append(Mathf.Min(les.at + 1, all)).Append(" / ").Append(all).Append('\n');
+            for (int k = 0; k < all; k++)
+                sb.Append(k < les.at ? "<color=#7fe0a0>" : k == les.at ? "<color=#ffd27a><b>» " : "<color=#8d99ab>").Append(FightSim.HoldName(SubLesson.Order[k])).Append(k == les.at ? "</b></color>\n" : "</color>\n");
+            if (!les.Done) sb.Length--;
+            else sb.Append("\nAll five. Now he rolls for real:\nfive seconds, and he fights every hold.\n\nTaps ").Append(s.subs - les.taps).Append(" · tapped ").Append(Sim.f[1].stats.subs);
+            if (hud.Device == PromptDevice.Keyboard) sb.Append("\n\nR = start again · P = pause");
+            return sb.ToString();
+        }
+
         string TrainingText()
         {
             if (!Sim.config.training) return "";
+            if (Sim.lesson != null) return LessonText();
             var s = Sim.f[0].stats;
             var sb = new StringBuilder();
             sb.Append("<b>").Append(ModeNames[modeIdx].Replace("MODE: ", "")).Append("</b>\n");
@@ -1525,6 +1538,7 @@ namespace TBC.Octagon
         public void DebugShowResults() { state = AppState.Results; ShowResults(); }
         public void DebugPause() { state = AppState.Paused; RefreshPause(); hud.ShowScreen("pause"); }
         public void DebugSetQuality(QualityPreset q) { quality = q; ApplyQuality(); }
+        public QualityPreset DebugQuality => quality;
         /// <summary>Feeds sim events to presentation (impact flashes, callouts) the same way the live loop does.</summary>
         public void DebugProcessEvents() { Record(); ProcessEvents(false); }
 
@@ -1540,6 +1554,7 @@ namespace TBC.Octagon
         public void DebugVersusOver(int mode) { modeIdx = mode; feTimer = 99; Update(); }
         /// <summary>CI: the same action ids the buttons send.</summary>
         public void DebugHudAction(string id) => OnHudAction(id);
+        public string DebugModeName => ModeNames[modeIdx];
         /// <summary>CI: drive the settings panel like a gamepad (dy +1 = up, -1 = down).</summary>
         public void DebugSettingsNav(int dy, bool confirm, bool back) => SettingsNav(dy, confirm, back);
         public bool DebugSettingsOpen => settingsOpen;

@@ -908,7 +908,7 @@ namespace TBC.Octagon
             if (Mathf.Abs(wet - Wetness) < .005f && Wetness > 0) return;
             Wetness = wet;
             for (int i = 0; i < skinMats.Count; i++)
-                if (skinMats[i] != null) skinMats[i].SetFloat("_Smoothness", Mathf.Clamp01(skinBase[i] * Mathf.Lerp(.82f, 1.2f, wet)));
+                if (skinMats[i] != null) skinMats[i].SetFloat("_Smoothness", Mathf.Clamp01(skinBase[i] * Mathf.Lerp(.84f, 1.28f, wet))); // Build 009: x1.0 at the first bell, x1.28 soaked
         }
 
         static bool Standing(FighterState s) =>

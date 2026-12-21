@@ -15,7 +15,8 @@ public static class RobotBuild
         PlayerSettings.SetScriptingBackend(pc, ScriptingImplementation.Mono2x);
         PlayerSettings.SetManagedStrippingLevel(pc, ManagedStrippingLevel.Low);
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
-        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 }); // one is enough for the robot
+        bool twelve = Environment.GetEnvironmentVariable("ROBOT_API") == "d3d12"; // robot.py --api d3d12; one is enough for the robot
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { twelve ? UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 : UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
         PlayerSettings.runInBackground = true;
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1734; PlayerSettings.defaultScreenHeight = 800;

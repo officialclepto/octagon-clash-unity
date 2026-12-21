@@ -99,7 +99,7 @@ namespace TBC.Octagon
             fill = fillGo.AddComponent<Light>();
             fill.type = LightType.Spot;
             fill.range = 8f; fill.spotAngle = 44f; fill.innerSpotAngle = 20f;
-            fill.color = new Color(1f, .93f, .84f);
+            fill.color = new Color(1f, .955f, .90f);
             fill.intensity = 0f;
             fill.shadows = LightShadows.None;
             fill.renderMode = LightRenderMode.ForcePixel;
@@ -145,14 +145,16 @@ namespace TBC.Octagon
 
             tone.mode.Override(TonemappingMode.ACES);
             color.postExposure.Override(.55f);
-            color.contrast.Override(18f);
-            color.saturation.Override(12f);
-            color.colorFilter.Override(new Color(1f, .985f, .955f));
-            white.temperature.Override(3f);
+            // Build 009 (the owner's reference picture): a white canvas and true skin tones; the warm filter made the canvas cream and
+            // the skin orange. A little more contrast for deeper blacks.
+            color.contrast.Override(BaseContrast);
+            color.saturation.Override(BaseSaturation);
+            color.colorFilter.Override(new Color(1f, .992f, .978f));
+            white.temperature.Override(0f);
             white.tint.Override(0f);
             smh.shadows.Override(new Vector4(.93f, .98f, 1.09f, -.03f));
             smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
-            smh.highlights.Override(new Vector4(1.05f, 1.0f, .94f, .02f));
+            smh.highlights.Override(new Vector4(1.03f, 1.0f, .97f, .02f));
 
             baseVignette = low ? .24f : .30f;
             vignette.intensity.Override(baseVignette);
@@ -242,8 +244,8 @@ namespace TBC.Octagon
             cine = Mathf.MoveTowards(cine, cinematic || finish > .2f ? 1f : 0f, dt * 2.2f);
 
             color.postExposure.Override(.55f + flash * 1.4f);
-            color.saturation.Override(12f - finish * 14f); // a little calmer, still warm (it was nearly black and white)
-            color.contrast.Override(18f + finish * 6f);
+            color.saturation.Override(BaseSaturation - finish * 14f); // a little calmer in the finish, still warm (it was nearly black and white)
+            color.contrast.Override(BaseContrast + finish * 6f);
             vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f);
             if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f);
             if (lens.active) lens.intensity.Override(-hit * .16f);
@@ -254,15 +256,17 @@ namespace TBC.Octagon
             float focus = Mathf.Max(.5f, Vector3.Distance(cam.transform.position, focusPoint));
             if (dof.active)
             {
+                // Build 009: the broadcast shot, like the owner's reference picture: a long lens keeps the pair sharp and leaves the stands soft
+                // (it was sharp to 40 m, and the crowd over the far fence was a row of hard cut-outs)
                 if (dof.mode.value == DepthOfFieldMode.Bokeh)
                 {
                     dof.focusDistance.Override(focus);
-                    dof.aperture.Override(Mathf.Lerp(22f, aperture, cine));
+                    dof.aperture.Override(Mathf.Lerp(BroadcastStop, aperture, cine));
                 }
                 else
                 {
-                    dof.gaussianStart.Override(Mathf.Lerp(40f, focus + 1.2f, cine));
-                    dof.gaussianEnd.Override(Mathf.Lerp(60f, focus + 7f, cine));
+                    dof.gaussianStart.Override(Mathf.Lerp(focus + SoftFrom, focus + 1.2f, cine));
+                    dof.gaussianEnd.Override(Mathf.Lerp(focus + SoftFull, focus + 7f, cine));
                 }
             }
 
@@ -274,21 +278,28 @@ namespace TBC.Octagon
             rim.transform.position = new Vector3(focusPoint.x, 0, focusPoint.z) + away * 2.7f + side * .9f + Vector3.up * 2.15f;
             rim.transform.rotation = Quaternion.LookRotation(new Vector3(focusPoint.x, 1.25f, focusPoint.z) - rim.transform.position);
             // fill: above and to the right of the lens, aimed at the subject
+            // (Build 009: in the fight on the side the key light does not come from, so both sides of a body have a shape)
             var ct = cam.transform;
-            fill.transform.position = ct.position + ct.right * .7f + Vector3.up * .55f;
+            Vector3 sun = Key != null ? CombatGeometry.Flat(Key.transform.forward) : Vector3.zero;
+            float close = cine * (1f - finish); // close-ups get a soft fill; a finish has two people to light, like the fight
+            float beside = Mathf.Clamp(Vector3.Dot(ct.right, sun.normalized) * 3.2f, -1.7f, 1.7f);
+            fill.transform.position = ct.position + ct.right * Mathf.Lerp(beside, .7f, close) + Vector3.up * .55f;
             Vector3 aim = focusPoint - fill.transform.position;
             if (aim.sqrMagnitude > 1e-4f) fill.transform.rotation = Quaternion.LookRotation(aim);
             // The arena's lights hang over the middle and the key light comes from one side: by the fence, or with the lens on the far side
             // of that light, the fighters were dark shapes. There the light beside the lens makes up for it (a little of it everywhere: faces under the rig are in their own shade).
-            Vector3 sun = Key != null ? CombatGeometry.Flat(Key.transform.forward) : Vector3.zero;
             float shaded = sun.sqrMagnitude > 1e-4f ? Mathf.Clamp01(.55f - Vector3.Dot(sun.normalized, away)) : 0f;
             float edge = Mathf.InverseLerp(1.2f, 3.2f, CombatGeometry.Flat(focusPoint).magnitude);
-            float want = Mathf.Clamp01(.3f + shaded * .6f + edge * .4f), reach = Mathf.Min(aim.sqrMagnitude, 49f);
+            float want = Mathf.Clamp01(.38f + shaded * .6f + edge * .4f), reach = Mathf.Min(aim.sqrMagnitude, 49f);
             lift = cutFrames > 0 || dt <= 0 ? want : Mathf.MoveTowards(lift, want, dt * .9f); // no jump when the camera swings round
-            float close = cine * (1f - finish); // close-ups get a soft fill; a finish has two people to light, like the fight
             fill.range = Mathf.Lerp(13f, 8f, close);
             fill.intensity = Mathf.Lerp(.5f + fillGain * lift * reach, 3.2f, close);
         }
+        /// <summary>Build 009: in the broadcast shot the background starts to soften this far behind the focus and is fully soft this far
+        /// behind it (the Gaussian blur of the BALANCED preset); the QUALITY preset's lens stops down to this f-number.</summary>
+        public const float SoftFrom = 3f, SoftFull = 13f, BroadcastStop = 12f;
+        /// <summary>Build 009: the grade's contrast (18 before) and saturation (12 before: next to the owner's reference picture the skin was orange).</summary>
+        public const float BaseContrast = 23f, BaseSaturation = 2f;
         /// <summary>The arena's shadowed key light (the director sets it when the arena is built).</summary>
         public Light Key;
         /// <summary>How much light the lens side gets in the shade, per square metre of distance.</summary>

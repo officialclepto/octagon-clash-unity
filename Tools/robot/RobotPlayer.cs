@@ -86,12 +86,13 @@ namespace TBC.Octagon
             hud.ShowTouchControls = true; input.SetDevice(hud.Device = PromptDevice.Touch);
             quality = StartQuality(true, true, 6000, -1, -1); ApplyQuality(); RefreshMenu();
         }
+        public QualityPreset RobotQuality { get => quality; set { quality = value; ApplyQuality(); } }
     }
 
     [DefaultExecutionOrder(32000)]
     public sealed class RobotPlayer : MonoBehaviour
     {
-        static string Out;
+        static string Out, Only = "";
         int pass, fail, errors, finger, stickFinger;
         readonly HashSet<string> seen = new HashSet<string>();
         OctagonFightDirector d; OctagonHud h; Touchscreen glass;
@@ -105,6 +106,7 @@ namespace TBC.Octagon
             var args = Environment.GetCommandLineArgs(); int at = Array.IndexOf(args, "-robot");
             if (at < 0 || at + 1 >= args.Length) return;
             Out = args[at + 1]; Directory.CreateDirectory(Out);
+            int only = Array.IndexOf(args, "-robotOnly"); if (only >= 0 && only + 1 < args.Length) Only = args[only + 1];
             File.WriteAllText(Path.Combine(Out, "robot.txt"), "");
             Application.runInBackground = true;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -418,11 +420,15 @@ namespace TBC.Octagon
             Check(h.RobotScreen == "title", "the game starts on the title screen"); Picture("00_title");
             yield return TapAt(new Vector2(Screen.width * .5f, Screen.height * .4f));
             yield return Until(() => h.RobotScreen == "main", 3f, "a tap opens the start screen"); yield return Wait(1.5f); Picture("01_main");
+            if (Only == "presets") { yield return Presets(); Finish(); yield break; }
+            if (Only == "class") { yield return Class(); Finish(); yield break; }
 
             yield return Settings();
+            yield return Presets();
             yield return FightNight();
             yield return TitleFight();
             yield return Watching();
+            yield return Class();
             yield return Submissions();
             yield return Training();
             yield return Career();
@@ -453,6 +459,76 @@ namespace TBC.Octagon
             }
             yield return Tap("SETTINGS");
             Check(errors == 0, $"no error in the settings ({errors})");
+        }
+
+        /// <summary>Build 009: one moment of a fight in all three presets. A simpler picture is fine, another view is not: Builds 007 and 008 cut a corner out
+        /// of the picture on the owner's iPhone and stretched it over the screen. Under Direct3D 12 (robot.py --api d3d12) Windows has the same dynamic
+        /// resolution as an iPhone, and the way of those builds is played again at the end, to see that this check would have found it.</summary>
+        IEnumerator Presets()
+        {
+            int before = errors; var was = d.RobotQuality;
+            yield return Tap("FIGHT NIGHT"); yield return Until(() => h.RobotScreen == "select", 2f, "FIGHT NIGHT opens fighter select");
+            yield return Tap("CLEPTO"); yield return Tap("TP"); yield return TapAt(h.RobotSpot("start")); yield return ToTheBell("03_presets", false);
+            yield return Wait(1.4f);
+            d.enabled = false; // the moment stands still
+            var cam = d.RobotCamera; float[] best = null;
+            foreach (var q in new[] { QualityPreset.Quality, QualityPreset.Balanced, QualityPreset.Performance })
+            {
+                d.RobotQuality = q; for (int k = 0; k < 4; k++) yield return null;
+                var small = Small(Shoot(cam)); Back(cam); Picture("03_preset_" + q.ToString().ToLowerInvariant());
+                if (best == null) { best = small; continue; }
+                var (zoom, x, y, like) = Zoom(best, small);
+                Check(zoom < 1.03f && like > .85f, $"{q.ToString().ToUpperInvariant()} shows the same view as QUALITY (zoomed {zoom:0.00} times into {x:0.0}/{y:0.0}, alike {like:0.00})");
+            }
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12)
+            {
+                float scale = 0; var rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if (rp != null) { scale = rp.renderScale; rp.renderScale = .8f; } // what the phone's settings asset says
+                cam.allowDynamicResolution = true; ScalableBufferManager.ResizeBuffers(.8f, .8f); for (int k = 0; k < 4; k++) yield return null;
+                var small = Small(Shoot(cam)); Back(cam); Picture("03_preset_performance_build008");
+                var (zoom, x, y, like) = Zoom(best, small);
+                Say($"PERFORMANCE as Build 008 did it: zoomed {zoom:0.00} times into {x:0.0}/{y:0.0}, alike {like:0.00}, buffers at {ScalableBufferManager.widthScaleFactor:0.00}");
+                ScalableBufferManager.ResizeBuffers(1f, 1f); cam.allowDynamicResolution = false; if (rp != null) rp.renderScale = scale;
+            }
+            d.enabled = true; d.RobotQuality = was; yield return Wait(.3f);
+            yield return BackToMain(); Check(errors == before, $"no error while the presets change ({errors - before})");
+        }
+
+        void Back(Camera cam) { RenderTexture.active = null; cam.targetTexture = null; }
+
+        const int Cols = 96, Rows = 44;
+        /// <summary>The brightness of a picture in 96 x 44 squares.</summary>
+        float[] Small(Color32[] px)
+        {
+            var sum = new float[Cols * Rows]; var n = new int[Cols * Rows];
+            for (int y = 0; y < rt.height; y += 2)
+                for (int x = 0; x < rt.width; x += 2)
+                { int at = y * Rows / rt.height * Cols + x * Cols / rt.width; var c = px[y * rt.width + x]; sum[at] += .3f * c.r + .6f * c.g + .1f * c.b; n[at]++; }
+            for (int k = 0; k < sum.Length; k++) sum[k] /= Mathf.Max(1, n[k]);
+            return sum;
+        }
+
+        /// <summary>How far, and into which corner, one has to zoom into <paramref name="whole"/> to get <paramref name="now"/>; 1 when both show the same view.</summary>
+        static (float zoom, float x, float y, float like) Zoom(float[] whole, float[] now)
+        {
+            var best = (zoom: 1f, x: 0f, y: 0f, like: -1f);
+            for (float zoom = 1f; zoom < 2f; zoom += .02f)
+                foreach (float ax in new[] { 0f, .5f, 1f })
+                    foreach (float ay in new[] { 0f, .5f, 1f })
+                    {
+                        double a = 0, b = 0, aa = 0, bb = 0, ab = 0; int n = 0;
+                        for (int y = 0; y < Rows; y++)
+                            for (int x = 0; x < Cols; x++)
+                            {
+                                float u = ax * (Cols - 1) + (x - ax * (Cols - 1)) / zoom, v = ay * (Rows - 1) + (y - ay * (Rows - 1)) / zoom;
+                                int u0 = Mathf.Min((int)u, Cols - 2), v0 = Mathf.Min((int)v, Rows - 2); float fu = u - u0, fv = v - v0;
+                                float p = Mathf.Lerp(Mathf.Lerp(whole[v0 * Cols + u0], whole[v0 * Cols + u0 + 1], fu), Mathf.Lerp(whole[(v0 + 1) * Cols + u0], whole[(v0 + 1) * Cols + u0 + 1], fu), fv), q = now[y * Cols + x];
+                                a += p; b += q; aa += p * p; bb += q * q; ab += p * q; n++;
+                            }
+                        float like = (float)((n * ab - a * b) / Math.Sqrt(Math.Max(1e-6, (n * aa - a * a) * (n * bb - b * b))));
+                        if (like > best.like + .002f) best = (zoom, ax, ay, like);
+                    }
+            return best;
         }
 
         IEnumerator FightNight()
@@ -650,6 +726,31 @@ namespace TBC.Octagon
             }
             yield return BackToMain();
             Check(errors == before, $"no error in the submissions ({errors - before})");
+        }
+
+        /// <summary>Build 009: the submission class by touch: the robot knows nothing about submissions and taps whatever beats in gold.</summary>
+        IEnumerator Class()
+        {
+            int before = errors;
+            yield return Tap("TRAINING CAMP"); yield return Until(() => h.RobotScreen == "select", 2f, "TRAINING CAMP opens fighter select");
+            for (int k = 0; k < 4 && !h.RobotFind("DRILL: SUBMISSIONS", out _); k++) { yield return TapAt(h.RobotSpot("rounds")); yield return Wait(.15f); }
+            Check(h.RobotFind("DRILL: SUBMISSIONS", out _), "the submission class is one of the drills"); Picture("33_class_select");
+            yield return TapAt(h.RobotSpot("start")); yield return ToTheBell("33_class", false);
+            var steps = new List<string>(); float from = Time.realtimeSinceStartup;
+            while (d.RobotState == "Fight" && d.Sim.lesson != null && !d.Sim.lesson.Done && Time.realtimeSinceStartup - from < 120f)
+            {
+                alive = Time.realtimeSinceStartup;
+                if (d.Sim.hold != null) { yield return Grip(() => d.Sim.hold != null ? d.Sim.hold.gauge[0] : null, 20f); yield return null; continue; }
+                var (kick, grab, level) = h.DebugBeats; string due = kick > .9f ? "kick" : grab > .9f ? "grab" : level > .9f ? "level" : "";
+                if (due.Length == 0) { yield return null; continue; }
+                string cue = d.Sim.Cue(h.LevelLatched).ToString();
+                if (!steps.Contains(cue)) { steps.Add(cue); yield return Wait(.4f); Picture($"33_class_{steps.Count}_{cue}"); yield return Wait(.2f); }
+                yield return TapAt(h.RobotSpot(due)); yield return Wait(.4f);
+            }
+            float took = Time.realtimeSinceStartup - from;
+            Check(d.Sim.lesson != null && d.Sim.lesson.Done, $"tapping what beats in gold gets the robot through the class: {d.Sim.lesson?.at} of 5 holds in {took:0} s ({string.Join(" ", steps)})");
+            yield return Wait(1f); Picture("33_class_done"); yield return Fight(5f);
+            yield return BackToMain(); Check(errors == before, $"no error in the submission class ({errors - before})");
         }
 
         /// <summary>The grip battle by touch: a tap whenever the needle will be on the middle of the gold when the tap lands (two ticks on).</summary>

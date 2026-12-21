@@ -140,6 +140,7 @@ namespace TBC.Octagon
                 s.buffer = ActionRequest.None;
             }
             SetupGauges(hs, att, def);
+            LessonGauge(hs);
             hitstopTicks = Mathf.Max(hitstopTicks, 3);
             Emit(FightEventType.SubAttempt, att.index, def.index, text: HoldName(h) + "!");
         }
@@ -301,12 +302,12 @@ namespace TBC.Octagon
             att.holdDepth = def.holdDepth = 1f;
             att.holdTap = def.holdTap = 0f;
             hitstopTicks = Mathf.Max(hitstopTicks, 6);
+            att.stats.subs++; // Build 009: in training too (the career's jiu-jitsu roll grades the taps and always counted none)
             if (Training)
             {
                 Emit(FightEventType.SubTap, att.index, def.index, text: "TAPPED! " + HoldName(hs.hold));
                 return;
             }
-            att.stats.subs++;
             Emit(FightEventType.SubTap, att.index, def.index, text: "TAP! " + HoldName(hs.hold) + "!");
             Finish(att.index, FightMethod.Submission, "SUBMISSION · " + HoldName(hs.hold));
         }
@@ -357,6 +358,7 @@ namespace TBC.Octagon
             hold = null;
             ClearHold(att); ClearHold(def);
             att.subCooldown = 2f;
+            LessonTapped(hs);
             if (hs.standing)
             {
                 SetMode(att, FighterMode.Blockstun, .25f); SetMode(def, FighterMode.Blockstun, .45f);

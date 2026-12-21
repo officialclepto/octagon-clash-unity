@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **008 — Submissions** (current) | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 008)** |
+| **009 — Graphics Upgrade** (current) | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 009)** |
+| 008 — Submissions | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 008) |
 | 007 — Wow Factor | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 007) |
 | 006 — Fight Feel | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 006) |
 | 005 — Elite | `build-005/elite` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 005) |
@@ -12,6 +13,35 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 009 — Graphics Upgrade
+While the owner tests Build 008 on their iPhone. The full list is in `CHANGELOG.md`.
+- **The look of your reference picture:** the broadcast camera higher and closer, looking down on the pair over the white canvas; a long lens that keeps the pair sharp and softens the stands; a cleaner grade (the skin was orange, the canvas cream); the key light from the camera's right, as in the reference; wet skin with a sweat sheen on every fighter; wear on the canvas; a dark fence.
+- **Your gloves:** every fighter wears your black Meshy glove with the wrap in the corner's colour, closed into a fist with the fingers in each fighter's skin colour. Clepto's "Cash Out" patches are gone (his photos still show the gloves he wore in them).
+- **A packed arena:** a crowd made from the game's own bodies that sits, films, claps and stands up for the big moments; painted decks with an LED ribbon round the bowl; shafts and moving beams of light in the haze; house lights that go down for the walkouts; soft shadows for the fighters in PERFORMANCE.
+- **Fighter select:** the training partners are gone. Finish a career (retire) and your fighter joins the roster, marked CAREER.
+- **PERFORMANCE fixed:** the stretched, cut picture from your screenshot is gone (it came from dynamic resolution; the presets now use URP's render scale).
+- **Submissions you can find:** TRAINING CAMP opens with a SUBMISSION CLASS that walks you through all five holds; the button to tap turns solid gold in every fight; the help line is bigger and says the way step by step.
+- **No APK or IPA in this round**, as asked.
+
+### First run (Build 009)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-009/graphics-upgrade`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (the new arena pictures and the glove model come from Git LFS).
+3. **Octagon Clash > Open Octagon Clash (Build 009)**, then Play. For the class: **TRAINING CAMP** (it opens on SUBMISSION CLASS until you have put on a hold).
+
+Phone builds are made as for Build 005 below, with the `build-009/graphics-upgrade` branch and `Builds/Build009/`.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on two scratch copies of the project: 532 checks in the two halves of the suite (345 and 187), and both halves again with the free area of an iPhone with a notch;
+- the look lab against your reference picture, with the PC's and the phone's render profiles: the canvas measures 202/193/185 where the reference has about 196/192/183 (Build 008: 173/160/145), and the dark past the fence, the skin and TP's back were measured the same way; in PERFORMANCE both fighters cast a soft shadow;
+- the stands: 1,228 people in one mesh, all turned to the camera; 15 with their arms up in a quiet moment, 1,088 after a big one;
+- the other screens with the phone's render profile (122 checks): the walkouts and the tale of the tape, finishes and replays, training, create-a-fighter, the career, and the venue from five places (the walls of the stands now face the cage from everywhere);
+- fighter select: nine fighters and the place for your own, no training partner (they are still in the career gym); a retired career's fighter joins with their record, honours and pictures, fights six CPU fights, is still there after a restart, and CAREER OVER takes them out and back; sixteen fighters fill two pages on a phone and a tablet;
+- the submission class: 28 of 28 simulated players who do what the screen says learn all five holds (49 s on average), on a phone, a tablet and a keyboard, with a line and a gold button at every step; TRAINING CAMP opens with it until you know how;
+- a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: the full tour passed 237 checks twice, with no error, T-pose or jump; under DirectX 12 the three presets are whole (Build 008's way zoomed PERFORMANCE 1.58 times, as on your phone); the submission class by touch, five holds in 61 s. One of the two full runs paused 1.5 s once as the career opened; the second, timed run did not (its longest pause was 0.2 s, at the title screen);
+- the pictures were looked at: the reference against Build 008 and Build 009, the close-up and the arena, PERFORMANCE beside BALANCED, the gloves, the menus, fighter select and the class.
+
+Not verified: interactive Play on your machine. No APK or IPA was built in this round, so nothing was tried on a phone; how the new arena looks and runs on your iPhone is still to be seen.
 
 ## Build 008 — Submissions
 After the owner's Build 007 iPhone test. The full list is in `CHANGELOG.md`.

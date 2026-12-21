@@ -45,6 +45,7 @@ namespace TBC.Octagon
         {
             career = CareerEngine.Load();
             LoadMyPicture();
+            JoinRoster(); // a career that ended before Build 009
             if (career != null) { cFocus[(int)CScreen.Start] = 0; EnterCareer(CScreen.Start); }
             else BeginCreate();
         }
@@ -143,7 +144,7 @@ namespace TBC.Octagon
                 case CScreen.Start:
                     v.title = "CAREER"; v.subtitle = "SAVED CAREER FOUND";
                     Item(v, "continue", "CONTINUE", me != null ? me.LastName.ToUpperInvariant() + " " + me.Record : "", "Pick up where you left off");
-                    Item(v, "new", "NEW CAREER", "", "Create a new fighter. Your saved career will be replaced when you start.");
+                    Item(v, "new", "NEW CAREER", "", career != null && !career.Retired ? "Replaces the saved career. RETIRE first, and its fighter stays in your roster" : "Create a new fighter. Your saved career will be replaced when you start.");
                     Item(v, "back", "BACK", "", "Back to the main menu");
                     if (career != null) FighterCard(v, me, true);
                     break;
@@ -352,7 +353,7 @@ namespace TBC.Octagon
 
                 case CScreen.Retire:
                     v.title = "RETIRE?"; v.subtitle = "THIS ENDS YOUR CAREER";
-                    Item(v, "yes", "YES, RETIRE", "", "Hang up the gloves for good");
+                    Item(v, "yes", "YES, RETIRE", "", "Hang up the gloves for good. " + me.LastName.ToUpperInvariant() + " joins your roster in FIGHTER SELECT");
                     Item(v, "no", "NO", "", "Back to the week");
                     FighterCard(v, me, true);
                     v.body = "Record " + me.Record + " · " + me.finishes + " finishes · legacy " + career.LegacyScore() + "\n\n" + v.body;
@@ -360,13 +361,17 @@ namespace TBC.Octagon
 
                 case CScreen.Retired:
                     v.title = "CAREER OVER"; v.subtitle = "LEGACY " + S.legacy;
+                    bool there = MineInRoster; // Build 009: a finished career puts its fighter into fighter select
+                    if (there) Item(v, "fight", "FIGHT WITH " + me.LastName.ToUpperInvariant(), "", "Fighter select, with your fighter in the red corner");
+                    Item(v, "roster", "IN YOUR ROSTER", there ? "YES" : "NO", there ? "Take your fighter out of FIGHTER SELECT" : "Bring your fighter back to FIGHTER SELECT");
                     Item(v, "new", "NEW CAREER", "", "Create a new fighter");
                     Item(v, "exit", "MAIN MENU", "", "Back to the main menu");
                     v.heading = me.FullName.ToUpperInvariant(); v.headingSub = "RETIRED AT " + me.age + "  ·  " + me.Record;
-                    v.portrait = MePortrait;
+                    v.portrait = there ? Data.fighters[PlaceOf(CareerLegends.IdOf(S))].portrait : MePortrait; // taken today
                     v.body = $"<b>{me.wins}</b> wins · <b>{me.losses}</b> losses · <b>{me.draws}</b> draws · <b>{me.finishes}</b> finishes\n" +
                              $"Title wins {S.titleWins} · defences {S.defenses}\nPeak fame {CareerData.Followers(S.followers)} followers ({career.Stardom})\nCareer earnings banked {CareerData.Money(S.money)}\n\n" +
-                             $"<size=26><color=#ffd27a>LEGACY SCORE {S.legacy}</color></size>";
+                             $"<size=26><color=#ffd27a>LEGACY SCORE {S.legacy}</color></size>" +
+                             (there ? $"\n\n<color=#ffd27a>{me.LastName.ToUpperInvariant()} IS IN YOUR ROSTER</color>\nReady for FIGHT NIGHT, TITLE FIGHT and TRAINING CAMP." : "");
                     SkillBars(v, null);
                     break;
             }
@@ -779,23 +784,34 @@ namespace TBC.Octagon
                         string line = career.Choose(ci);
                         career.Save();
                         if (!string.IsNullOrEmpty(line)) hud.CareerToast(line.ToUpperInvariant());
-                        if (career.Retired) EnterCareer(CScreen.Retired); else GoHub();
+                        if (career.Retired) CareerOver(); else GoHub();
                     }
                     break;
                 case CScreen.Message:
                     if (career != null && career.PendingEvent != null) { cFocus[(int)CScreen.Event] = 0; EnterCareer(CScreen.Event); }
-                    else if (career != null && career.Retired) EnterCareer(CScreen.Retired);
+                    else if (career != null && career.Retired) CareerOver();
                     else EnterCareer(msgNext);
                     break;
                 case CScreen.Retire:
-                    if (id == "yes") { career.Retire(); career.Save(); EnterCareer(CScreen.Retired); }
+                    if (id == "yes") { career.Retire(); career.Save(); CareerOver(); }
                     else GoHub();
                     break;
                 case CScreen.Retired:
                     if (id == "new") BeginCreate();
+                    else if (id == "fight") PickMine();
+                    else if (id == "roster") ToggleRoster();
                     else EnterFrontEnd("main");
                     break;
             }
+        }
+
+        /// <summary>Build 009: the last page of a career; its fighter joins the roster.</summary>
+        void CareerOver()
+        {
+            bool joined = JoinRoster();
+            cFocus[(int)CScreen.Retired] = 0;
+            EnterCareer(CScreen.Retired);
+            if (joined) hud.CareerToast(career.Me.LastName.ToUpperInvariant() + " JOINED YOUR ROSTER");
         }
 
         void CareerBack()

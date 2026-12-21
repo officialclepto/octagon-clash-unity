@@ -1,14 +1,18 @@
 """A robot plays the finished game like a person, by touch, and reports every error.
 
-    python Tools/robot/robot.py <a COPY of the project> <folder for the results> [--unity <Unity.exe>] [--play-only] [--why]
+    python Tools/robot/robot.py <a COPY of the project> <folder for the results> [--unity <Unity.exe>] [--play-only] [--why] [--api d3d12] [--only presets|class]
 
 It builds a Windows program from the copy, with the phone's render settings and without sound, and lets RobotPlayer.cs play it without a
-window: title screen, settings, all four touch layouts, a fight to the finish with its replay, a title fight with a round break, a watched
-fight, training, a career up to the first fight, six fights in a row (is the memory free again?), and 130 seconds of random taps and swipes.
+window: title screen, settings, all four touch layouts, the three graphics presets, a fight to the finish with its replay, a title fight with a
+round break, a watched fight, the submission class (it taps whatever beats in gold), submissions, training, a career up to the first fight,
+six fights in a row (is the memory free again?), and 130 seconds of random taps and swipes.
 
 In the results folder: robot.txt (PASS / FAIL / ERROR lines and the numbers), a picture of every screen, and the logs.
 With --why it plays a development build: for every frame that took too long, robot.txt says what the time went into, and shaders.txt lists
 every version of a shader that the graphics driver had to prepare while the game was running.
+
+--only presets (or class) plays just that part. With --api d3d12 Windows has the dynamic resolution of an iPhone, and that part also shows what
+Builds 007 and 008 did with it on the owner's phone (a corner of the picture stretched over the screen).
 
 Never give it the project itself. It puts two scripts into the copy and changes the copy's settings (its own product name, no sound, the
 phone's quality level on Windows). A copy of Assets, Packages and ProjectSettings is enough; its Library is made on the first run.
@@ -56,6 +60,7 @@ def main():
     ap = argparse.ArgumentParser(description="A robot plays the finished game by touch.")
     ap.add_argument("copy"); ap.add_argument("out"); ap.add_argument("--unity", default=UNITY); ap.add_argument("--play-only", action="store_true")
     ap.add_argument("--why", action="store_true", help="find out why frames take long (a development build)")
+    ap.add_argument("--api", default="d3d11", choices=["d3d11", "d3d12"]); ap.add_argument("--only", default="", choices=["", "presets", "class"])
     a = ap.parse_args()
     copy, out = os.path.abspath(a.copy), os.path.abspath(a.out)
     if os.path.realpath(copy) == os.path.realpath(PROJECT):
@@ -72,15 +77,15 @@ def main():
         change(os.path.join(copy, "ProjectSettings", "QualitySettings.asset"), phone_quality)
         log = os.path.join(out, "build.log")
         done = subprocess.run([a.unity, "-batchmode", "-quit", "-projectPath", copy, "-buildTarget", "Win64",
-                               "-executeMethod", "RobotBuild.Build", "-logFile", log], creationflags=LOW, env=dict(os.environ, ROBOT_WHY="1" if a.why else "0"))
+                               "-executeMethod", "RobotBuild.Build", "-logFile", log], creationflags=LOW, env=dict(os.environ, ROBOT_WHY="1" if a.why else "0", ROBOT_API=a.api))
         if done.returncode != 0:
             sys.exit(f"The build failed (exit {done.returncode}); see {log}")
 
     done = subprocess.run([exe, "-batchmode", "-screen-width", "1734", "-screen-height", "800", "-screen-fullscreen", "0",
-                           "-robot", out, "-logFile", os.path.join(out, "player.log")], creationflags=LOW)
+                           "-robot", out, "-robotOnly", a.only or "all", "-logFile", os.path.join(out, "player.log")], creationflags=LOW)
     with open(os.path.join(out, "robot.txt"), encoding="utf-8") as f:
         for line in f:
-            if re.search(r"FAIL  |ERROR |RESULT|camera, |T-poses", line):
+            if re.search(r"FAIL  |ERROR |RESULT|camera, |T-poses|same view|Build 008 did", line):
                 print(line.rstrip()[:260])
     sys.exit(done.returncode)
 

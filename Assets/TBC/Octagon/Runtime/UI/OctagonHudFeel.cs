@@ -117,6 +117,8 @@ namespace TBC.Octagon
                     if (b.glow != null) b.glow.color = Color.Lerp(Color.clear, new Color(gold.r, gold.g, gold.b, .55f), counterGlow * flick);
                 }
             }
+
+            Beats(sim, dt); // Build 009: the button for a hold, or for the way to one, beats in gold
         }
 
         bool levelLatched; float levelPressAt; string levelLabelKey;

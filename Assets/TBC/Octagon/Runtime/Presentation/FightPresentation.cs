@@ -64,17 +64,19 @@ namespace TBC.Octagon
             // Build 007: the broadcast shot is framed, not set at a fixed distance. It wants a little more room than Build 006
             // (whose 2.9 m minimum cut the tall fighters' heads off under the HUD bars on a phone), keeps the camera inside the
             // fence by swinging toward the open cage, and widens the lens when there is still no room to back out.
+            // Build 009: the owner's reference picture: a step closer and half a metre higher, looking down on the pair so the bright canvas fills the
+            // lower half and the stands show over the far fence (at chest height the far half of the picture was the dark arena behind the cage)
             float headTop = 1.80f * Mathf.Max(a.Scale, b.Scale) + .16f;
-            float want = Mathf.Clamp(2.95f + sep * .85f, 3.3f, 5.6f);
-            float height = 1.5f, lookY = headTop * .5f + .14f;
-            if (clinch) { want = 3.2f; height = 1.5f; }
+            float want = Mathf.Clamp(2.35f + sep * .85f, 3.0f, 5.2f);
+            float height = Height, lookY = headTop * .5f + .14f;
+            if (clinch) { want = 3.0f; height = Height - .05f; }
             bool held = a.mode == FighterMode.Submission;
-            if (held && ground == null) { want = 3.2f; height = 1.5f; lookY = 1.05f; } // Build 008: the guillotine
+            if (held && ground == null) { want = 3.0f; height = Height - .05f; lookY = 1.05f; } // Build 008: the guillotine
             if (grounded)
             {
                 // the kneeling fighter's head stays under the callouts. A takedown is framed standing first and follows the two of them down
                 float low = Mathf.Min(Lowered(a), Lowered(b));
-                want = Mathf.Lerp(want, 3.1f, low); height = Mathf.Lerp(height, 1.9f, low); lookY = Mathf.Lerp(lookY, .56f, low);
+                want = Mathf.Lerp(want, 3.1f, low); height = Mathf.Lerp(height, 2.3f, low); lookY = Mathf.Lerp(lookY, .56f, low);
             }
             if (down) { lookY = Mathf.Min(lookY, .75f); }
             if (held) want = Mathf.Lerp(want, want * .84f, CombatGeometry.Smooth(a.modeTime / 2.5f)); // Build 008: the camera leans in on a hold
@@ -106,7 +108,7 @@ namespace TBC.Octagon
             int n = 0;
             if (shot == Shot.Broadcast)
             {
-                AddKeys(a, axis, ref n); AddKeys(b, axis, ref n);
+                AddKeys(a, axis, camDir, ref n); AddKeys(b, axis, camDir, ref n);
                 float need = NeededTan(target, targetLook, n, cam.aspect, out float top, out float bottom);
                 // heads belong under the callouts. Close up (by the fence, or over a fallen fighter) the aim rises first, as far as the feet
                 // allow, and the lens opens for what is left: opening alone ran into its limit with the heads behind the callout
@@ -441,9 +443,11 @@ namespace TBC.Octagon
 
         // ---- Build 007 framing
         const float TopRoom = .52f, BottomRoom = .84f, SideRoom = .86f, BaseFov = 42f, MaxFov = 64f, CageRoom = 4.15f;
+        /// <summary>Build 009: the broadcast camera's height over the canvas when both stand (it was 1.5 m, chest height).</summary>
+        public const float Height = 2.05f;
         static readonly float[] SwingSteps = { 0f, 12f, -12f, 24f, -24f, 36f, -36f };
         float swing, fovS = BaseFov;
-        readonly Vector3[] keys = new Vector3[12];
+        readonly Vector3[] keys = new Vector3[14];
 
         /// <summary>The broadcast lens in use (tests: the framing has to fit both fighters).</summary>
         public float FramingFov => fovS;
@@ -462,9 +466,9 @@ namespace TBC.Octagon
             s.mode == FighterMode.Takedown && !s.rolling && !s.downed ? CombatGeometry.Smooth((s.modeTime / Mathf.Max(.1f, s.modeDuration) - .35f) / .6f) : 1f;
 
         /// <summary>Points that have to stay in the picture: feet, head top and the reach of the arms (or the length of a body on the mat).</summary>
-        void AddKeys(FighterState s, Vector3 axis, ref int n)
+        void AddKeys(FighterState s, Vector3 axis, Vector3 toCam, ref int n)
         {
-            if (n + 6 > keys.Length) return;
+            if (n + 7 > keys.Length) return;
             bool lying = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.IsDown;
             float h = !lying ? 1.80f * s.Scale + .16f : s.mode == FighterMode.Ground && s.role == GrappleRole.Top ? 1.38f * s.Scale : 1.15f * s.Scale;
             if (s.mode == FighterMode.Submission) h = (HoldTall(s, out lying) + .1f) * s.Scale; // Build 008
@@ -477,6 +481,8 @@ namespace TBC.Octagon
             float stance = lying ? reach * .6f : .43f; // how far the feet stand from the middle of the body
             keys[n++] = s.pos + axis * stance + Vector3.up * .03f;
             keys[n++] = s.pos - axis * stance + Vector3.up * .03f;
+            // Build 009: the legs of a fighter who is taken down swing out toward the camera, which now stands closer and higher: a foot touched the lower edge
+            if (s.mode == FighterMode.Takedown) keys[n++] = s.pos + CombatGeometry.Flat(toCam).normalized * .5f + Vector3.up * .03f;
         }
 
         /// <summary>The lens (degrees) that just keeps both fighters in the picture from this place, up to its edges.</summary>

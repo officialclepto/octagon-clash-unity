@@ -1,4 +1,50 @@
 # Changes
+## Build 009 — Graphics Upgrade 0.9.0 (preview branch `build-009/graphics-upgrade`, from Build 008 `b1f6ada`)
+While the owner tests Build 008 on their iPhone: the look of the owner's reference picture (Clepto against TP), the owner's own glove model, a packed arena, the PERFORMANCE picture fixed, a submission class, and the training partners out of fighter select. No APK or IPA in this round.
+
+### The look of the reference picture (`BroadcastLook.cs`, `FightPresentation.cs`, `ArenaBuilder.cs`, `Tools/skin_sheen.py`)
+- **The broadcast camera** stands half a metre higher (2.05 m) and a step closer, looking down on the pair: the white canvas fills the lower half of the picture and the stands show over the far fence. It stays on our side of the cage.
+- **A long lens:** the pair stays sharp and the stands soften from 3 m behind them (fully soft 13 m behind). It was sharp to 40 m, and the crowd over the far fence was a row of hard cut-outs.
+- **The grade:** ACES with a little more contrast (23, was 18) and far less saturation (2, was 12), without the warm filter: next to the reference the canvas was cream and the skin orange.
+- **The key light** comes from the camera's right, as in the reference: it lights the face of the fighter on the left and the back of the one on the right (it came from the left, and TP's back was in shade). The fill stands on the side the key does not light. Both are whiter.
+- **Wet skin:** a patchy sweat sheen on the skin of all 15 fighters (`Tools/skin_sheen.py` raises the smoothness of the skin texels only; hair, shorts, cap and tape keep their finish). They come out warmed up, and the sheen grows through the fight.
+- **The canvas:** lighter, with a wear map over the owner's canvas art (dirt, scuffs, foot marks, stains and seams, `Tools/make_canvas_wear.py`). Measured in the same spot: 202/193/185, the reference about 196/192/183 (Build 008: 173/160/145).
+- **The fence** is darker and less shiny, a dark frame as in the reference, and the owner's arena model past the fence is drawn at 68 % so its walls and statues do not crowd the fighters.
+
+### The owner's gloves (`FighterGloves.cs`, `Tools/fit_owner_glove.py`)
+- Every fighter wears **the owner's Meshy glove** (the black one with the red wrap, as in the reference). `Tools/fit_owner_glove.py` bends its open hand into a fist, bakes it onto a low-poly copy (about 5,800 triangles, 1024 textures), cuts it into hand and cuff so the wrist still bends in it, and greys the wrap so the game tints it for the corner.
+- **A fist:** the bare fingers curl out of the glove into the palm in each fighter's own skin colour, with the tip of the thumb over them (they looked like pale hooks).
+- **Clepto's "Cash" and "Out" patches are gone**, at the owner's request. His portrait and pose photos are the owner's own pictures and still show the gloves he wore in them.
+
+### A packed arena (`ArenaBuilder.cs`, `FightFx.cs`, `OctagonFightDirector.cs`, `Tools/make_crowd.py`, `Tools/make_bowl.py`)
+- **The crowd:** 48 people rendered in Blender from the game's own create-a-fighter bodies, with shirts, hoodies, caps and phones (nobody real, nothing downloaded), each calm and cheering. All the seats round the cage are one mesh of cards turned to the camera, one draw call: they sit, film and clap, and stand up with their arms in the air for the big moments.
+- **Painted decks** behind them, one panorama round the octagon: a lower deck, an LED ribbon (MOTOR CITY MMA, OCTAGON CLASH and McMORRAN ARENA in blue and red), an upper deck, aisles, tunnels with section numbers, trusses and lamps.
+- **Light in the air:** soft shafts from the rig behind the pair and beams from moving lamps over the far side of the cage, all in one mesh (off in PERFORMANCE).
+- **House lights:** the stands go dark for a walkout, with half the house on its feet, and a little for the finish and the replay.
+- **Soft shadows in PERFORMANCE:** that preset has no shadow map, and a fighter without a shadow stands nowhere. Each limb now throws a soft shadow along the key light, in the mesh of the contact shade, which costs a phone next to nothing.
+- Found on the way:
+  - the walls of the stands faced outward since Build 007: the wall in front of each row and the back wall of the crowd were never drawn (the black over the fence);
+  - Build 004's haze shafts were never visible: a colour times a number also scales its alpha, and the additive shader multiplies by it.
+
+### Fighter select (`CareerLegends.cs`, `OctagonFightDirector.Roster.cs`, `OctagonFrontEnd.cs`, `CombatData.cs`)
+- **The partners are gone from FIGHTER SELECT:** the five create-a-fighter bodies are the training partners of the career gym and cannot be picked.
+- **A finished career puts its fighter there:** retire (in the career hub, or when the story calls it at 40) and your fighter joins the roster with the career's look, skills, style, pictures and honours, marked CAREER. They are kept in a file beside the career save, so a new career leaves them alone. A career that ended before Build 009 brings its fighter in when it is loaded. IN YOUR ROSTER on the CAREER OVER screen takes them out again, or back.
+- The photo grid ends with an empty place, YOUR FIGHTER, that says how to get one in; with more than fifteen fighters the last place turns the page.
+
+### PERFORMANCE (`OctagonFightDirector.cs`)
+- The owner's screenshot from Build 008: in PERFORMANCE a corner of the picture was stretched over the whole screen, the fighters pushed off the right edge and cut, the picture coarse. Builds 007 and 008 scaled the lower presets with dynamic resolution: URP drew into smaller targets, but its post-processing and anti-aliasing passes set the full-size viewport, so each pass kept 80 % of the width and height and stretched it over the screen (twice in PERFORMANCE: 1.58 times).
+- The presets now set URP's render scale in the built game (PERFORMANCE .8, BALANCED .9, QUALITY 1), and dynamic resolution is off. Windows does the same as the iPhone under DirectX 12, so the robot reproduces it: Build 008's way zoomed 1.58 times as on the owner's phone, the new way is whole on all three presets.
+
+### The submission class (`FightSim.Lesson.cs`, `OctagonHudClass.cs`, `CpuBrain.cs`, `OctagonHud.cs`)
+- The owner played Build 008 and could not find a submission. **TRAINING CAMP opens with SUBMISSION CLASS** until you have put on a hold: five holds one after the other, with a partner who goes along. The takedown and the pass to the mount, then the ARMBAR; he turns away, TAKE BACK and CHOKE; he takes you down for the TRIANGLE, and with LEVEL the KIMURA; he ties you up for the GUILLOTINE. The gold is wide, the needle slower, and the five seconds do not count. After the fifth tap he rolls for real.
+- **The button to tap turns solid gold** in every fight: KICK when a hold is there (it says ARMBAR, CHOKE, TRIANGLE, KIMURA or GUILLOTINE), and GRAB when the mounted fighter turns away (TAKE BACK). Until you have put on your first hold, rings run out from it as well. In the class the way there turns gold too (GRAB, PASS, LEVEL). Build 008's glow could not be seen over the white canvas.
+- **The help line** is as large as there is room for between the stick and the buttons (on the owner's phone it was 1.3 mm high) and says the way step by step: "TOP — TAP PASS TO MOUNT HIM, THEN ARMBAR", "HE TURNED AWAY — TAP TAKE BACK, THEN CHOKE!", and on the feet "TAP GRAB TO TAKE HIM DOWN — SUBMISSIONS START ON THE MAT".
+- Beside the fight the class lists the five holds, the learned ones in green and the one in hand in gold, on a dark plate (white words over the white canvas could hardly be read).
+- The career's JIU-JITSU roll counted no taps; it does now.
+
+### The robot (`Tools/robot`)
+- `--api d3d12 --only presets` plays each preset under DirectX 12 and checks that the picture is whole; `--only class` takes the submission class by touch, tapping whatever turns gold.
+
 ## Build 008 — Submissions 0.8.0 (preview branch `build-008/submissions`, from Build 007 `98e0ef6`)
 After the owner's Build 007 iPhone test: submissions with a grip battle, Clepto's one look with his photo pose, modelled MMA gloves, a real crowd, the owner's own blood splatters in local phone builds, and a tester overlay.
 

@@ -77,7 +77,7 @@ namespace TBC.Octagon
         readonly RectTransform calloutRt;
         readonly Image calloutBack;
         const float CalloutY = -185f, CalloutH = 62f;
-        readonly Image promptBack;
+        readonly Image promptBack, trainingBack;
         /// <summary>CI: the line with the moves at the bottom of the picture, and the width of its plate (0: hidden).</summary>
         public string HelpLine => promptT.text;
         public float HelpPlateWidth => promptBack.gameObject.activeSelf ? promptBack.rectTransform.sizeDelta.x : 0;
@@ -193,8 +193,11 @@ namespace TBC.Octagon
             Place(promptBack.rectTransform, new Vector2(.5f, 0), new Vector2(0, 30), new Vector2(600, 38));
             promptT = Label(fightRoot.transform, "", 21, TextAnchor.MiddleCenter, new Color(1f, .85f, .45f), FontStyle.Bold);
             Place(promptT.rectTransform, new Vector2(.5f, 0), new Vector2(0, 30), new Vector2(1000, 34));
-            trainingT = Label(fightRoot.transform, "", 17, TextAnchor.UpperLeft, new Color(.85f, .93f, 1f), FontStyle.Normal);
-            Place(trainingT.rectTransform, new Vector2(0, 1), new Vector2(170, -275), new Vector2(320, 300)); // below the fighter plate
+            trainingBack = Img(fightRoot.transform, "Training plate", new Color(.01f, .015f, .03f, .88f), rounded); // Build 009: white words over the white canvas could hardly be read
+            trainingBack.gameObject.SetActive(false);
+            trainingT = Label(fightRoot.transform, "", 18, TextAnchor.UpperLeft, new Color(.85f, .93f, 1f), FontStyle.Normal);
+            Place(trainingT.rectTransform, new Vector2(0, 1), new Vector2(190, -275), new Vector2(320, 300)); // below the fighter plate
+            Place(trainingBack.rectTransform, new Vector2(0, 1), new Vector2(18, -125), new Vector2(320, 300)); trainingBack.rectTransform.pivot = new Vector2(0, 1);
             debugT = Label(safe, "", 14, TextAnchor.LowerLeft, new Color(.7f, 1f, .7f, .9f), FontStyle.Normal);
             Place(debugT.rectTransform, new Vector2(0, 0), new Vector2(330, 120), new Vector2(640, 220));
 
@@ -410,6 +413,7 @@ namespace TBC.Octagon
         public void ShowScreen(string s)
         {
             screen = s;
+            if (s == "select") selFocus = -1; // the photo grid opens on the page with the pick
             menuRoot.SetActive(s == "menu");
             ShowFrontEnd(s);
             ShowCareer(s);
@@ -645,7 +649,7 @@ namespace TBC.Octagon
             bool dom = me.role == GrappleRole.Dominant, top = me.role == GrappleRole.Top;
             // Build 008: the KICK button is SUB wherever there is a hold to put on (it says which), and in a hold every button taps
             bool inHold = me.mode == FighterMode.Submission;
-            var sub = inHold ? SubHold.None : sim.SubFor(me, levelLatched || bLevel != null && bLevel.held, true);
+            var sub = inHold ? SubHold.None : sim.SubFor(me, LevelOn, true);
             bKick.label.text = inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? "KNEE" : "—") : ground ? "—" : "KICK";
             var icon = inHold || sub != SubHold.None ? subIcon : kickIcon;
             if (bKick.icon != null && icon != null && bKick.icon.sprite != icon) bKick.icon.sprite = icon;
@@ -725,14 +729,22 @@ namespace TBC.Octagon
             bool busy = calloutT.color.a > .01f && !string.IsNullOrEmpty(calloutT.text);
             if (busy && announceAge < .6f && announceWait < 2.5f) { announceWait += dt; announceAge = 0; } else announceAge += dt;
             var ac = announceT.color; ac.a = busy ? 0 : Mathf.Clamp01(announceAge / .25f) * Mathf.Clamp01(3.2f - announceAge); announceT.color = ac;
-            trainingT.gameObject.SetActive(showTraining);
+            // not in a hold: the grip battle is what counts then, and on a tablet its callouts stand there
+            bool trainingPanel = showTraining && !string.IsNullOrEmpty(trainingText) && sim.hold == null;
+            trainingT.gameObject.SetActive(trainingPanel); trainingBack.gameObject.SetActive(trainingPanel);
             // the training text stands where your hit counter goes: the counter moves beside it, or stays away where a tablet has no room for that
-            comboT[0].rectTransform.anchoredPosition = new Vector2(showTraining ? 344 : 24, -150);
+            comboT[0].rectTransform.anchoredPosition = new Vector2(showTraining ? 372 : 24, -150);
             comboT[0].enabled = !showTraining || safe.rect.width > 1250f;
-            if (showTraining)
+            if (trainingPanel)
             {
-                trainingT.text = trainingText;
-                trainingT.rectTransform.anchoredPosition = new Vector2(170, string.IsNullOrEmpty(statusT[0].text) ? -275 : -297); // under "TOP · GUARD"
+                float top = string.IsNullOrEmpty(statusT[0].text) ? -122f : -146f; // under "TOP · GUARD"
+                if (trainingT.text != trainingText)
+                {
+                    trainingT.text = trainingText;
+                    trainingBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(320f, trainingT.preferredWidth) + 26f, trainingT.preferredHeight + 18f);
+                }
+                trainingBack.rectTransform.anchoredPosition = new Vector2(18f, top);
+                trainingT.rectTransform.anchoredPosition = new Vector2(30f + 160f, top - 8f - 150f);
             }
             SetContextLabels(sim);
             UpdateHold(sim, dt);
@@ -742,13 +754,22 @@ namespace TBC.Octagon
             int pk = (int)me.mode * 1000 + (int)me.role * 100 + (int)Device * 10 + opState + (sim.ground != null ? 10000 * (1 + (int)sim.ground.position) : 0)
                      + (sim.SubFor(me, false, true) == SubHold.Guillotine && sim.ground == null && sim.clinch == null ? 100000 : 0) + (me.HoldAttacker ? 200000 : 0)
                      + (sim.ground != null && sim.ground.turnAway >= 0f ? 400000 : 0)
-                     + (sim.phase != FightPhase.Fighting || sim.hold != null && sim.hold.tapAt >= 0f ? 800000 : 0);
+                     + (sim.phase != FightPhase.Fighting || sim.hold != null && sim.hold.tapAt >= 0f ? 800000 : 0)
+                     + (SubHint(sim) ? 1600000 : 0) + (int)sim.Cue(LevelOn) * 10000000;
             if (pk == promptKey) return;
             promptKey = pk;
             string prompt = HelpFor(sim);
             promptT.text = prompt;
             promptBack.gameObject.SetActive(prompt.Length > 0);
-            if (prompt.Length > 0) { promptBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(1040f, promptT.preferredWidth + 44f), 38); PlaceHelpLine(); }
+            if (prompt.Length == 0) return;
+            // Build 009: as large as there is room for between the stick and the buttons (it was 1.3 mm high on the owner's phone); the lines for a keyboard are long
+            bool classLine = sim.lesson != null && !sim.lesson.Done;
+            for (int size = Device != PromptDevice.Touch ? 21 : classLine ? 31 : 27; ; size -= 2)
+            {
+                promptT.fontSize = size;
+                promptBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(1040f, promptT.preferredWidth + size * 2.1f), Mathf.Round(size * 1.8f));
+                if (PlaceHelpLine() || size <= 21) break;
+            }
         }
 
         /// <summary>The line at the bottom of the picture: where the fight is and what to do there. The touch buttons change their names on the mat and in the
@@ -757,6 +778,7 @@ namespace TBC.Octagon
         {
             if (watching) return "";
             var me = sim.f[0];
+            if (sim.lesson != null && !sim.lesson.Done && me.mode != FighterMode.Submission) return CueLine(sim, sim.Cue(LevelOn)); // Build 009: the submission class
             bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount, top = me.role == GrappleRole.Top, control = me.role == GrappleRole.Dominant;
             bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting;
             // Build 008: holds
@@ -768,17 +790,22 @@ namespace TBC.Octagon
                                        : (Device == PromptDevice.Touch ? "TAP IN THE GOLD TO FIGHT OUT OF IT" : "TAP ANY KEY IN THE GOLD TO FIGHT OUT OF IT");
             if (Device == PromptDevice.Touch)
             {
+                // Build 009: the way to a submission step by step (the trip or the pass, then the hold): the owner could not find them
                 if (neck) return "HIS NECK IS THERE — TAP GUILLOTINE!";
-                if (me.mode == FighterMode.Ground && top && turned) return "HE TURNED AWAY — TAP TAKE BACK!";
-                if (me.mode == FighterMode.Ground && top && back) return "BACK — PUNCH, OR CHOKE";
+                if (me.mode == FighterMode.Ground && top && turned) return "HE TURNED AWAY — TAP TAKE BACK, THEN CHOKE!";
+                if (me.mode == FighterMode.Ground && top && back) return "BACK — TAP CHOKE TO SUBMIT HIM, OR PUNCH";
                 if (me.mode == FighterMode.Ground && back) return "BACK TAKEN — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + ", TAP ESCAPE OR TURN IN";
-                if (me.mode == FighterMode.Clinch) return control ? "CLINCH CONTROL — KNEE, ELBOW OR TRIP" : "CONTROLLED — TAP BREAK OR PUMMEL";
+                if (me.mode == FighterMode.Clinch)
+                    return control ? "CLINCH CONTROL — KNEE, ELBOW, OR TRIP HIM TO THE MAT"
+                         : sim.SubFor(me, false, true) == SubHold.Guillotine ? "CONTROLLED — TAP GUILLOTINE, BREAK OR PUMMEL" : "CONTROLLED — TAP BREAK OR PUMMEL";
                 if (me.mode == FighterMode.Ground && top)
-                    return (mount ? "MOUNT — " : "TOP — ") + (SwipeScheme ? "TAP THE PAD TO PUNCH, SWIPE SIDEWAYS FOR ELBOWS" : "LEVEL + PUNCH GOES TO THE BODY");
+                    return mount ? (SwipeScheme ? "MOUNT — TAP ARMBAR TO SUBMIT HIM, OR THE PAD TO PUNCH" : "MOUNT — TAP ARMBAR TO SUBMIT HIM, OR PUNCH")
+                                 : (SwipeScheme ? "TOP — TAP PASS TO MOUNT HIM, THEN ARMBAR · PAD PUNCHES" : "TOP — TAP PASS TO MOUNT HIM, THEN ARMBAR");
                 if (me.mode == FighterMode.Ground)
                     return mount ? "MOUNTED — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + ", TAP ESCAPE OR ROLL"
-                                 : "GUARD — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + " · LEVEL + TRIANGLE = KIMURA";
-                return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "OPPONENT DOWN — TAP GRAB TO POUNCE" : "";
+                                 : "GUARD — TAP TRIANGLE TO SUBMIT HIM, OR " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER");
+                return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "OPPONENT DOWN — TAP GRAB TO POUNCE"
+                     : SubHint(sim) ? "TAP GRAB TO TAKE HIM DOWN — SUBMISSIONS START ON THE MAT" : "";
             }
             if (neck) return $"HIS NECK IS THERE — GUILLOTINE [{Key("kick")}]!";
             if (me.mode == FighterMode.Clinch)
@@ -793,13 +820,15 @@ namespace TBC.Octagon
             if (me.mode == FighterMode.Ground)
                 return mount ? $"MOUNTED — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO BRIDGE · ROLL [{Key("grab")}]"
                              : $"GUARD — COVER [{Key("block")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}] · TRIANGLE [{Key("kick")}] · KIMURA [{Key("level")}+{Key("kick")}]";
-            return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"OPPONENT DOWN — POUNCE [{Key("grab")}]" : "";
+            return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"OPPONENT DOWN — POUNCE [{Key("grab")}]"
+                 : SubHint(sim) ? $"TAKE HIM DOWN [{Key("grab")}] — SUBMISSIONS START ON THE MAT" : "";
         }
 
-        /// <summary>The help line sits in the middle, or as far beside it as the touch buttons and pads need, wherever the player has put them.</summary>
-        void PlaceHelpLine()
+        /// <summary>The help line sits in the middle, or as far beside it as the touch buttons and pads need, wherever the player has put them. False: there is no room for it.</summary>
+        bool PlaceHelpLine()
         {
-            const float gap = 10f, middle = 30f, above = middle + 19f + gap;
+            const float gap = 10f;
+            float tall = promptBack.rectTransform.sizeDelta.y, middle = 11f + tall * .5f, above = 11f + tall + gap;
             float w = safe.rect.width, half = promptBack.rectTransform.sizeDelta.x * .5f, lo = 8f, hi = w - 8f;
             void KeepClear(RectTransform rt, bool round)
             {
@@ -817,6 +846,7 @@ namespace TBC.Octagon
             }
             float at = hi - lo < 2f * half ? (lo + hi) * .5f : Mathf.Clamp(w * .5f, lo + half, hi - half);
             promptBack.rectTransform.anchoredPosition = promptT.rectTransform.anchoredPosition = new Vector2(at - w * .5f, middle);
+            return hi - lo >= 2f * half;
         }
 
         static void SetFill(RectTransform rt, float v, float width) { rt.sizeDelta = new Vector2(width * Mathf.Clamp01(v), rt.sizeDelta.y); }

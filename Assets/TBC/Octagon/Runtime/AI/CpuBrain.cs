@@ -101,6 +101,7 @@ namespace TBC.Octagon
                 else Hold(ref cmd, holdReq);
             }
 
+            if (sim.lesson != null && !sim.lesson.Done) return Teach(sim, me, op, cmd);
             if (me.mode == FighterMode.Submission) return Battle(sim, me, op, cmd);
             if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
             if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);
@@ -468,8 +469,24 @@ namespace TBC.Octagon
         bool gnpRight, covering;
 
         // Build 008: holds
-        /// <summary>The jiu-jitsu roll of the career camp: no strikes, he shoots for the takedown and works on the mat.</summary>
-        bool Rolling => drill == TrainingDrill.Grappling;
+        /// <summary>The jiu-jitsu roll of the career camp: no strikes, he shoots for the takedown and works on the mat. (And the end of a submission class.)</summary>
+        bool Rolling => drill == TrainingDrill.Grappling || drill == TrainingDrill.Submissions;
+
+        /// <summary>Build 009: the partner in the submission class. He walks up and lets things happen; for the holds off the back he shoots, for the guillotine
+        /// he ties the player up. On the mat and in a hold he does nothing.</summary>
+        FighterCommand Teach(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            LastIntent = "goes along";
+            if (me.mode != FighterMode.Neutral) return cmd;
+            float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
+            bool ties = sim.lesson.Hold == SubHold.Guillotine;
+            cmd.move = new Vector2(0f, dist > (ties ? .85f : 1.3f) ? .9f : 0f);
+            if (sim.lesson.at < 2 || sim.lesson.wait > 0f || sim.lesson.said < 1.3f || decisionTimer > 0f || op.mode == FighterMode.GetUp || dist > (ties ? 1.02f : 1.7f)) return cmd;
+            decisionTimer = 1.5f;
+            cmd.grapple = true; cmd.level = !ties;
+            LastIntent = ties ? "ties up" : "shoots";
+            return cmd;
+        }
 
         FighterCommand Roll(FighterState me, FighterState op, FighterCommand cmd)
         {

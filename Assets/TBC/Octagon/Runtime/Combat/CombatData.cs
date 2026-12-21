@@ -82,6 +82,9 @@ namespace TBC.Octagon
         public int hairStyle, shortsStyle;
         public Color hair = new Color(.035f, .03f, .028f), shortsTrim = new Color(.93f, .93f, .92f);
         public bool paintShorts;
+        // Build 009: the fighter of a finished career (CareerLegends), made at the start of the game and never in CombatData.json
+        [NonSerialized] public bool fromCareer;
+        [NonSerialized] public string honors = "";
         [NonSerialized] public Stance Stance;
         [NonSerialized] public StyleDef Style;
     }
@@ -129,7 +132,7 @@ namespace TBC.Octagon
         }
 
         /// <summary>Career fighters (created or generated) are fought under fixed ids such as "career_me". They are found by
-        /// <see cref="Fighter"/> but never appear in the roster, so fighter select is unchanged.</summary>
+        /// <see cref="Fighter"/> but are not in the roster: only a finished career brings its fighter there (<see cref="SignFighter"/>).</summary>
         public void SetRuntimeFighter(FighterDef def, StyleDef style)
         {
             if (def == null) return;
@@ -140,6 +143,21 @@ namespace TBC.Octagon
         }
 
         public bool HasRuntimeFighter(string id) => id != null && runtimeFighters.ContainsKey(id);
+
+        /// <summary>Build 009: a finished career's fighter joins the fighters to choose from, after the ones that are there.</summary>
+        public void SignFighter(FighterDef def, StyleDef style)
+        {
+            SetRuntimeFighter(def, style);
+            int i = Array.FindIndex(fighters, f => f.id == def.id);
+            if (i < 0) { i = fighters.Length; Array.Resize(ref fighters, i + 1); }
+            fighters[i] = def;
+        }
+
+        public void ReleaseFighter(string id)
+        {
+            runtimeFighters.Remove(id);
+            fighters = Array.FindAll(fighters, f => f.id != id);
+        }
 
         public static CombatData Load()
         {

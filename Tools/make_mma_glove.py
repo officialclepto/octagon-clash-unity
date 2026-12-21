@@ -1,5 +1,7 @@
 # Build 008: an MMA glove, modelled in Blender by script, for FighterGloves.
 #
+# Build 009 replaced this glove with the owner's own model (Tools/fit_owner_glove.py); this script is kept for reference and is not used by the game.
+#
 #   "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe" -b --factory-startup -P Tools/make_mma_glove.py -- <out.bytes> [preview.png]
 #
 # Glove space, in units of the wrist radius (the game scales it per fighter): +Z from the wrist toward the knuckles, +Y the back of
