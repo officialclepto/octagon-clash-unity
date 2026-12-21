@@ -4,10 +4,11 @@
 #import <UIKit/UIKit.h>
 #import <CoreHaptics/CoreHaptics.h>
 
+// variadic: a comma inside an array literal (@[a, b]) would otherwise split the argument in two (Xcode: "too many arguments")
 #if __has_feature(objc_arc)
-#define OCTAGON_AUTORELEASE(x) (x)
+#define OCTAGON_AUTORELEASE(...) (__VA_ARGS__)
 #else
-#define OCTAGON_AUTORELEASE(x) [(x) autorelease]
+#define OCTAGON_AUTORELEASE(...) [(__VA_ARGS__) autorelease]
 #endif
 
 static UIImpactFeedbackGenerator *octagonImpact[4];
@@ -83,9 +84,10 @@ void OctagonHaptics_Squeeze(float seconds, float peak)
                 CHHapticEventParameter *hi = OCTAGON_AUTORELEASE([[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:p]);
                 CHHapticEventParameter *soft = OCTAGON_AUTORELEASE([[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness value:0.2f]);
                 CHHapticEventParameter *sharp = OCTAGON_AUTORELEASE([[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness value:0.85f]);
-                [events addObject:OCTAGON_AUTORELEASE([[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous parameters:@[hi, soft] relativeTime:0 duration:d])];
+                NSArray *buzzLike = @[hi, soft], *tapLike = @[hi, sharp];
+                [events addObject:OCTAGON_AUTORELEASE([[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous parameters:buzzLike relativeTime:0 duration:d])];
                 for (int i = 0; i < 3; i++)
-                    [events addObject:OCTAGON_AUTORELEASE([[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient parameters:@[hi, sharp] relativeTime:d + 0.08 + i * 0.14])];
+                    [events addObject:OCTAGON_AUTORELEASE([[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient parameters:tapLike relativeTime:d + 0.08 + i * 0.14])];
                 // the buzz rises from a fifth of its strength to all of it
                 NSArray *points = @[
                     OCTAGON_AUTORELEASE([[CHHapticParameterCurveControlPoint alloc] initWithRelativeTime:0 value:0.2f]),
