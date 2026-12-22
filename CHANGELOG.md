@@ -1,4 +1,62 @@
 # Changes
+## Build 011 — Damage & Share 0.11.0 (preview branch `build-011/damage-and-referee`, from Build 010 `61a2c39`)
+After the owner's "what's the next big idea" and the Build 011 plan they approved: visible face damage that changes the fight, a cutman, the Face Damage Tool and a KO share button on the iPhone. The owner took the referee and the doctor out of this build (no referee for now, and the doctor "lets revisit in another build later"), and asked for no APK or IPA this time. The branch keeps the name it was given before that.
+
+### The face takes damage (`Combat/FaceDamage.cs`, `Combat/FightSim.Face.cs`)
+- **Six zones** (each eye, each cheek, the nose, the mouth) take damage from clean head shots, on the side the shot lands on: the orthodox jab and lead hook on the opponent's right side, the cross, the uppercut and the rear leg's head kick on the left (the other way round for a southpaw). Straight punches mark the nose most, hooks and kicks the cheek on their side, uppercuts the mouth and elbows the eye.
+- **Redness, then bruising, then swelling.** The fresh redness of a shot fades over a few seconds; past a point an eye starts to close.
+- **Cuts** open over the brows, on the bridge of the nose and under the eyes. Elbows cut most, then knees, kicks and hooks; a jab hardly ever does. A spot that has been hit often cuts more easily. A cut bleeds down the face while the fight goes on; a battered nose bleeds over the lip, and a split lip bleeds too.
+- **It changes the fight:**
+  - a closing eye, or blood running into it from a cut over it, makes a guard or a slip on that side fail more often: about a fifth of jabs get through a held guard on the side of a shut eye ("DIDN'T SEE IT!"), and the slips on that side reach less;
+  - the CPU goes after a closing eye: more of its head shots, and of its combo follow-ups, land on that side;
+  - nothing changes in a fight until a face first sees less (the same seed fights the same fight with and without faces until then).
+- **The cutman** works between rounds: he wipes the blood away, closes the cuts part of the way (they bleed about half as fast) and brings a swollen eye, nose, cheek or lip down a little. When he had work to do, the round card's stats have a CUTMAN row in place of ACCURACY, with what he did for each corner (CUT CLOSED, EYE ICED, NOSE ICED, BLOOD WIPED).
+- **Results:** a CUTS OPENED row.
+
+### The face shows it (`Presentation/FighterFace.cs`, `Resources/Octagon/Look/FaceMarks.json`)
+- Each fighter's face gets a layer drawn over it once it is marked: the face's own triangles a fifth of a millimetre out, with a texture of the marks multiplied over the skin and the shine of wet blood on top. Before the first mark nothing extra is drawn.
+- Six swelling shapes (both eyes, both cheeks, the nose, the lip) push the face out where it is swollen, up to an eye shut.
+- The marks: redness, bruising that turns purple-red, dark lids on a shutting eye, the cuts, and blood that runs down from them, narrows and fades. They fade out before the layer's edge, so the layer never shows as a patch.
+- The eyes, nose, mouth and chin of all 15 bodies are set by hand in `FaceMarks.json`.
+- A repaint allocates nothing, and a face is repainted only when it has changed, at most four times a second (the time it takes is in the verification below).
+- The replay and the results show the marks of the fight.
+
+### The Face Damage Tool (`Editor/FaceDamageWindow.cs`)
+- **Octagon Clash > Face Damage Tool** (Editor only, no Play needed):
+  - pick a fighter and a stage (Clean, Round 1, Round 2, Round 3, Beaten), or set each zone, cut and stream with a slider; **Cutman** treats the face as between rounds;
+  - look from the front, three-quarter or the side, drag to turn and use the wheel to zoom;
+  - move the eye, nose, mouth and chin marks (pick one, click on the face), mirror the eyes, and save them to `FaceMarks.json`;
+  - **Validate all fighters** checks every body: the marks on the skin and in order, and the face layer reaching the eyes, the nose, the mouth and where cuts open.
+
+### KO share on the iPhone (`Presentation/KoShare.cs`, `Plugins/iOS/OctagonShare.mm`, `Editor/OctagonIosBuild.cs`)
+- After a knockout, TKO or submission the results have **SHARE KO** (SHARE TKO, SHARE SUB). It replays the finish without the buttons and the score, records it with ReplayKit and opens the iPhone's share sheet (Messages, Photos, Instagram...).
+- iOS asks once whether the game may record the screen. If the answer is no, the results say so and how to allow it.
+- The microphone is never recorded. Saving the clip to Photos needs a line in `Info.plist` saying why; `OctagonIosBuild` adds it to the exported Xcode project (as text, so it compiles and is tested on every platform).
+- Not on Android or the PC in this build (the button isn't shown there).
+
+### Build and pipeline
+- Fighter models are imported readable (`OctagonArtPipeline`), so the face layer can copy the face: each fighter's mesh now also keeps a copy in memory.
+- Two new material templates, `OctagonMultiply` and `OctagonWet`, so the face layer's shaders are in the build.
+- `MaterialLibrary.Release`: a face hands its two materials back when the fight ends (the long-session test found two left behind for every face made).
+- Version 0.11.0 (11); the menus say Build 011 and phone builds go to `Builds/Build011/`.
+
+### Not in this build
+- The referee and the doctor (in `Docs/Backlog.md` for a later build), damage carried from one career fight to the next, a vertical clip and sharing on Android.
+
+### How fights go now (CPU against CPU, measured)
+- In 72 CPU fights of the roster (3 rounds of 90 s, Normal and Hard): a face is marked in 82% of them, an eye swells in 54%, no eye is left nearly shut, and a cut opens in 50% (45 cuts). Without faces the same fights end in 58 knockouts or TKOs, 8 submissions and 6 decisions; with them in 61, 7 and 4.
+- The rules tests' 48 fights: 44 finishes and 4 decisions (Build 010: 42 and 6).
+- The CPU's head shots to the right side of the face go from 39% to 76% when the right eye is shut, those to the left from 61% to 79% when the left one is.
+- Build 011's first rates marked faces two and a half times as fast and cut far more often: a cut in 88% of fights and an eye nearly shut in 63%. They were brought down to the numbers above.
+
+### Tests
+- **New labs:**
+  - `-labMoves facedump`: every body's head as numbers, to find the eyes, the nose and the mouth (and that each fighter's mesh is readable);
+  - `face011`: every fighter of the roster clean, in rounds 1 and 2 and beaten, from the front, three-quarter and the side; the swelling shapes, the colour at a shut eye and at the edge of the layer, the bleeding, the time and garbage of a repaint, and the Face Damage Tool's Validate all on all 15 bodies;
+  - `rules011`: the side each shot marks, the zones, the cut odds, the guard and the slips of a shut eye, blood in the eye, the cutman, the bleeding, the CPU going after the eye, determinism, and the CPU fights above;
+  - `share011`: SHARE after each kind of finish and not after a decision or in training, a screen with nothing of the HUD while iOS asks and in the clip, the results not counted twice, a refusal, a failure and no answer, the plugin's platform settings and the Info.plist line.
+- **The long-session test** found the two materials of every face left behind after each fight (24 after three evenings); they are freed now.
+
 ## Build 010 — Knockouts & Hands 0.10.0 (preview branch `build-010/knockouts-and-hands`, from Build 009 `15e80ad`)
 After the owner's hand screenshots and their hand overhaul brief, and their request for running knees, more combos, quicker knockouts "if you got an opponent just right", and uppercuts and knees from the clinch. The research behind it is in `Docs/Research-Build010.md`.
 

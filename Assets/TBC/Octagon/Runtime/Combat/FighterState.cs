@@ -142,6 +142,10 @@ namespace TBC.Octagon
         /// <summary>Build 010: how much longer the rush holds once the stick comes back (a thumb lets go a frame before the other presses).</summary>
         public float rushHold;
         public bool stumbling;
+        /// <summary>Build 011: the marks on the face (shared with the recorded ticks of the replay, like the stats), and how far the
+        /// current slip moves the head (a slip against a shot from the side of a closing eye can start late).</summary>
+        public FaceDamage face;
+        public float slipReach = 1f;
         public bool InHold => mode == FighterMode.Submission && hold != SubHold.None;
         public bool HoldAttacker => hold != SubHold.None && holdBy == index;
 
@@ -184,6 +188,7 @@ namespace TBC.Octagon
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
             rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;
             guardWear = o.guardWear; stumbling = o.stumbling;
+            face = o.face; slipReach = o.slipReach; // Build 011
             stats = o.stats; roundDamageDealt = o.roundDamageDealt; roundSigLanded = o.roundSigLanded;
             roundKnockdownsScored = o.roundKnockdownsScored; roundTakedowns = o.roundTakedowns; roundControl = o.roundControl;
         }
@@ -196,7 +201,8 @@ namespace TBC.Octagon
         PowerShot, Parry, // Build 007: a loaded punch is released; a block timed into the punch knocks it away
         // Build 008: a hold goes on, a tap in the gold cranks it (attacker) or peels it (defender), a tap off the gold slips, the hold
         // is escaped or survived, the defender taps, a mounted fighter turns away, and the top fighter takes the back
-        SubAttempt, SubCrank, SubDefend, SubSlip, SubEscape, SubTap, TurnAway, BackTake
+        SubAttempt, SubCrank, SubDefend, SubSlip, SubEscape, SubTap, TurnAway, BackTake,
+        Cut // Build 011: a cut opens on the defender's face
     }
 
     public struct FightEvent

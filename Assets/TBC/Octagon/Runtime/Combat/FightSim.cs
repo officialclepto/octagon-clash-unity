@@ -140,6 +140,7 @@ namespace TBC.Octagon
             s.index = index; s.def = def; s.style = def.Style; s.stance = def.Stance;
             s.hp = 100; s.stamina = s.maxStamina = 100;
             s.stats = new FightStats();
+            s.face = DebugNoFace ? null : new FaceDamage(); // Build 011
         }
 
         public FighterState Other(FighterState s) => f[1 - s.index];
@@ -186,6 +187,7 @@ namespace TBC.Octagon
             phase = FightPhase.RoundBreak; phaseTimer = data.rules.breakSeconds;
             var g = ground; clinch = null; ground = null; hold = null;
             for (int i = 0; i < 2; i++) StandDown(f[i], g);
+            if (!Training) for (int i = 0; i < 2; i++) f[i].face?.Treat(); // Build 011: the cutman
         }
 
         void ScoreRound()
@@ -409,6 +411,7 @@ namespace TBC.Octagon
             bool hitB = TraceStrike(f[1], f[0], ref pb);
             if (hitA) ApplyStrike(f[0], f[1], pa);
             if (hitB) ApplyStrike(f[1], f[0], pb);
+            if (!Training) FaceTick(); // Build 011: cuts bleed, the flush of the last shots fades
 
             CheckFinish();
             blockPrev[0] = ca.block; blockPrev[1] = cb.block;
@@ -621,6 +624,7 @@ namespace TBC.Octagon
                     int side = c.slipSide != 0 ? c.slipSide : (c.move.y < -.4f ? 2 : (Mathf.Abs(c.move.x) > .3f ? (int)Mathf.Sign(c.move.x) : (int)s.LeadSide));
                     s.slipSide = side;
                     SetMode(s, FighterMode.Slip, .36f / SpeedMult(s, false));
+                    s.slipReach = SlipReach(s, o); // Build 011: late against a shot from the side of a closing eye, now and then
                     s.stamina = Mathf.Max(0, s.stamina - 3.5f);
                     return true;
                 case ActionRequest.Check:
@@ -1089,6 +1093,12 @@ namespace TBC.Octagon
                 blockMult = 0; o.guardWear = 0;
                 Emit(FightEventType.Callout, i, text: "THROUGH THE GUARD!");
             }
+            // Build 011: a closing eye (or blood running into it) misses a shot from its side now and then
+            if (blockMult > 0 && BlindGuard(s, o, m))
+            {
+                blockMult = 0;
+                Emit(FightEventType.Callout, i, text: "DIDN'T SEE IT!");
+            }
 
             if (blockMult > 0)
             {
@@ -1145,7 +1155,9 @@ namespace TBC.Octagon
                     bool bonus = !Off(Debug010.Bonuses);
                     o.daze += m.daze * (counter ? 1.55f : 1f) * (1f + 1.2f * pw) / Chin(o) * (Off(Debug010.ComboDaze) ? 1f : ComboDaze(n)) *
                               (perfect && bonus ? 1.25f : 1f) * (switched ? 1.2f : 1f) * (signature && bonus ? 1.3f : 1f) * (turned && bonus ? 1.4f : 1f) * s.repeatMult * KoBoost;
-                    s.stats.headLanded++; break;
+                    s.stats.headLanded++;
+                    MarkFace(s, o, m, dmg, pw, counter, LimbX(s, m)); // Build 011
+                    break;
                 case StrikeLevel.Body:
                     o.bodyDamage += dmg; o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f);
                     o.stamina = Mathf.Max(0, o.stamina - dmg * 1.25f); s.stats.bodyLanded++; break;
@@ -1484,6 +1496,7 @@ namespace TBC.Octagon
             if (covering) dmg *= level == StrikeLevel.Head ? .45f : .7f;
             o.hp = Mathf.Max(Training ? 1 : 0, o.hp - dmg * data.rules.damageScale);
             if (level == StrikeLevel.Head && !covering) o.daze += m.daze / Chin(o) * (s.role == GrappleRole.Bottom ? .5f : 1f) * KoBoost;
+            if (level == StrikeLevel.Head && !covering) MarkFace(s, o, m, dmg, 0f, false, ground != null ? s.strikeHand : LimbX(s, m)); // Build 011
             if (level == StrikeLevel.Body) { o.bodyDamage += dmg; o.stamina = Mathf.Max(0, o.stamina - dmg * (ground != null ? 1.6f : 1f)); o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f); }
             o.lastHitTime = time; o.lastHitLevel = level; o.lastHitBlocked = covering;
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;

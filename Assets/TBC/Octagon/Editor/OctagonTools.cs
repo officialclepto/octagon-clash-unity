@@ -25,11 +25,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.10.0";
-        public const int BuildNumber = 10;
-        public const string OutDir = "Builds/Build010";
+        public const string Version = "0.11.0";
+        public const int BuildNumber = 11;
+        public const string OutDir = "Builds/Build011";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 010)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 011)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -149,6 +149,16 @@ namespace TBC.Octagon.Editor
             {
                 m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 0); m.SetFloat("_ZWrite", 0);
             });
+            // Build 011: the marks on a face (redness, bruises, cuts, blood) multiplied over the skin, so they darken every skin tone the way it would
+            Make("OctagonMultiply", "Universal Render Pipeline/Unlit", m =>
+            {
+                m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 3); m.SetFloat("_ZWrite", 0);
+            });
+            // Build 011: wet blood on a face: lit, alpha blended with the shine faded by the alpha too (no shine where there is no blood)
+            Make("OctagonWet", "Universal Render Pipeline/Lit", m =>
+            {
+                m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 0); m.SetFloat("_ZWrite", 0); m.SetFloat("_BlendModePreserveSpecular", 0);
+            });
             MakeLookProfile();
         }
 
@@ -223,7 +233,7 @@ namespace TBC.Octagon.Editor
             try { BaseShaderGUI.SetMaterialKeywords(m); }
             catch (Exception e) { Debug.LogWarning("Octagon: could not validate keywords for " + name + ": " + e.Message); }
             if (name == "OctagonCutout") { m.EnableKeyword("_ALPHATEST_ON"); m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest; }
-            if (name == "OctagonAdditive" || name.StartsWith("OctagonParticle") || name == "OctagonLitTransparent") m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            if (name == "OctagonAdditive" || name.StartsWith("OctagonParticle") || name == "OctagonLitTransparent" || name == "OctagonMultiply" || name == "OctagonWet") m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             AssetDatabase.CreateAsset(m, path);
         }
 
@@ -294,10 +304,10 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 010)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
-        [MenuItem("Octagon Clash/Build/Android APK (Build 010, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 010)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 010, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 011)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 011, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 011)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 011, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)
         {
@@ -325,7 +335,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build010-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build011-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;

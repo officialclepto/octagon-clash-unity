@@ -39,6 +39,7 @@ namespace TBC.Octagon
                     // fast out (25%), hold (to 60%), ease back: the evasive window is readable and timing-dependent
                     float k = f.modeTime / Mathf.Max(.01f, f.modeDuration);
                     float b = k < .25f ? Smooth(k / .25f) : k < .6f ? 1f : 1f - Smooth((k - .6f) / .4f);
+                    b *= f.slipReach; // Build 011: a slip that started late (a closing eye) moves the head a third of the way
                     if (f.slipSide == 2) { p.forward -= .26f * b; p.dip += .04f * b; }
                     else { p.lateral = f.slipSide * .31f * b; p.dip += .12f * b; p.forward += .03f * b; }
                     break;

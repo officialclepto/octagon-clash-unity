@@ -10,14 +10,14 @@ namespace TBC.Octagon
     /// </summary>
     public sealed class MaterialLibrary
     {
-        public enum Kind { Lit, LitInstanced, Cutout, Unlit, Additive, ParticleAlpha, ParticleAdditive, LitTransparent }
+        public enum Kind { Lit, LitInstanced, Cutout, Unlit, Additive, ParticleAlpha, ParticleAdditive, LitTransparent, Multiply, Wet } // Build 011: Multiply (the marks on a face), Wet (the shine of blood on it)
 
         readonly Dictionary<(Kind, Color, float), Material> cache = new Dictionary<(Kind, Color, float), Material>();
         readonly Dictionary<Kind, Material> templates = new Dictionary<Kind, Material>();
         readonly List<Object> owned = new List<Object>();
 
         public const string Folder = "Octagon/Materials/";
-        public static readonly string[] TemplateNames = { "OctagonLit", "OctagonLitInstanced", "OctagonCutout", "OctagonUnlit", "OctagonAdditive", "OctagonParticleAlpha", "OctagonParticleAdditive", "OctagonLitTransparent" };
+        public static readonly string[] TemplateNames = { "OctagonLit", "OctagonLitInstanced", "OctagonCutout", "OctagonUnlit", "OctagonAdditive", "OctagonParticleAlpha", "OctagonParticleAdditive", "OctagonLitTransparent", "OctagonMultiply", "OctagonWet" };
 
         public bool MissingTemplates { get; private set; }
 
@@ -33,9 +33,9 @@ namespace TBC.Octagon
                 }
                 if (m == null)
                 {
-                    string sh = i == 5 || i == 6 ? "Universal Render Pipeline/Particles/Unlit" : i == 7 || i < 3 ? "Universal Render Pipeline/Lit" : "Universal Render Pipeline/Unlit";
+                    string sh = i == 5 || i == 6 ? "Universal Render Pipeline/Particles/Unlit" : i == 7 || i == 9 || i < 3 ? "Universal Render Pipeline/Lit" : "Universal Render Pipeline/Unlit";
                     var shader = Shader.Find(sh);
-                    if (shader != null) { m = new Material(shader); if (i >= 5) Transparent(m, i == 6); }
+                    if (shader != null) { m = new Material(shader); if (i == 8) Multiply(m); else if (i >= 5) Transparent(m, i == 6); if (i == 9) m.SetFloat("_BlendModePreserveSpecular", 0); }
                 }
                 templates[(Kind)i] = m;
             }
@@ -69,6 +69,17 @@ namespace TBC.Octagon
 
         public Material Lit(Color c, float smooth = .25f) => Get(Kind.Lit, c, smooth);
 
+        /// <summary>Runtime fallback only (the template normally carries this): URP unlit, multiplied over what is behind it.</summary>
+        public static void Multiply(Material m)
+        {
+            m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 3);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.DstColor);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            m.SetFloat("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.EnableKeyword("_ALPHAMODULATE_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+
         /// <summary>Runtime fallback only (templates normally carry this): URP transparent alpha or additive blending.</summary>
         public static void Transparent(Material m, bool additive)
         {
@@ -81,6 +92,14 @@ namespace TBC.Octagon
         }
 
         public void Own(Object o) { if (o != null) owned.Add(o); }
+
+        /// <summary>Build 011: a material of its own (one with a texture, never shared through the cache) handed back and destroyed, for
+        /// things made and dropped within a session (a fighter's face layer each fight).</summary>
+        public void Release(Material m)
+        {
+            if (m == null || !owned.Remove(m)) return;
+            OctagonUtil.Kill(m);
+        }
 
         public void Dispose()
         {

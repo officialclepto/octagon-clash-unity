@@ -49,7 +49,7 @@ namespace TBC.Octagon.Editor
             mi.importCameras = false; mi.importLights = false; mi.importVisibility = false;
             mi.materialImportMode = ModelImporterMaterialImportMode.None;
             mi.useFileScale = true;
-            mi.isReadable = false;
+            mi.isReadable = fighter; // Build 011: the face layer reads a fighter's mesh (where the face is, and the swelling); the clips' meshes stay unread
             bool belt = Path.GetFileNameWithoutExtension(P) == "belt";
             if (belt) { mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; mi.isReadable = true; return; } // ChampionBelt bends it round the waist
             mi.animationType = ModelImporterAnimationType.Human;

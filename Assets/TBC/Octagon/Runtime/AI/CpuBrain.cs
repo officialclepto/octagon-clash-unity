@@ -324,15 +324,23 @@ namespace TBC.Octagon
                 if (u > .001f) options.Add((r, lvl, u, why));
             }
             float punch = 1f - st.kickBias * .5f;
-            Opt(ActionRequest.Jab, false, .55f * punch * (opHigh ? .6f : 1.1f), "jab");
-            Opt(ActionRequest.Cross, false, .40f * punch, "cross");
-            Opt(ActionRequest.Hook, false, .30f * punch * (dist < 1.0f ? 1.4f : .7f), "hook");
-            Opt(ActionRequest.Uppercut, false, .22f * punch * (dist < .9f ? 1.6f : .5f), "uppercut");
+            // Build 011: after the eye that is closing: the shots that land on its side (the jab and the lead hook on one side, the cross,
+            // the uppercut and the rear leg's head kick on the other), and fewer to the side that still sees
+            float opBlind = 0f; int badEye = 1;
+            if (op.face != null) badEye = op.face.WorseEye(out opBlind);
+            bool leadFinds = FightSim.ArrivesOn(me, op, me.LeadSide) == badEye;
+            float hunt = 1f + 2.2f * opBlind, away = 1f / (1f + .7f * opBlind);
+            float leadHunt = leadFinds ? hunt : away, rearHunt = leadFinds ? away : hunt;
+            bool hunting = opBlind > .3f;
+            Opt(ActionRequest.Jab, false, .55f * punch * (opHigh ? .6f : 1.1f) * leadHunt, hunting && leadFinds ? "jab at the closing eye" : "jab");
+            Opt(ActionRequest.Cross, false, .40f * punch * rearHunt, hunting && !leadFinds ? "cross at the closing eye" : "cross");
+            Opt(ActionRequest.Hook, false, .30f * punch * (dist < 1.0f ? 1.4f : .7f) * leadHunt, hunting && leadFinds ? "hook at the closing eye" : "hook");
+            Opt(ActionRequest.Uppercut, false, .22f * punch * (dist < .9f ? 1.6f : .5f) * rearHunt, "uppercut");
             Opt(ActionRequest.Jab, true, .20f * st.bodyBias * (opHigh ? 2.2f : 1f), "body jab");
             Opt(ActionRequest.Hook, true, .30f * st.bodyBias * (opHigh ? 2.4f : 1f), "liver hook");
             Opt(ActionRequest.LowKick, false, .40f * st.kickBias * (op.legDamage > 30 ? 1.4f : 1f), "low kick");
             Opt(ActionRequest.Kick, false, .45f * st.kickBias * (opHigh ? 1.6f : 1f), "body kick");
-            Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f), "head kick");
+            Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f) * rearHunt, hunting && !leadFinds ? "head kick at the closing eye" : "head kick");
             if (!sim.config.standAndBang) // Build 010: STAND & BANG has no clinch and no takedowns
             {
                 Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f), "clinch");
@@ -397,6 +405,13 @@ namespace TBC.Octagon
                     for (int k = 0; k < extra && cur != null && cur.chainsTo.Length > 0; k++)
                     {
                         string next = cur.chainsTo[rng.Next(cur.chainsTo.Length)];
+                        // Build 011: hunting a closing eye, a follow-up that lands on the other side gets a second look
+                        if (hunting && cur.chainsTo.Length > 1)
+                        {
+                            var nm = sim.data.Move(next);
+                            if (nm != null && nm.Level == StrikeLevel.Head && FightSim.ArrivesOn(me, op, FightSim.LimbX(me, nm)) != badEye)
+                                next = cur.chainsTo[rng.Next(cur.chainsTo.Length)];
+                        }
                         var (req, lvl) = RequestFor(next);
                         if (req == ActionRequest.None) break;
                         plan.Add((req, lvl));

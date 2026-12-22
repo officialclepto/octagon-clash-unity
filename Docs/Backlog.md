@@ -1,6 +1,14 @@
 # Backlog
 
-## After Build 005 (current candidates)
+## After Build 011 (current candidates)
+Build 011 brought visible face damage, cuts and the cutman, the closing eye, the Face Damage Tool and SHARE on iPhone. Set aside by the owner for a later build:
+1. **Referee** in the cage (the ring card girl is not the referee; the owner preferred none for now).
+2. **Doctor check and doctor stoppage** for a bad cut or a shut eye (“lets revisit in another build later”).
+3. **Face damage carried into the career** (a cut that needs weeks to heal, a fighter who cuts easily).
+4. **SHARE on Android** and a **vertical crop** of the clip for stories.
+5. **Phone pass of Build 011**: SHARE (ReplayKit, the permission prompt, the share sheet) and the face layer’s cost on an iPhone; the native share plugin is only compiled by the next IPA run.
+
+## After Build 005
 Build 005 delivered career mode, swipe controls, the touch layout editor, haptics and frame pacing. What's next, in the order that unblocks the most:
 1. **Device pass:**
    - haptics feel on an iPhone (Taptic Engine) and a mid-range Android, tuned by hand;

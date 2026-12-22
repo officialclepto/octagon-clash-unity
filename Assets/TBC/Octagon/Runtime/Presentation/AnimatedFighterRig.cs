@@ -1119,6 +1119,8 @@ namespace TBC.Octagon
         }
 
         public Transform Bone(HumanBodyBones b) => animator != null ? animator.GetBoneTransform(b) : null;
+        /// <summary>Build 011: the model's own root (the face layer measures the head in its frame).</summary>
+        public GameObject ModelRoot => instance;
 
         FighterGloves gloves;
         FighterHandPose hands;

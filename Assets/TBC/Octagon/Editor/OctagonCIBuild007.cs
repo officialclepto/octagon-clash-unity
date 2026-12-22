@@ -80,6 +80,10 @@ namespace TBC.Octagon.Editor
                     if (Want("flash")) { FlashLab(dir.Data); Lap("flash"); } // Build 010
                     if (Want("rules010")) { RulesParts010(); Lap("rules010"); } // Build 010
                     if (Want("film010")) { Film010(dir, cam, rt); hudRef = null; Lap("film010"); } // Build 010
+                    if (filter != null && filter.Contains("facedump")) { FaceDump011(); Lap("face dump"); } // Build 011
+                    if (Want("face011")) { FaceLab011(dir, cam); Lap("face011"); } // Build 011
+                    if (Want("rules011")) { RulesLab011(dir.Data); Lap("rules011"); } // Build 011
+                    if (Want("share011")) { ShareLab011(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("share011"); } // Build 011
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)

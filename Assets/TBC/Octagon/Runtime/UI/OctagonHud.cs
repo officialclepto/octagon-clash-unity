@@ -98,7 +98,8 @@ namespace TBC.Octagon
         readonly Text menuFooter;
         // results / break (the pause screen is OctagonHudPause.cs)
         readonly Text resultTitle, resultDetail, resultCards, resultStats, breakTitle, breakBody;
-        Btn resultA, resultB;
+        Btn resultA, resultB, resultShare; // Build 011: SHARE after a finish (iPhone)
+        Text resultNote;
 
         public const float RefHeight = 760f;
 
@@ -271,6 +272,12 @@ namespace TBC.Octagon
             resultA.click = () => OnAction?.Invoke("rematch");
             resultB = MakeButton(resultRoot.transform, "FIGHTER SELECT", new Vector2(.5f, 0), new Vector2(220, 60), new Vector2(380, 78), false, false, 24, menuButtons);
             resultB.click = () => OnAction?.Invoke("select");
+            resultShare = MakeButton(resultRoot.transform, "SHARE KO", new Vector2(.5f, 0), new Vector2(420, 60), new Vector2(380, 78), false, false, 26, menuButtons);
+            resultShare.click = () => OnAction?.Invoke("share");
+            resultShare.idle = new Color(.62f, .07f, .09f, .92f); resultShare.bg.color = resultShare.idle;
+            resultShare.visible = false; resultShare.rt.gameObject.SetActive(false);
+            resultNote = Label(resultRoot.transform, "", 18, TextAnchor.MiddleCenter, new Color(1f, .8f, .55f), FontStyle.Bold);
+            Place(resultNote.rectTransform, new Vector2(.5f, 0), new Vector2(0, 113), new Vector2(1300, 28)); // between the stats and the buttons
 
             // ---- round break
             var bPlate = Anchored(breakRoot.transform, "Break plate", new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(760, 300));

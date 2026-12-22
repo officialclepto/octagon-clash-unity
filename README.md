@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **010 — Knockouts & Hands** (current) | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 010)** |
+| **011 — Damage & Share** (current) | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 011)** |
+| 010 — Knockouts & Hands | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 010) |
 | 009 — Graphics Upgrade | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 009) |
 | 008 — Submissions | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 008) |
 | 007 — Wow Factor | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 007) |
@@ -14,6 +15,45 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 011 — Damage & Share
+After the Build 011 plan you approved. You took the referee and the doctor out of this build (both are in `Docs/Backlog.md` for later) and asked for no APK or IPA this time. The full list is in `CHANGELOG.md`.
+- **Faces show the fight:**
+  - clean head shots redden the side of the face they land on; the redness turns to bruising, then swelling, and an eye can swell shut;
+  - cuts open over the brows, on the bridge of the nose and under the eyes, and bleed down the face; elbows cut most, a jab hardly ever does, and skin that has been hit cuts more easily;
+  - noses bleed over the lip;
+  - the replay and the results show the marks of the fight.
+- **Damage changes the fight:**
+  - a closing eye, or blood running into it, lets more shots through on that side: with an eye shut, about a fifth of jabs get through a held guard on that side ("DIDN'T SEE IT!");
+  - the CPU goes after the closing eye;
+  - the cutman works between rounds: he wipes the blood away, closes the cuts part way (they bleed about half as fast) and brings the swelling down a little; the round card's stats say what he did;
+  - the results have a CUTS OPENED row.
+- **Face Damage Tool** (Octagon Clash > Face Damage Tool, no Play needed): pick a fighter, set the damage by hand or jump to a stage, turn the head, move the eye, nose and mouth marks, and **Validate all**.
+- **SHARE KO on the iPhone:** after a knockout, TKO or submission the results have a red **SHARE KO** button. It replays the finish without the HUD, records it with the iPhone's screen recorder and opens the share sheet (Photos, Messages, Instagram...). The first time, iOS asks whether the game may record the screen. Not on Android or the PC yet.
+- **Version 0.11.0 (11).**
+
+### First run (Build 011)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-011/damage-and-referee`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import. The fighter models import again once (they are now readable, for the face layer).
+3. **Octagon Clash > Open Octagon Clash (Build 011)**, then Play. Fight a few rounds to see the marks come up. To see them without fighting: **Octagon Clash > Face Damage Tool** (pick a fighter and press the stages).
+
+SHARE KO only shows in an iPhone build, which this round doesn't make. Phone builds are made as for Build 005 below, with the `build-011/damage-and-referee` branch and `Builds/Build011/`.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on two scratch copies of the project: 533 checks in the two halves of the suite (345 and 188), and both halves again with the free area of an iPhone with a notch. The suite compiles the game's scripts as an Android and an iPhone build would, so the iPhone side of SHARE is type-checked;
+- the Build 011 labs (156 checks), with the phone's render profile:
+  - all 15 bodies get their face layer from the marks set by hand, and the tool's Validate all finds every one in order;
+  - on every fighter of the roster a shut eye swells out, the nose and the other eye swell, the marks darken the shut eye and fade out before the layer's edge, and a cut over the eye bleeds;
+  - each shot marks the side it lands on (orthodox: jab and lead hook on the right of the face, cross, uppercut and head kick on the left; the other way round for a southpaw);
+  - a clean 10-point shot cuts 7.0% of the time with an elbow, 0.7% with a hook and 0.26% with a jab (a hook on a beaten face 1.6%);
+  - with the right eye shut, 22% of jabs from that side get through a held guard (none of 160 with both eyes open), and crosses and body shots are still blocked;
+  - the cutman, the bleeding, the CPU going after the closing eye, the same fight from the same seed, and the CPU fights in `CHANGELOG.md`;
+  - a repaint of a face takes 4.6 ms in the Editor and allocates nothing;
+  - SHARE (with a stand-in for the iPhone's recorder): offered after a KO, TKO or submission, not after a decision or in training; nothing of the HUD on the screen while iOS asks or in the 12.6-second clip; the results come back without counting the fight twice; a refusal, a failure and no answer go back to the results with a line; the plugin is set to the iPhone alone with ReplayKit, and an iPhone build's `Info.plist` gets the Save Video line;
+- the pictures were looked at: every fighter clean, after rounds 1 and 2 and beaten, from the front, three-quarter and the side; the results with SHARE KO and with the refusal line; a frame of the clip;
+- a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: settings, all four touch layouts, the three presets, a fight to the finish with its replay, a title fight with a round break, a watched fight, the submission class, an armbar cranked to the tap and a rear-naked choke fought off, training, a career up to its first fight, six fights in a row and 130 seconds of random taps: 237 checks passed, with no error, T-pose or jump. The memory is the same after each of the six fights (149 materials every time, so the faces leave nothing behind). Its pictures run at 60 frames a second, and it counted 19 frames over 70 ms (Build 010: 74), the longest 191 ms as the title comes up.
+
+Not verified: interactive Play on your machine. No APK or IPA was built, so nothing was tried on a phone: the marks on the phone's GPU, the cost of a repaint on the phone, and SHARE KO (the screen recorder, iOS's question, the share sheet and Save Video) are untested. The share bridge (`OctagonShare.mm`) is Objective-C++ that only the Mac compiles; it will be compiled with the next IPA.
 
 ## Build 010 — Knockouts & Hands
 After your hand screenshots and your hand overhaul brief, with the running knees, combos, quicker knockouts and the uppercuts and knees from the clinch you asked for. The full list is in `CHANGELOG.md`; the research is in `Docs/Research-Build010.md`.

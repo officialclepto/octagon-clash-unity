@@ -12,7 +12,7 @@ namespace TBC.Octagon
     [DisallowMultipleComponent]
     public sealed partial class OctagonFightDirector : MonoBehaviour
     {
-        enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results }
+        enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results, Sharing } // Build 011: Sharing, waiting for the recording of a finish to start
 
         static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU", "MODE: TRAINING · SUBMISSIONS" };
         const int ClassMode = 5; // Build 009: the submission class
@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "010";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.10.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "011";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.11.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -78,6 +78,7 @@ namespace TBC.Octagon
 
         // replay ring
         const int RingTicks = 360; // Build 008: six seconds, so a tap-out replays the last of the grip battle as well
+        const int KeepAfterFinish = 120; // Build 011: the replay shows 84 ticks after the finish
         FighterState[,] ring;
         GroundState[] ringGround;
         int ringHead, ringCount;
@@ -184,6 +185,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 views[i] = new FighterView(transform, Sim.f[i].def, mats, true, LookAhead(Sim.f[i].def));
+                if (!config.training) views[i].PrepareFace(mats); // Build 011: the marks of the fight
                 prev[i].CopyFrom(Sim.f[i]); view[i].CopyFrom(Sim.f[i]);
             }
             wanted.Clear();
@@ -473,6 +475,7 @@ namespace TBC.Octagon
                     if (InCareerBout) { if (id == "rematch") OnCareerAction("career-continue"); break; }
                     StartFightFromMenu(); break;
                 case "select": EnterFrontEnd("select"); break;
+                case "share": BeginShare(); break; // Build 011
                 default:
                     if (id.StartsWith("career-")) { OnCareerAction(id); break; }
                     if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && roster.Contains(k)) Pick(k);
@@ -768,7 +771,11 @@ namespace TBC.Octagon
                 case AppState.Replay:
                     UpdateReplay(dt);
                     break;
+                case AppState.Sharing:
+                    UpdateShare(dt);
+                    break;
                 case AppState.Results:
+                    ShareNews();
                     if (input.ConfirmPressed) OnHudAction(careerFight ? "career-continue" : "rematch");
                     else if (input.ResetPressed && !careerFight) OnHudAction("rematch");
                     if (state != AppState.Results) break;
@@ -917,6 +924,9 @@ namespace TBC.Octagon
         void Record()
         {
             if (Sim.Frozen) return; // in slow motion an impact freeze would look like a stall
+            // Build 011: two seconds after the finish the clip is complete; the ring keeps it for SHARE on the results screen (it used to
+            // run on under the celebrations and lose the finish six seconds later)
+            if (finishAt >= 0 && (ringHead - finishAt + RingTicks) % RingTicks >= KeepAfterFinish) return;
             for (int i = 0; i < 2; i++) ring[ringHead, i].CopyFrom(Sim.f[i]);
             if (Sim.phase == FightPhase.Over && finishAt < 0) finishAt = ringHead; // (the result already exists from the first score card on)
             var g = Sim.ground;
@@ -1023,6 +1033,80 @@ namespace TBC.Octagon
             hud.ShowScreen("replay"); hud.ClearCallouts();
         }
 
+        // ------------------------------------------------------------ Build 011: SHARE (iPhone)
+        bool sharing, shareOpen;
+        float shareWait;
+
+        /// <summary>SHARE's label after a finish the device can record (KO, TKO or submission), or null.</summary>
+        string ShareLabel()
+        {
+            var r = Sim != null ? Sim.result : null;
+            if (r == null || Sim.config.training || finishAt < 0 || !KoShare.Supported) return null;
+            return r.method == FightMethod.KO ? "SHARE KO" : r.method == FightMethod.TKO ? "SHARE TKO" : r.method == FightMethod.Submission ? "SHARE SUB" : null;
+        }
+
+        /// <summary>SHARE: the screen empties and the recording starts (iOS asks the first time); the replay of the finish runs once it has.</summary>
+        void BeginShare()
+        {
+            if (state != AppState.Results || ShareLabel() == null || KoShare.State != KoShare.Phase.Idle) return; // not while the last clip is still being written
+            sharing = true; shareOpen = false; shareWait = 0f;
+            state = AppState.Sharing;
+            hud.SetResultNote("");
+            hud.ShowScreen("share"); // nothing on the screen: the clip is the fight alone
+            KoShare.Begin();
+        }
+
+        void UpdateShare(float dt)
+        {
+            shareWait += dt;
+            StepSim(dt, false); UpdateBelt(); UpdateCorners(dt); RenderWorld(dt, FightCamera.Shot.Broadcast, 0); // as on the results screen, under iOS's question
+            if (KoShare.State == KoShare.Phase.Recording) { StartReplay(); hud.ShowScreen("share"); return; }
+            if (KoShare.State == KoShare.Phase.Failed) { string note = FailNote(); KoShare.Acknowledge(); EndShare(note); return; }
+            if (shareWait > 30f || shareWait > .5f && input.PausePressed) { KoShare.Abort(); EndShare(""); }
+        }
+
+        /// <summary>Back to the results. A null note: the clip was kept, and the share sheet comes up over them.</summary>
+        void EndShare(string note)
+        {
+            sharing = false;
+            shareOpen = note == null;
+            state = AppState.Results;
+            if (arena?.followSpot != null) arena.followSpot.enabled = false;
+            if (belt != null) belt.SetActive(true);
+            hud.ShowScreen("results");
+            hud.SetResultNote(note ?? "");
+        }
+
+        /// <summary>On the results screen: how the share sheet went, or why the clip couldn't be made.</summary>
+        void ShareNews()
+        {
+            if (KoShare.State == KoShare.Phase.Failed) { hud.SetResultNote(FailNote()); KoShare.Acknowledge(); shareOpen = false; }
+            else if (shareOpen && KoShare.State == KoShare.Phase.Idle) { shareOpen = false; hud.SetResultNote(KoShare.Shared ? "CLIP SHARED" : ""); }
+        }
+
+        static string FailNote()
+        {
+            string why = KoShare.Error ?? "";
+            if (why.IndexOf("declin", System.StringComparison.OrdinalIgnoreCase) >= 0 || why.IndexOf("denied", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return "SCREEN RECORDING WAS NOT ALLOWED  ·  ALLOW IT WHEN iOS ASKS TO SHARE A CLIP";
+            return "COULDN'T MAKE THE CLIP" + (why.Length > 0 && why.Length <= 70 ? "  ·  " + why.ToUpperInvariant() : "");
+        }
+
+        /// <summary>CI: one tick of the fight with these commands, recorded for the replay, its events played.</summary>
+        public void DebugTickRecord(FighterCommand a, FighterCommand b) { Sim.Tick(a, b); Record(); ProcessEvents(false); Sim.events.Clear(); }
+
+        /// <summary>CI: SHARE and the steps after it, as the frame loop runs them.</summary>
+        public void DebugShare() => OnHudAction("share");
+        public void DebugShareStep(float dt)
+        {
+            if (state == AppState.Sharing) UpdateShare(dt);
+            else if (state == AppState.Replay) UpdateReplay(dt);
+            else if (state == AppState.Results) ShareNews();
+        }
+        public bool DebugSharing => sharing;
+        public string DebugShareLabel => ShareLabel();
+        public string DebugStateName => state.ToString();
+
         readonly ReplayScout scout = new ReplayScout();
         bool secondCamera;
         int replayWinner;
@@ -1053,8 +1137,18 @@ namespace TBC.Octagon
             replayCursor += dt * replaySpeed / FightSim.Dt;
             replayClock += dt;
             // any button or a tap; not in the first moment, when the player may still be punching
-            bool skip = replayClock > .6f && (input.ConfirmPressed || input.PausePressed || input.Any || hud.Touch.tap);
-            if (replayCursor >= replayLength * passes || skip) { ShowResults(); return; }
+            bool skip = !sharing && replayClock > .6f && (input.ConfirmPressed || input.PausePressed || input.Any || hud.Touch.tap);
+            if (sharing && (input.PausePressed || KoShare.State != KoShare.Phase.Recording))
+            {
+                string note = KoShare.State == KoShare.Phase.Failed ? FailNote() : "SHARING STOPPED";
+                KoShare.Abort(); EndShare(note); return;
+            }
+            if (replayCursor >= replayLength * passes || skip)
+            {
+                if (sharing) { KoShare.Keep(); EndShare(null); } // the clip ends with the replay: the share sheet comes up over the results
+                else ShowResults();
+                return;
+            }
             int pass = Mathf.Min(passes - 1, (int)(replayCursor / Mathf.Max(1, replayLength)));
             float tick = Mathf.Min(replayCursor - pass * replayLength, replayLength - 1.001f);
             int idx = Mathf.FloorToInt(tick);
@@ -1202,6 +1296,11 @@ namespace TBC.Octagon
                         break;
                     case FightEventType.Callout:
                         if (!attract && e.text != null) hud.Callout(e.text, e.attacker == 1 ? new Color(.55f, .7f, 1f) : new Color(1f, .9f, .55f));
+                        break;
+                    case FightEventType.Cut: // Build 011: a cut opens, a spray of blood off the face
+                        if (!attract && e.text != null) hud.Callout(e.text, new Color(1f, .32f, .26f));
+                        if (e.defender >= 0 && e.attacker >= 0)
+                            fightFx.BloodBurst(e.point, CombatGeometry.Flat(Sim.f[e.defender].pos - Sim.f[e.attacker].pos).normalized, .55f);
                         break;
                     case FightEventType.StanceSwitch:
                         if (!attract && player) hud.Callout(e.text, new Color(.8f, .85f, .95f));
@@ -1433,10 +1532,15 @@ namespace TBC.Octagon
             hud.SetBreak("END OF ROUND " + Sim.round,
                 $"{a.def.name}  {a.stats.landed} landed · {a.stats.takedowns} TD · {a.hp:0} HP\n" +
                 $"{b.def.name}  {b.stats.landed} landed · {b.stats.takedowns} TD · {b.hp:0} HP\n\n{card}\n\nRound {Sim.round + 1} in {Mathf.CeilToInt(Sim.phaseTimer)}");
+            // Build 011: when the cutman had work to do, what he did takes the accuracy's row
+            string cutA = a.face != null ? a.face.cutmanShort : "", cutB = b.face != null ? b.face.cutmanShort : "";
+            bool cutman = cutA.Length > 0 || cutB.Length > 0;
             hud.SetBreakStats("END OF ROUND " + Sim.round, a.def.name, b.def.name, new[]
             {
                 new OctagonHud.Stat("STRIKES LANDED", a.stats.landed.ToString(), b.stats.landed.ToString(), a.stats.landed, b.stats.landed),
-                new OctagonHud.Stat("ACCURACY", $"{a.stats.Accuracy * 100f:0}%", $"{b.stats.Accuracy * 100f:0}%", a.stats.Accuracy, b.stats.Accuracy),
+                cutman
+                    ? new OctagonHud.Stat("CUTMAN", cutA.Length > 0 ? cutA : "—", cutB.Length > 0 ? cutB : "—", a.face.Total, b.face.Total)
+                    : new OctagonHud.Stat("ACCURACY", $"{a.stats.Accuracy * 100f:0}%", $"{b.stats.Accuracy * 100f:0}%", a.stats.Accuracy, b.stats.Accuracy),
                 new OctagonHud.Stat("HEAD · BODY · LEG", $"{a.stats.headLanded}·{a.stats.bodyLanded}·{a.stats.legLanded}", $"{b.stats.headLanded}·{b.stats.bodyLanded}·{b.stats.legLanded}", a.stats.headLanded + a.stats.bodyLanded + a.stats.legLanded, b.stats.headLanded + b.stats.bodyLanded + b.stats.legLanded),
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
                 new OctagonHud.Stat("HEALTH", $"{a.hp:0}", $"{b.hp:0}", a.hp, b.hp),
@@ -1509,8 +1613,12 @@ namespace TBC.Octagon
             return sb.ToString();
         }
 
+        /// <summary>CI: how many times the results have been put up (a career fight counts once, whatever is replayed or shared after).</summary>
+        public int DebugResultsShown;
+
         void ShowResults()
         {
+            DebugResultsShown++;
             state = AppState.Results;
             if (arena?.followSpot != null) arena.followSpot.enabled = false;
             if (belt != null) belt.SetActive(true);
@@ -1539,10 +1647,16 @@ namespace TBC.Octagon
             st.Append(Row("BLOCKED · SLIPPED", $"{a.stats.blocked}·{a.stats.evaded}", $"{b.stats.blocked}·{b.stats.evaded}"));
             st.Append(Row("BEST COMBO", a.stats.bestCombo.ToString(), b.stats.bestCombo.ToString()));
             if (a.stats.subAttempts + b.stats.subAttempts > 0) st.Append(Row("SUBMISSIONS", $"{a.stats.subs}/{a.stats.subAttempts}", $"{b.stats.subs}/{b.stats.subAttempts}"));
+            // Build 011: the cuts each one opened on the other's face
+            int cutA = b.face != null ? b.face.cutsOpened : 0, cutB = a.face != null ? a.face.cutsOpened : 0;
+            bool cuts = cutA + cutB > 0, control = a.stats.controlTime + b.stats.controlTime >= 5f;
+            if (cuts) st.Append(Row("CUTS OPENED", cutA.ToString(), cutB.ToString()));
+            var cutRow = new OctagonHud.Stat("CUTS OPENED", cutA.ToString(), cutB.ToString(), cutA, cutB);
             hud.SetResults(title, detail, cards.ToString(), st.ToString());
             var winner = r != null && r.winner >= 0 ? Sim.f[r.winner].def : null;
             if (careerFight) { ApplyCareerFight(); hud.SetResultButtons("CONTINUE", "career-continue", null, null); }
             else hud.SetResultButtons("REMATCH", "rematch", "FIGHTER SELECT", "select");
+            hud.SetResultShare(ShareLabel()); hud.SetResultNote(""); // Build 011
             hud.SetResultsRich(winner, titleFight && winner != null && !Sim.config.training ? BeltCall(r.winner) : null, title, detail, a.def.name, b.def.name, new[]
             {
                 new OctagonHud.Stat("STRIKES LANDED", $"{a.stats.landed}/{a.stats.thrown}", $"{b.stats.landed}/{b.stats.thrown}", a.stats.landed, b.stats.landed),
@@ -1550,10 +1664,12 @@ namespace TBC.Octagon
                 new OctagonHud.Stat("COUNTERS", a.stats.counters.ToString(), b.stats.counters.ToString(), a.stats.counters, b.stats.counters),
                 new OctagonHud.Stat("KNOCKDOWNS", a.stats.knockdowns.ToString(), b.stats.knockdowns.ToString(), a.stats.knockdowns, b.stats.knockdowns),
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
-                new OctagonHud.Stat("CONTROL TIME", $"{a.stats.controlTime:0}s", $"{b.stats.controlTime:0}s", Mathf.Round(a.stats.controlTime), Mathf.Round(b.stats.controlTime)),
-                // Build 008: a fight with holds in it shows them in the last row
+                // Build 011: a standing fight with cuts in it shows them instead of its control time
+                !control && cuts ? cutRow : new OctagonHud.Stat("CONTROL TIME", $"{a.stats.controlTime:0}s", $"{b.stats.controlTime:0}s", Mathf.Round(a.stats.controlTime), Mathf.Round(b.stats.controlTime)),
+                // Build 008: a fight with holds in it shows them in the last row (Build 011: else its cuts, if the control time kept its row)
                 a.stats.subAttempts + b.stats.subAttempts > 0
                     ? new OctagonHud.Stat("SUBMISSIONS", $"{a.stats.subs}/{a.stats.subAttempts}", $"{b.stats.subs}/{b.stats.subAttempts}", a.stats.subs * 10 + a.stats.subAttempts, b.stats.subs * 10 + b.stats.subAttempts)
+                    : cuts && control ? cutRow
                     : new OctagonHud.Stat("BEST COMBO", a.stats.bestCombo.ToString(), b.stats.bestCombo.ToString(), a.stats.bestCombo, b.stats.bestCombo),
             }, cards.ToString().TrimEnd());
         }

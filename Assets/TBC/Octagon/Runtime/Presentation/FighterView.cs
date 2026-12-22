@@ -94,8 +94,19 @@ namespace TBC.Octagon
             mannequin = new MannequinRig(root, def, mats, shadows);
         }
 
+        FighterFace face;
+        /// <summary>Build 011: the marks of the fight on the face (null until <see cref="PrepareFace"/>, and for a body without a face layer).</summary>
+        public FighterFace Face => face;
+        /// <summary>Build 011: the face layer for a fight, made before the first bell (a body's face is worked out once and shared).</summary>
+        public void PrepareFace(MaterialLibrary mats)
+        {
+            if (face != null || rig == null || !rig.Valid || Mode != ViewMode.Animated) return;
+            face = FighterFace.Make(rig, ModelKey, mats);
+        }
+
         public void Render(FighterState view, FighterState other, GroundState ground, float dt)
         {
+            face?.Update(view.face, dt); // Build 011
             root.position = view.pos;
             root.rotation = Quaternion.Euler(0, view.yaw * Mathf.Rad2Deg, 0);
             if (Mode == ViewMode.ImportedAnimator) { binding.DriveAnimator(view, dt); return; }
@@ -175,7 +186,7 @@ namespace TBC.Octagon
         }
         /// <summary>How fast this fighter has to move for the feet of a walk clip to grip the ground (0 = no clip body).</summary>
         public float WalkPace(OctagonAnimLibrary.ClipInfo walk) => rig != null && rig.Valid && walk != null ? walk.groundPace * rig.PaceScale : 0f;
-        public void Destroy() { rig?.Destroy(); binding?.Destroy(); OctagonUtil.Kill(root.gameObject); }
+        public void Destroy() { face?.Destroy(); face = null; rig?.Destroy(); binding?.Destroy(); OctagonUtil.Kill(root.gameObject); }
         public Transform Bone(HumanBodyBones b) => rig?.Bone(b);
     }
 

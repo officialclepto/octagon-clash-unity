@@ -622,7 +622,33 @@ namespace TBC.Octagon
             bool b = !string.IsNullOrEmpty(labelB);
             resultB.visible = b; resultB.rt.gameObject.SetActive(b);
             if (b) { resultB.label.text = labelB; resultB.click = () => OnAction?.Invoke(actionB); }
-            resultA.rt.anchoredPosition = new Vector2(b ? -220 : 0, 60);
+            LayoutResultButtons();
+        }
+
+        /// <summary>Build 011: SHARE beside the results' buttons after a finish (null or empty hides it).</summary>
+        public void SetResultShare(string label)
+        {
+            if (resultShare == null) return;
+            bool on = !string.IsNullOrEmpty(label);
+            resultShare.visible = on; resultShare.rt.gameObject.SetActive(on);
+            if (on) resultShare.label.text = label;
+            LayoutResultButtons();
+        }
+
+        /// <summary>Build 011: a line over the results' buttons (how the sharing went).</summary>
+        public void SetResultNote(string text) { if (resultNote != null) resultNote.text = text ?? ""; }
+        public string ResultNote => resultNote != null ? resultNote.text : "";
+        public bool ResultShareShown => resultShare != null && resultShare.visible;
+
+        /// <summary>The results' buttons side by side, centred: one, two or three of them.</summary>
+        void LayoutResultButtons()
+        {
+            bool b = resultB.visible, s = resultShare != null && resultShare.visible;
+            int n = 1 + (b ? 1 : 0) + (s ? 1 : 0);
+            float step = n == 3 ? 420f : 440f, x = -(n - 1) * step * .5f;
+            resultA.rt.anchoredPosition = new Vector2(x, 60); x += step;
+            if (b) { resultB.rt.anchoredPosition = new Vector2(x, 60); x += step; }
+            if (s) resultShare.rt.anchoredPosition = new Vector2(x, 60);
         }
 
         /// <summary>Pause menu rows (career fights cannot be restarted; they can be forfeited).</summary>

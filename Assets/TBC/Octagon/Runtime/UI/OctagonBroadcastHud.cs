@@ -262,6 +262,7 @@ namespace TBC.Octagon
             replayBug.SetActive(s == "replay");
             replaySkip.anchoredPosition = new Vector2(-230, InLowerBar);
             letterTarget = s == "tale" || s == "finish" || s == "replay" ? 1f : 0f;
+            if (s == "share") { letterK = 0f; letterTop.sizeDelta = letterBottom.sizeDelta = Vector2.zero; } // Build 011: the clip of a finish is the fight alone from its first frame (no bars sliding away)
             if (s != "fight" && s != "finish" && s != "replay") roundBanner.gameObject.SetActive(false);
             if (s == "break") ClearCallouts();
             if (s == "results") { resultTitle.gameObject.SetActive(!resultPanel.activeSelf); }
