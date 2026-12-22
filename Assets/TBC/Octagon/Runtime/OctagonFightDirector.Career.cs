@@ -12,20 +12,22 @@ namespace TBC.Octagon
     /// </summary>
     public sealed partial class OctagonFightDirector
     {
-        enum CScreen { Start, Create, Attributes, Hub, Train, TrainMode, Offers, NextFight, FightNight, Rankings, Skills, News, Event, Message, Retire, Retired, Look }
+        enum CScreen { Start, Create, Attributes, Hub, Train, TrainMode, Offers, NextFight, FightNight, Rankings, Skills, News, Event, Message, Retire, Retired, Look,
+                       Moves, Lesson, Face, Press, WeighIn, Records, Hall } // Build 013
 
         public const string CareerMeId = "career_me", CareerOppId = "career_opp";
         public const float DrillSeconds = 45f;
 
         CareerEngine career;
         CScreen cs;
-        readonly int[] cFocus = new int[20];
+        readonly int[] cFocus = new int[32];
         readonly List<string> cIds = new List<string>();
         OctagonHud.CareerView cv;
         CareerCreateSpec spec;
         int homeIdx, bodyIdx, classIdx = 3, styleIdx;
         bool careerFight, careerApplied, careerDrill;
         CareerSession drillSession, pendingDrill;
+        int lessonIdx = -1, pendingLesson; // Build 013: the move of the lesson being played (-1: a drill), and the one chosen on MOVES
         string careerWeigh = "";
         string msgTitle = "", msgSub = "", msgBody = "", msgPortrait = "";
         CScreen msgNext = CScreen.Hub;
@@ -87,6 +89,7 @@ namespace TBC.Octagon
             feTimer = 0;
             settingsOpen = false;
             careerFight = careerDrill = false;
+            lessonIdx = -1; // Build 013
             titleFight = false;
             hud.Letterbox(false, true);
             if (hud.CurrentScreen != "career") hud.ShowScreen("career");
@@ -145,6 +148,7 @@ namespace TBC.Octagon
                     v.title = "CAREER"; v.subtitle = "SAVED CAREER FOUND";
                     Item(v, "continue", "CONTINUE", me != null ? me.LastName.ToUpperInvariant() + " " + me.Record : "", "Pick up where you left off");
                     Item(v, "new", "NEW CAREER", "", career != null && !career.Retired ? "Replaces the saved career. RETIRE first, and its fighter stays in your roster" : "Create a new fighter. Your saved career will be replaced when you start.");
+                    if (CareerHall.Read().careers.Count > 0) Item(v, "hall", "HALL OF FAME", "", "The careers you have finished"); // Build 013
                     Item(v, "back", "BACK", "", "Back to the main menu");
                     if (career != null) FighterCard(v, me, true);
                     break;
@@ -227,6 +231,8 @@ namespace TBC.Octagon
                 {
                     v.title = "TRAINING"; v.subtitle = S.energy + " SESSION" + (S.energy == 1 ? "" : "S") + " LEFT THIS WEEK" + (S.xpBoost > 0 ? "  ·  ELITE CAMP +25%" : "");
                     var sessions = CareerData.Sessions;
+                    // Build 013: the flashy moves first (the page has more rows than a phone shows at once), the elite camp after the sessions
+                    Item(v, "moves", "MOVES", career.FightWeek ? "FIGHT WEEK" : MovesKnown() + " KNOWN", "Learn the flying knee, the superman punch, spinning back fist, up-kicks and new submissions", !career.FightWeek);
                     for (int i = 0; i < sessions.Length; i++)
                     {
                         var d = sessions[i];
@@ -234,9 +240,23 @@ namespace TBC.Octagon
                         string val = d.fatigue < 0 ? "REST" : d.drill != TrainingDrill.None ? "DRILL" : "+" + d.fatigue.ToString("0") + " FTG";
                         Item(v, "session-" + i, d.name, ok ? val : "LOCKED", ok ? d.desc : why, ok);
                     }
+                    if (S.hasFight && S.xpBoost <= 0 && !career.FightWeek)
+                        Item(v, "elite", "ELITE CAMP", CareerData.Money(career.EliteCampCost), "Hire specialist coaches: +25% training XP until fight night", S.money >= career.EliteCampCost);
                     Item(v, "back", "BACK", "", "Back to the week");
-                    int f = Mathf.Clamp(cFocus[(int)cs], 0, sessions.Length);
-                    if (f < sessions.Length) SessionDetail(v, sessions[f]);
+                    int f = Mathf.Clamp(cFocus[(int)cs], 0, cIds.Count - 1);
+                    string fid = cIds.Count > 0 ? cIds[f] : "";
+                    if (fid.StartsWith("session-") && int.TryParse(fid.Substring(8), out int fs) && fs < sessions.Length) SessionDetail(v, sessions[fs]);
+                    else if (fid == "moves")
+                    {
+                        v.heading = "MOVES"; v.headingSub = career.MovesLine(me, 3);
+                        v.body = "The flying knee, the superman punch, the spinning back fist, the knee into a shot, up-kicks and five submissions are learned in camp. " +
+                                 "A lesson uses one of the week's sessions; every move has three levels.";
+                    }
+                    else if (fid == "elite")
+                    {
+                        v.heading = "ELITE CAMP"; v.headingSub = CareerData.Money(career.EliteCampCost);
+                        v.body = "Specialist coaches for the rest of this camp: +25% XP from every session until fight night." + (S.money < career.EliteCampCost ? "\n\n<color=#ff8070>Not enough money.</color>" : "");
+                    }
                     else { v.heading = "TRAINING"; v.body = "Pick a session. Each one uses one of this week's sessions."; }
                     SkillBars(v, trainGhost);
                     v.portrait = MePortrait;
@@ -290,6 +310,7 @@ namespace TBC.Octagon
                 case CScreen.Rankings:
                     v.title = S.phase == CareerPhase.Pro || S.phase == CareerPhase.Retired ? "RANKINGS" : S.phase == CareerPhase.Regional ? "REGIONAL CIRCUIT" : "FIGHT HOUSE";
                     v.subtitle = career.Division;
+                    Item(v, "records", "RECORD BOOK", (S.history?.Count ?? 0) > 0 ? me.Record : "", "Every fight of your career, your bests and the division record"); // Build 013
                     Item(v, "back", "BACK", "", "Back to the week");
                     v.heading = v.title; v.headingSub = career.PhaseLabel;
                     v.body = RankingsText();
@@ -364,16 +385,21 @@ namespace TBC.Octagon
                     bool there = MineInRoster; // Build 009: a finished career puts its fighter into fighter select
                     if (there) Item(v, "fight", "FIGHT WITH " + me.LastName.ToUpperInvariant(), "", "Fighter select, with your fighter in the red corner");
                     Item(v, "roster", "IN YOUR ROSTER", there ? "YES" : "NO", there ? "Take your fighter out of FIGHTER SELECT" : "Bring your fighter back to FIGHTER SELECT");
+                    Item(v, "records", "RECORD BOOK", "", "Every fight of the career and its records"); // Build 013
+                    Item(v, "hall", "HALL OF FAME", S.inducted ? (CareerEngine.FirstBallot(S) ? "FIRST BALLOT" : "INDUCTED") : "", "The careers you have finished");
                     Item(v, "new", "NEW CAREER", "", "Create a new fighter");
                     Item(v, "exit", "MAIN MENU", "", "Back to the main menu");
                     v.heading = me.FullName.ToUpperInvariant(); v.headingSub = "RETIRED AT " + me.age + "  ·  " + me.Record;
                     v.portrait = there ? Data.fighters[PlaceOf(CareerLegends.IdOf(S))].portrait : MePortrait; // taken today
                     v.body = $"<b>{me.wins}</b> wins · <b>{me.losses}</b> losses · <b>{me.draws}</b> draws · <b>{me.finishes}</b> finishes\n" +
-                             $"Title wins {S.titleWins} · defences {S.defenses}\nPeak fame {CareerData.Followers(S.followers)} followers ({career.Stardom})\nCareer earnings banked {CareerData.Money(S.money)}\n\n" +
+                             $"Title wins {S.titleWins} · defenses {S.defenses}\nPeak fame {CareerData.Followers(S.followers)} followers ({career.Stardom})\nCareer earnings banked {CareerData.Money(S.money)}\n\n" +
                              $"<size=26><color=#ffd27a>LEGACY SCORE {S.legacy}</color></size>" +
+                             (S.inducted ? $"\n<color=#ffd27a>{(CareerEngine.FirstBallot(S) ? "FIRST-BALLOT " : "")}HALL OF FAMER</color>" : "") + // Build 013
                              (there ? $"\n\n<color=#ffd27a>{me.LastName.ToUpperInvariant()} IS IN YOUR ROSTER</color>\nReady for FIGHT NIGHT, TITLE FIGHT and TRAINING CAMP." : "");
                     SkillBars(v, null);
                     break;
+
+                default: BuildCareerPage(v); break; // Build 013: the new pages
             }
             int n = v.items.Count;
             cFocus[(int)cs] = n == 0 ? 0 : Mathf.Clamp(cFocus[(int)cs], 0, n - 1);
@@ -397,6 +423,7 @@ namespace TBC.Octagon
             {
                 v.title = "RETIRED"; v.subtitle = "LEGACY " + S.legacy;
                 Item(v, "summary", "CAREER SUMMARY", "", "Your final record and legacy");
+                Item(v, "records", "RECORD BOOK", "", "Every fight of the career and its records"); // Build 013
                 Item(v, "news", "NEWS FEED", "", "What happened around the sport");
                 Item(v, "new", "NEW CAREER", "", "Create a new fighter");
                 Item(v, "exit", "MAIN MENU", "", "Back to the main menu");
@@ -405,8 +432,10 @@ namespace TBC.Octagon
             }
             v.title = career.FightWeek ? "FIGHT WEEK" : "THIS WEEK"; v.subtitle = career.Date + "  ·  " + career.PhaseLabel;
             var opp = career.Opponent;
-            Item(v, "train", "TRAIN", career.FightWeek ? "FIGHT WEEK" : S.energy + "/3 LEFT", "Pads, wrestling, jiu-jitsu, sparring, recovery, media, weight cut", S.energy > 0);
-            if (career.FightWeek && opp != null) Item(v, "fightnight", "FIGHT NIGHT", "vs " + opp.LastName.ToUpperInvariant(), "Weigh in and fight");
+            Item(v, "train", "TRAIN", career.FightWeek ? "FIGHT WEEK" : S.energy + "/3 LEFT", "Pads, wrestling, jiu-jitsu, sparring, recovery, media, weight cut, and new moves", S.energy > 0);
+            if (career.FightWeek && opp != null)
+                Item(v, "fightnight", "FIGHT NIGHT", "vs " + opp.LastName.ToUpperInvariant(),
+                    career.PressDue ? "The press conference, the weigh-in, then the fight" : career.BigFight && !S.fight.weighed ? "The weigh-in, then the fight" : "Weigh in and fight");
             else if (S.hasFight && opp != null) Item(v, "nextfight", "NEXT FIGHT", "IN " + S.campLeft + " WK", "Scout " + opp.FullName);
             else if (S.phase == CareerPhase.Pro)
             {
@@ -421,9 +450,10 @@ namespace TBC.Octagon
             Item(v, "skills", "SKILL POINTS", S.points.ToString(), "Spend the points you earned in fights", S.points > 0);
             Item(v, "rankings", S.phase == CareerPhase.Pro ? "RANKINGS" : S.phase == CareerPhase.Regional ? "REGIONAL CIRCUIT" : "FIGHT HOUSE", "",
                 S.phase == CareerPhase.Pro ? "The champion, the top 15 and the prospects" : "Where you stand");
-            if (S.hasFight && S.xpBoost <= 0 && !career.FightWeek)
-                Item(v, "elite", "ELITE CAMP", CareerData.Money(career.EliteCampCost), "Hire specialist coaches: +25% training XP until fight night", S.money >= career.EliteCampCost);
             Item(v, "news", "NEWS FEED", "", "Results, rankings moves and your story");
+            // Build 013: the face that is healing (ELITE CAMP moved to TRAIN, so the week still fits on a phone)
+            int heal = career.HealWeeks;
+            Item(v, "face", "FACE", heal > 0 ? heal + " WK TO HEAL" : "HEALED", "Your cuts, swelling and scars, and how long they need");
             Item(v, "look", "CHANGE LOOK", FighterLook.Name(FighterLook.HairStyles, me.hair), "New hair, hair color and shorts");
             Item(v, "endweek", "END WEEK", career.FightWeek ? "FIGHT FIRST" : "", career.FightWeek ? "It's fight week: go to FIGHT NIGHT" : "Rest and move on. Unused sessions are lost.", !career.FightWeek);
             Item(v, "exit", "SAVE & EXIT", "", "Your career saves after every action");
@@ -450,9 +480,13 @@ namespace TBC.Octagon
             sb.Append("Fatigue ").Append(Mathf.RoundToInt(S.fatigue)).Append("%");
             if (S.injuryWeeks > 0) sb.Append("  ·  <color=#ff8070>INJURED: ").Append(S.injury).Append(" (").Append(S.injuryWeeks).Append(" wk)</color>");
             sb.Append('\n');
+            string wounds = career.WoundSummary(); // Build 013
+            if (wounds.Length > 0) sb.Append("Face: ").Append(career.HealWeeks > 0 ? "<color=#ffb070>" + wounds + "</color>" : wounds).Append('\n');
             if (!string.IsNullOrEmpty(S.coach)) sb.Append("Coach: ").Append(S.coach == "grappling" ? "Team Varga (grappling)" : "Team Holt (striking)").Append('\n');
-            if (!string.IsNullOrEmpty(S.rival)) { var r = career.Find(S.rival); if (r != null) sb.Append("Rival: <color=#ff8070>").Append(r.FullName).Append("</color>\n"); }
-            if (S.titleWins > 0) sb.Append("Title wins ").Append(S.titleWins).Append(" · defences ").Append(S.defenses).Append('\n');
+            if (!string.IsNullOrEmpty(S.rival)) { var r = career.Find(S.rival); if (r != null) sb.Append("Rival: <color=#ff8070>").Append(r.FullName).Append("</color>  ·  ").Append(career.RivalLine).Append('\n'); }
+            if (S.titleWins > 0) sb.Append("Title wins ").Append(S.titleWins).Append(" · defenses ").Append(S.defenses).Append(S.champion ? " · reign " + CareerEngine.Weeks(career.ReignWeeks) : "").Append('\n');
+            string moves = career.MovesLine(me, 3);
+            if (moves.Length > 0) sb.Append("Moves: ").Append(moves).Append('\n');
             sb.Append("\n<size=15><color=#9fb0c8>");
             for (int i = 0; i < S.news.Count && i < 3; i++) sb.Append(S.news[i]).Append('\n');
             sb.Append("</color></size>");
@@ -518,7 +552,14 @@ namespace TBC.Octagon
             sb.Append("Overall <b>").Append(opp.Overall).Append("</b> vs your <b>").Append(me.Overall).Append("</b>  ·  from ").Append(opp.hometown).Append('\n');
             if (booked) sb.Append("Weight: ").Append(S.weightGap <= .8f ? "<color=#7fe0a0>on track</color>" : "<color=#ffb070>" + Lb(S.weightGap) + " over. Cut weight or miss weight (20% of your purse)</color>").Append('\n');
             if (o.title) sb.Append("<color=#ffd27a>THE BELT IS ON THE LINE</color>\n");
-            if (o.rival) sb.Append("<color=#ff8070>GRUDGE MATCH: your rival</color>\n");
+            if (o.rival) sb.Append("<color=#ff8070>").Append(o.rematch ? "THE REMATCH" : "GRUDGE MATCH").Append(": your rival  ·  ").Append(career.RivalLine).Append("</color>\n");
+            // Build 013: what they can do, how the face will be by then, how the press conference left them
+            string theirs = career.MovesLine(opp, 3);
+            sb.Append("Their moves: ").Append(theirs.Length > 0 ? theirs : "the basics").Append('\n');
+            string doc = career.DoctorFor(booked ? S.campLeft : o.campWeeks);
+            if (doc.Length > 0) sb.Append("<color=#ffb070>Doctor: ").Append(doc).Append("</color>\n");
+            if (booked && o.approach > 0) sb.Append("After the press conference they are <b>").Append(CareerEngine.ApproachName(o.approach)).Append("</b>\n");
+            if (booked && o.weighed) sb.Append(S.missedWeight ? "<color=#ff8070>" + career.WeighLine() + "</color>" : career.WeighLine()).Append('\n');
             int edge = me.Overall - opp.Overall;
             sb.Append("\n<size=16><color=#9fb0c8>").Append(edge >= 6 ? "You're the clear favourite." : edge >= 2 ? "You're a slight favourite." : edge > -2 ? "A coin flip on paper." : edge > -6 ? "You're the underdog." : "A big step up: you're a heavy underdog.").Append("</color></size>");
             v.body = sb.ToString();
@@ -703,6 +744,7 @@ namespace TBC.Octagon
                 case CScreen.Start:
                     if (id == "continue") GoHub();
                     else if (id == "new") BeginCreate();
+                    else if (id == "hall") OpenHall(CScreen.Start);
                     break;
                 case CScreen.Create:
                     switch (id)
@@ -727,7 +769,9 @@ namespace TBC.Octagon
                     switch (id)
                     {
                         case "train": cFocus[(int)CScreen.Train] = 0; EnterCareer(CScreen.Train); break;
-                        case "fightnight": cFocus[(int)CScreen.FightNight] = 0; EnterCareer(CScreen.FightNight); break;
+                        case "fightnight": GoFightNight(); break; // Build 013: a big fight's press conference and weigh-in first
+                        case "face": BeginFace(); break;
+                        case "records": OpenRecords(CScreen.Hub); break;
                         case "nextfight": EnterCareer(CScreen.NextFight); break;
                         case "offers": cFocus[(int)CScreen.Offers] = 0; EnterCareer(CScreen.Offers); break;
                         case "skills": cFocus[(int)CScreen.Skills] = 0; EnterCareer(CScreen.Skills); break;
@@ -746,6 +790,12 @@ namespace TBC.Octagon
                     }
                     break;
                 case CScreen.Train:
+                    if (id == "moves") { OpenMoves(); break; } // Build 013
+                    if (id == "elite")
+                    {
+                        if (career.BuyEliteCamp()) { career.Save(); hud.CareerToast("ELITE CAMP HIRED · +25% TRAINING XP UNTIL FIGHT NIGHT"); }
+                        RefreshCareer(); break;
+                    }
                     if (id.StartsWith("session-") && int.TryParse(id.Substring(8), out int si))
                     {
                         var d = CareerData.Sessions[si];
@@ -769,6 +819,9 @@ namespace TBC.Octagon
                 case CScreen.FightNight:
                     if (id == "play") StartCareerFight();
                     else if (id == "sim") SimulateCareerFight();
+                    break;
+                case CScreen.Rankings:
+                    if (id == "records") OpenRecords(CScreen.Rankings); // Build 013
                     break;
                 case CScreen.Skills:
                     if (id.StartsWith("spend-") && int.TryParse(id.Substring(6), out int ai))
@@ -800,8 +853,11 @@ namespace TBC.Octagon
                     if (id == "new") BeginCreate();
                     else if (id == "fight") PickMine();
                     else if (id == "roster") ToggleRoster();
+                    else if (id == "records") OpenRecords(CScreen.Retired);
+                    else if (id == "hall") OpenHall(CScreen.Retired);
                     else EnterFrontEnd("main");
                     break;
+                default: ActivateCareerPage(id); break; // Build 013: the new pages
             }
         }
 
@@ -809,13 +865,18 @@ namespace TBC.Octagon
         void CareerOver()
         {
             bool joined = JoinRoster();
+            var hall = CareerHall.Add(career, out bool added); // Build 013: into the book of finished careers, once
+            hallCache = null;
             cFocus[(int)CScreen.Retired] = 0;
             EnterCareer(CScreen.Retired);
-            if (joined) hud.CareerToast(career.Me.LastName.ToUpperInvariant() + " JOINED YOUR ROSTER");
+            string toast = joined ? career.Me.LastName.ToUpperInvariant() + " JOINED YOUR ROSTER" : "";
+            if (added && hall.inducted) toast += (toast.Length > 0 ? "\n" : "") + (hall.firstBallot ? "FIRST-BALLOT " : "") + "HALL OF FAME INDUCTION";
+            if (toast.Length > 0) hud.CareerToast(toast);
         }
 
         void CareerBack()
         {
+            if (BackFromCareerPage()) return; // Build 013
             switch (cs)
             {
                 case CScreen.Start: case CScreen.Create: case CScreen.Retired: EnterFrontEnd("main"); break;
@@ -975,7 +1036,9 @@ namespace TBC.Octagon
 
         void RegisterCareerMe()
         {
-            Data.SetRuntimeFighter(career.ToDef(career.Me, CareerMeId, Data, true), career.ToStyle(career.Me, CareerMeId + "_style", Data));
+            var def = career.ToDef(career.Me, CareerMeId, Data, true);
+            def.startFace = null; // Build 013: camp is not a fight (the FACE page shows what is healing)
+            Data.SetRuntimeFighter(def, career.ToStyle(career.Me, CareerMeId + "_style", Data));
             UseMyPicture();
         }
 
@@ -989,7 +1052,7 @@ namespace TBC.Octagon
                 training = true, drill = d.drill, difficulty = difficulty, seed = Random.Range(1, int.MaxValue)
             };
             BuildFight(config, false);
-            careerDrill = true; careerFight = false; drillSession = sid;
+            careerDrill = true; careerFight = false; drillSession = sid; lessonIdx = -1;
             attractP = attractC = -1;
             BeginFight();
         }
@@ -1019,6 +1082,7 @@ namespace TBC.Octagon
         void FinishCareerDrill()
         {
             if (!careerDrill) return;
+            if (lessonIdx >= 0) { FinishCareerLesson(); return; } // Build 013
             careerDrill = false;
             var d = CareerData.Session(drillSession);
             float perf = DrillPerformance();
@@ -1079,7 +1143,8 @@ namespace TBC.Octagon
             career.ApplyResult(new CareerOutcome
             {
                 winner = r.winner, method = r.method, round = r.round, time = r.time, played = true,
-                landed = st.landed, thrown = st.thrown, knockdowns = st.knockdowns, takedowns = st.takedowns
+                landed = st.landed, thrown = st.thrown, knockdowns = st.knockdowns, takedowns = st.takedowns,
+                face = Sim.f[0].face, // Build 013: the marks it left
             });
             career.Save();
         }
@@ -1115,7 +1180,7 @@ namespace TBC.Octagon
             if (careerDrill) { FinishCareerDrill(); return; }
             if (!careerFight || career == null) { EnterFrontEnd("select"); return; }
             careerApplied = true;
-            career.ApplyResult(new CareerOutcome { winner = 1, method = FightMethod.TKO, round = Sim != null ? Sim.round : 1, time = 0, played = true });
+            career.ApplyResult(new CareerOutcome { winner = 1, method = FightMethod.TKO, round = Sim != null ? Sim.round : 1, time = Sim != null ? Mathf.Max(0f, Sim.config.roundSeconds - Sim.clock) : 0, played = true, face = Sim?.f[0].face }); // (Build 013: the time it stopped, for the record book)
             career.S.report.Insert(0, "Forfeited: your corner threw in the towel");
             career.Save();
             ShowCareerReport(true);

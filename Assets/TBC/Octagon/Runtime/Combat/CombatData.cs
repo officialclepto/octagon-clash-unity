@@ -87,6 +87,10 @@ namespace TBC.Octagon
         // Build 009: the fighter of a finished career (CareerLegends), made at the start of the game and never in CombatData.json
         [NonSerialized] public bool fromCareer;
         [NonSerialized] public string honors = "";
+        // Build 013: the career's moves and face. moveLevels: the level of each learnable move (MoveBook order; null = all at level 2, as
+        // before); startFace: the marks a fighter brings into the fight (a cut still healing, a swollen eye, scar tissue; null = none)
+        [NonSerialized] public int[] moveLevels;
+        [NonSerialized] public FaceDamage startFace;
         [NonSerialized] public Stance Stance;
         [NonSerialized] public StyleDef Style;
     }

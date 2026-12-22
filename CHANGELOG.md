@@ -1,4 +1,70 @@
 # Changes
+## Build 013 — Career 2.0 0.13.0 (preview branch `build-013/career-2`, from Build 012 `778b11f`)
+The second of the three builds in the plan the owner approved: the career remembers. The face heals over weeks, the flashy moves are learned in camp, a loss makes a rival, big fights get a press conference and a weigh-in, and every fight goes into a record book, with a Hall of Fame at the end. As agreed, no APK or IPA this time: the phone test comes after Build 014.
+
+### Damage that lasts (`Career/CareerEngine.Wounds.cs`, `Combat/FightSim.Face.cs`, `Presentation/FighterFace.cs`)
+- The face a fight leaves goes into the career. Swelling goes down a fifth a week (an eye swollen shut takes about four weeks). A cut is stitched and needs three to seven weeks to heal, the deeper the longer. Every cut leaves scar tissue.
+- Fight before a cut has healed and a clean shot on it can open it again ("THE CUT OVER THE LEFT EYE REOPENS!"), up to 65% of the time for a hard shot. Scar tissue splits sooner: on heavy scar tissue a cut opens up to 2.5 times as often.
+- A simulated fight leaves marks worked out from its result: worse after a loss, a knockout or a long fight, with a cut now and then (sooner on scar tissue).
+- RECOVERY sessions heal the face a little faster. A swollen face lowers the rating used to simulate a fight.
+- The week page has a **FACE** row ("4 WK TO HEAL" or "HEALED"). FACE shows the fighter close up with the swelling, the stitched cuts and the scars painted on, the weeks each mark needs, and the doctor's word on the next fight ("Your cut needs 3 more weeks: fight sooner and a clean shot can open it again").
+- The fight starts with the marks the fighter brought into it, and the report after it has the doctor's lines.
+- **How they look:** a cut still healing is painted as a dark seam with stitches across it in a red rim, scar tissue as a pale pink ridge (wider the heavier it is), and an eye swollen shut gets darker, puffed lids, in a fight too. From the FACE page's distance the swollen eye and the bruises read clearly; the stitches and scars are subtle.
+- The face draws its dice from a second random stream, so the rest of a career plays out as it did before.
+
+### Moves learned in camp (`Combat/MoveBook.cs`, `Career/CareerEngine.Moves.cs`, `Combat/FightSim*.cs`, `AI/CpuBrain.cs`)
+- **Ten moves, levels 1 to 3:** the flying knee, the superman punch, the spinning back fist, the knee into the shot, the up-kick, and five holds (triangle, kimura, guillotine, americana, arm-triangle). The armbar from the mount and the rear-naked choke from the back are fundamentals: everyone knows them.
+- Each needs a skill: KICKING 55 for the flying knee, PUNCHING 55 for the superman punch, HAND SPEED 55 for the spinning back fist, CLINCH 50 for the knee into the shot, GROUND 50 for the up-kick, SUBMISSIONS 50 to 60 for the holds, and 8 more for each level.
+- **Who has not learned a move cannot throw it:** the button does what it did before the move was added (a plain kick, a plain hook), and SUB says "TRIANGLE NOT LEARNED".
+- **A level changes the move:** level 1 hits at 0.88 of the power and puts the lights out 0.6 times as often; level 3 hits at 1.12 and 1.4 times as often. A hold's gold is 0.86 (level 1) or 1.14 (level 3) times as wide.
+- **TRAIN > MOVES** lists them with the level, the progress to the next level and what each needs. A move opens its **LESSON**: PLAY THE LESSON (45 seconds against a partner, the move counted as thrown and landed, graded POOR to ELITE) or QUICK LESSON (simulated). A great played lesson is worth about twice a quick one. A lesson takes one of the week's sessions, and there are none in fight week.
+- A new career knows its style's move at level 1: boxers the superman punch, Muay Thai the flying knee, wrestlers the guillotine, the others the spinning back fist.
+- **Everybody else in the career has a set of their own,** from their style and their skills (a wrestler more holds, a Muay Thai fighter more knees), always the same for the same fighter. The fight night card shows their moves, and the CPU throws only those.
+- Every fight outside the career is as before: everyone knows every move at level 2.
+- MOVES is the first row of TRAIN, and ELITE CAMP moved into TRAIN after the sessions, so the week still fits on a phone.
+
+### Rivals (`Career/CareerEngine.FightWeek.cs`, `Career/CareerEngine.cs`)
+- A loss makes the winner your rival. Trash talk at a press conference or a callout event can too. The rivalry has a heat from 0 to 100.
+- The rival calls you out in the news (about one week in five, more often when it is hot), which heats it up; quiet weeks cool it down.
+- A fight with the rival is a main event, billed **THE REMATCH** (if you have met) or **GRUDGE MATCH**, and pays 1.25 to 1.65 times the purse, the hotter the rivalry the more.
+- Beat the rival to settle it, with a jump in hype and followers. Lose again and it gets hotter.
+- The fighter card shows the rival and the score between you ("1-1 · HEAT 64").
+
+### Fight week of a big fight (`Career/CareerEngine.FightWeek.cs`, `OctagonFightDirector.CareerPages.cs`)
+- A title fight, a fight with the rival, a five-round fight and the Fight House final are big fights. In their fight week FIGHT NIGHT goes through two pages first:
+  - **The press conference:** the opponent says something that fits (a title, a rematch, a rival, a streak). SHOW RESPECT (+3 hype), TRASH TALK (+10 hype, more followers, makes them your rival or heats it up) or WALK OFF (+6 hype, a $1,000 fine). It sets how the opponent comes out: COMPOSED (less aggressive, more counters), FIRED UP (more aggressive and a little harder hitting, fewer counters) or RATTLED (hesitant, and tires sooner).
+  - **The weigh-in:** both fighters on the scales. More than 0.8 kg over the limit misses weight (20% of the purse to the opponent, and less hype). No weight cut after the weigh-in.
+- Then the fight night card, which shows the approach and the weigh-in.
+
+### Records and the Hall of Fame (`Career/CareerEngine.Records.cs`, `Career/CareerHall.cs`)
+- Every fight goes into the career's **RECORD BOOK** (from the standings page, and after retiring): the result, how and when, the opponent and their record, the billing, the purse and the strikes. The book has the career's records too: wins by knockout, submission and decision, title fights, defenses, the longest reign, the best win streak, the fastest finish, the most strikes landed and the cuts.
+- A champion's title fight is billed **TITLE FIGHT · DEFENSE #n**. The division has a record for title defenses, held by a champion of old (an invented name, 4 to 7 defenses): break it for a news line and 40 more legacy.
+- When a career is over it goes into the **HALL OF FAME** book on the device. It is inducted with 450 legacy, two titles, or a title and two defenses (first ballot with 900), with a line on the last screen. HALL OF FAME is on the career's first page once a career is in it, and after retiring.
+
+### Smaller things
+- A forfeited fight goes into the book at the time it was stopped (it said 0:00).
+- "1 finish", not "1 finishes", in the record book and the Hall of Fame.
+
+### Saves
+- Career saves go to version 3. A save from Build 012 loads: it keeps the moves its skills allow, with a clean face and an empty record book, which says how many earlier fights are not in it.
+- Version 0.13.0 (13); the menus say Build 013 and phone builds would go to `Builds/Build013/`.
+
+### Not in this build
+- An APK or IPA (after Build 014, as agreed). The referee and the doctor stay in `Docs/Backlog.md`.
+
+### Tests
+- **New in the suite** (with the career tests, `Editor/OctagonCIBuild013.cs`), 13 checks of the career rules:
+  - the moves: each style's first move; the flying knee locked under KICKING 55 and learned in 3 quick lessons; a great played lesson worth about twice a quick one (84 against 39 XP); no lessons in fight week; everybody else's moves from their style and skills, the same every time and without a roll of the career's dice (28 of 28 know some; 10 holds for 6 wrestlers against 3 for 7 boxers); a Build 012 save loading as version 3 with the moves its skills allow and a record book that says its 9 earlier fights are not in it;
+  - the face: a cut stitched for 5 weeks, the face healed after six with scar tissue left, RECOVERY speeding it up, the doctor's warning; marks after a simulated loss;
+  - rivals: a loss makes one, 8 callouts in 30 weeks, THE REMATCH paying 73,500 instead of 50,000, and a win settles it;
+  - fight week: a title fight's press conference (trash talk: hype +10, a rival, the opponent's aggression 0.55 to 0.74 and counters 0.45 to 0.32; respect and walking off too) and the weigh-in (once, no weight cut after it, a missed weight over the limit);
+  - records: a title defense billed DEFENSE #8 breaking the division record of 7 (+40 legacy), the fight in the book, the reign kept after losing the belt, all of it saved; the Hall of Fame (a career goes in once, a small one is not inducted, a running one is not in it).
+- **New labs:**
+  - `rules013`: outside the career everyone has every move at level 2; in 8 CPU fights a fighter who has learned nothing throws none of the flashy moves and puts on none of the new holds (the opponent with them did 19 and 6); a lesson counts the move it teaches; in 8 fights (four starting with cuts not yet healed and scar tissue, four clean) the cuts opened again 14 times and scar tissue opened 14 cuts against 1 on the clean face; and a fighter from outside the career starts clean;
+  - `career013`: the week keeps to 10 rows with FACE, and TRAIN starts with MOVES and has ELITE CAMP; MOVES and a played lesson, graded, back to MOVES; FACE with the marks on the fighter (and a clean face on CHANGE LOOK); a title fight through the press conference and the weigh-in to the fight night card, the fight starting with the marks and the opponent FIRED UP, the fight in the record book; the record book from the standings; a retired champion inducted into the Hall of Fame; a picture of each screen.
+- **Verified on the final code:** the whole suite in batch mode on Unity 6000.7.0f1, 367 + 191 checks, with and without the iPhone notch (Build 012 had 354 + 191; the 13 new ones are this build's career rules); the labs `rules013`, `career013` and Build 011's `face011`, 99 checks drawn with the phone's render profile; the robot played the finished game by touch in a project copy, 251 checks and no errors, through TRAIN > MOVES (now on the first page), a move's lesson page, FACE and the record book (its fighter had no lesson it could take that week).
+- **Frame rate not judged:** the PC was busy during the robot's run (334 frames over 70 ms, the longest 3.8 s in a replay). Build 012's code has shown from 10 to 269 such frames on this PC, and the suite's timing of 20 fight ticks (34 to 82 ms) is in the range of earlier builds (31 to 56 ms), so the frame rate is left for Build 014's phone pass.
+
 ## Build 012 — Ground Game 0.12.0 (preview branch `build-012/ground-game`, from Build 011 `4eb3a39`)
 The first of the three builds in the plan the owner approved ("Approve, start 012"): the ground grows from the guard, the mount and the back to half guard and side control, with ways back to the feet, ground and pound that depends on the position, up-kicks and two new holds. As agreed, no APK or IPA this time: the phone test comes after Build 014.
 

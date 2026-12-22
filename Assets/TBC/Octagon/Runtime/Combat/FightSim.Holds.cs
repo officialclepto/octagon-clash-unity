@@ -84,6 +84,12 @@ namespace TBC.Octagon
         {
             if (phase != FightPhase.Fighting || hold != null || s == null) return SubHold.None;
             if (!anyway && (s.subCooldown > 0f || s.stamina < SubStamina)) return SubHold.None;
+            var h = HoldHere(s, level, anyway);
+            return MoveBook.Level(s.def, h) > 0 ? h : SubHold.None; // Build 013: a career fighter puts on only the holds learned (the armbar and the choke are known to all)
+        }
+
+        SubHold HoldHere(FighterState s, bool level, bool anyway)
+        {
             var o = Other(s);
             if (ground != null)
             {
@@ -105,12 +111,20 @@ namespace TBC.Octagon
             return SubHold.None;
         }
 
+        /// <summary>Build 013: the hold of a lesson's move (None for a strike).</summary>
+        static SubHold LessonHold(string id) { var e = MoveBook.Get(id); return e != null && e.hold ? e.sub : SubHold.None; }
+
         bool TrySub(FighterState s, FighterState o, bool level)
         {
             var h = SubFor(s, level);
             if (h == SubHold.None)
             {
                 if (s.subCooldown > 0f && SubFor(s, level, true) != SubHold.None && s.index == 0) Emit(FightEventType.Callout, s.index, text: "NOT YET");
+                else if (s.index == 0 && phase == FightPhase.Fighting && hold == null && s.subCooldown <= 0f && s.stamina >= SubStamina)
+                {
+                    var unknown = HoldHere(s, level, false); // Build 013: a hold that is there, but the career fighter has not learned it
+                    if (unknown != SubHold.None && MoveBook.Level(s.def, unknown) == 0) Emit(FightEventType.Callout, s.index, text: HoldName(unknown) + " NOT LEARNED");
+                }
                 return false;
             }
             StartHold(s, o, h, h != SubHold.Guillotine || neckWindow[s.index] > 0f);
@@ -121,6 +135,7 @@ namespace TBC.Octagon
         {
             att.stamina = Mathf.Max(0, att.stamina - 8f);
             att.stats.subAttempts++;
+            if (lessonMove != null && LessonHold(lessonMove) == h) att.stats.lessonThrown++; // Build 013
             bool standing = h == SubHold.Guillotine;
             var hs = new SubmissionState { hold = h, attacker = att.index, standing = standing, tight = tight, g = ground };
             if (standing)
@@ -173,6 +188,7 @@ namespace TBC.Octagon
             float Fit(FighterState s) => Mathf.Lerp(.62f, 1.1f, s.stamina / 100f) * Mathf.Lerp(.72f, 1.05f, s.hp / 100f);
             float a = .17f * Mathf.Pow(skill, .6f) * Fit(att) * pos, d = .17f * Mathf.Pow(1f / skill, .6f) * Fit(def);
             if (def.daze > 40f) { a *= 1.2f; d *= .8f; }
+            a *= MoveBook.Gold(MoveBook.Level(att.def, hs.hold)); // Build 013: the level of a learned hold (the armbar and the choke: as before)
             hs.gauge[att.index].width = Mathf.Clamp(a, .07f, .34f);
             hs.gauge[def.index].width = Mathf.Clamp(d, .07f, .34f);
             foreach (var gg in hs.gauge)
@@ -326,6 +342,7 @@ namespace TBC.Octagon
             att.holdTap = def.holdTap = 0f;
             hitstopTicks = Mathf.Max(hitstopTicks, 6);
             att.stats.subs++; // Build 009: in training too (the career's jiu-jitsu roll grades the taps and always counted none)
+            if (lessonMove != null && LessonHold(lessonMove) == hs.hold) att.stats.lessonLanded++; // Build 013
             if (Training)
             {
                 Emit(FightEventType.SubTap, att.index, def.index, text: "TAPPED! " + HoldName(hs.hold));

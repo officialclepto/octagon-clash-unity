@@ -16,6 +16,9 @@ namespace TBC.Octagon
         public float height = 1.8f;
         // Build 007 look (the player's own choices; everyone else's look comes from their id, see CareerEngine.LookFor)
         public int hair, hairColor, shorts, trim = 3, shortsStyle;
+        // Build 013: the level of each learnable move (MoveBook order). The player's has one entry for every move; everyone else's is empty
+        // and worked out from their style and skills (CareerEngine.MovesOf)
+        public int[] moves = new int[0];
 
         public string FullName => (first + " " + last).Trim();
         public string LastName => string.IsNullOrEmpty(last) ? first : last;
@@ -30,13 +33,18 @@ namespace TBC.Octagon
         public string opp = "", billing = "";
         public int purse, winBonus, rounds = 3, campWeeks = 4;
         public bool title, house, regional, rival;
+        // Build 013: fight week
+        public bool rematch;                    // against the rival again, after they met
+        public int approach;                    // the press conference: 0 none (yet), 1 respect, 2 trash talk, 3 walked off
+        public bool weighed;                    // the weigh-in is done (once a fight)
+        public float myWeight, oppWeight;       // on the scales, lb
     }
 
     /// <summary>The whole career in one JSON file (Application.persistentDataPath/octagon_career.json).</summary>
     [Serializable]
     public sealed class CareerSave
     {
-        public int version = 2; // 2 = Build 008: twelve attributes (SUBMISSIONS)
+        public int version = 3; // 2 = Build 008: twelve attributes (SUBMISSIONS); 3 = Build 013: moves, the face, rivals, the record book
         public int seed, rng = 1;
         public CareerFighter me = new CareerFighter();
         public string weightClass = "Lightweight";
@@ -68,6 +76,38 @@ namespace TBC.Octagon
         public List<string> news = new List<string>();
         public List<string> report = new List<string>();      // last fight's summary lines
         public string headline = "";
+        // Build 013
+        public float[] moveXp = new float[MoveBook.Count];  // lessons towards the next level of each move
+        public CareerWounds wounds = new CareerWounds();     // the face between fights
+        public int aux = 1;                                  // the second random stream (the face, the rival's callouts): the first plays out as before
+        public float rivalHeat;                              // 0..100: how hot the rivalry is (callouts in the news heat it up, time cools it)
+        public int rivalWins, rivalLosses;                   // against the rival of the moment
+        public List<CareerBout> history = new List<CareerBout>();
+        public int bestStreak, reignStart = -1, longestReign; // weeks
+        public string recordHolder = ""; public int recordDefenses; public bool recordBroken; // the division's record for title defenses
+        public bool inducted;                                // retired into the Hall of Fame
+    }
+
+    /// <summary>Build 013: the face between fights. A swelling goes down week by week; a cut is stitched and takes weeks to heal (fight
+    /// before then and a clean shot opens it again); every cut leaves scar tissue that splits sooner.</summary>
+    [Serializable]
+    public sealed class CareerWounds
+    {
+        public float[] zone = new float[FaceDamage.Zones];   // the swelling and bruising left (0..1, as in a fight)
+        public float[] cut = new float[FaceDamage.Spots];    // a cut still healing, 0..1 (0 = healed)
+        public float[] scar = new float[FaceDamage.Spots];   // scar tissue, 0..1
+        public int cuts, reopened;                           // over the whole career
+    }
+
+    /// <summary>Build 013: one fight of the career, for the record book.</summary>
+    [Serializable]
+    public sealed class CareerBout
+    {
+        public int week, result;                             // result: 1 win, 0 draw, -1 loss
+        public string oppId = "", opp = "", oppRecord = "", rank = "", billing = "", method = "";
+        public int round, landed, thrown, knockdowns, takedowns, pay;
+        public float time;
+        public bool title, rival, played, finish;
     }
 
     public sealed class CareerCreateSpec
@@ -88,6 +128,7 @@ namespace TBC.Octagon
         public float time;
         public bool played;
         public int landed, thrown, knockdowns, takedowns;
+        public FaceDamage face;        // Build 013: the player's face when it was over (null: a simulated fight, worked out from the result)
     }
 
     /// <summary>
@@ -96,7 +137,7 @@ namespace TBC.Octagon
     /// Pure C# on top of a serialisable <see cref="CareerSave"/>; its random numbers live in the save so tests are repeatable.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // SavePathOverride is CI-only and reset in a finally block
-    public sealed class CareerEngine
+    public sealed partial class CareerEngine
     {
         public const string MeId = "me";
         public readonly CareerSave S;
@@ -183,6 +224,8 @@ namespace TBC.Octagon
             me.hometown = spec.hometown; me.model = spec.model; me.style = spec.style; me.stance = spec.stance;
             me.age = 22; me.height = CareerData.BodyHeight(spec.model);
             me.hair = spec.hair; me.hairColor = spec.hairColor; me.shorts = spec.shorts; me.trim = spec.trim; me.shortsStyle = spec.shortsStyle;
+            me.moves = StarterMoves(spec.style); // Build 013: the move of the style; the rest are learned in camp
+            s.aux = seed ^ 0x5bd1e995;
             var t = CareerData.Template(spec.style);
             int budget = CareerData.CreatePoints;
             for (int i = 0; i < CareerData.AttrCount; i++)
@@ -193,6 +236,7 @@ namespace TBC.Octagon
             }
             s.money = 2500; s.hype = 8; s.followers = 1200; s.energy = 3;
             e.BuildWorld(roster);
+            SetDivisionRecord(s);
             e.News("Casting is open for season one of the " + HouseShow + ". Win your entry fight to move in.");
             e.BookHouseEntry();
             return e;
@@ -351,13 +395,17 @@ namespace TBC.Octagon
             int r = RankOf(oppId);
             int purse = PurseFor(r, title);
             int myRank = RankOf(MeId);
-            bool main = title || (r <= 5 && myRank <= 5);
+            // Build 013: a fight with the rival is a main event with a bigger purse (the hotter the rivalry, the bigger), THE REMATCH once they met
+            bool rival = !string.IsNullOrEmpty(S.rival) && oppId == S.rival, rematch = rival && Met(oppId);
+            bool main = title || (r <= 5 && myRank <= 5) || rival && S.phase == CareerPhase.Pro;
+            if (rival) purse = Mathf.RoundToInt(purse * (1.25f + S.rivalHeat / 250f) / 500f) * 500;
             var opp = Find(oppId);
-            string billing = title ? Division + " TITLE FIGHT" : (main ? "MAIN EVENT" : "MAIN CARD") + " · " + RankLabel(oppId) + " " + (opp != null ? opp.LastName.ToUpperInvariant() : "");
+            string billing = title ? Division + " TITLE FIGHT" + (S.champion ? " · DEFENSE #" + (S.defenses + 1) : "")
+                                   : (main ? "MAIN EVENT" : "MAIN CARD") + " · " + RankLabel(oppId) + " " + (opp != null ? opp.LastName.ToUpperInvariant() : "");
             return new CareerOffer
             {
                 opp = oppId, title = title, rounds = main ? 5 : 3, campWeeks = title ? RandInt(7, 11) : RandInt(5, 9), purse = purse, winBonus = title ? purse / 2 : purse,
-                rival = oppId == S.rival, billing = (oppId == S.rival ? "GRUDGE MATCH · " : "") + billing
+                rival = rival, rematch = rematch, billing = (rematch ? "THE REMATCH · " : rival ? "GRUDGE MATCH · " : "") + billing
             };
         }
 
@@ -412,6 +460,7 @@ namespace TBC.Octagon
             if (S.energy <= 0) { why = "No sessions left this week. End the week."; return false; }
             if (d.contact && S.injuryWeeks > 0) { why = "Injured (" + S.injury + "). No contact training for " + S.injuryWeeks + " week" + (S.injuryWeeks > 1 ? "s" : "") + "."; return false; }
             if (s == CareerSession.WeightCut && !S.hasFight) { why = "Weight cutting only with a fight booked."; return false; }
+            if (s == CareerSession.WeightCut && S.fight.weighed) { why = "You have weighed in already."; return false; } // Build 013
             if (FightWeek && s != CareerSession.WeightCut && s != CareerSession.Recovery && s != CareerSession.Media) { why = "Fight week: only weight cut, recovery or media."; return false; }
             return true;
         }
@@ -449,6 +498,7 @@ namespace TBC.Octagon
                     S.fatigue = Mathf.Max(0, S.fatigue - 35);
                     if (S.injuryWeeks > 1 && Rand() < .5f) { S.injuryWeeks--; lines.Add("Injury healing faster"); }
                     lines.Add("Fatigue −35");
+                    if (HealWeeks > 0) { Heal(false, .08f); lines.Add("Ice and rest: the face heals faster"); } // Build 013
                     break;
                 case CareerSession.Media:
                 {
@@ -514,11 +564,13 @@ namespace TBC.Octagon
             S.week++;
             S.fatigue = Mathf.Max(0, S.fatigue - 14);
             if (S.injuryWeeks > 0) { S.injuryWeeks--; if (S.injuryWeeks == 0) News("Cleared by the doctor: " + S.injury + " healed"); }
+            Heal(true); // Build 013: the face
             S.energy = S.injuryWeeks > 0 ? 2 : 3;
             if (S.hasFight && S.campLeft > 0) { S.campLeft--; S.weightGap = Mathf.Max(0, S.weightGap - .25f); }
             if (S.restWeeks > 0) S.restWeeks--;
             if (S.week % 52 == 0) AgeUp();
             SimWorldWeek();
+            RivalWeek(); // Build 013: callouts in the news
             if (S.phase == CareerPhase.Pro && !S.hasFight && S.offers.Count == 0 && S.restWeeks <= 0) MakeOffers();
             MaybeEvent();
         }
@@ -688,20 +740,6 @@ namespace TBC.Octagon
         }
 
         // ------------------------------------------------------------ fight night
-        /// <summary>Weigh-in on fight day: more than 0.8 kg over the limit misses weight (20 % of the purse goes to the opponent).</summary>
-        public string WeighIn()
-        {
-            S.missedWeight = S.weightGap > .8f;
-            var opp = Opponent;
-            if (S.missedWeight)
-            {
-                S.hype = Mathf.Max(0, S.hype - 4);
-                News("Missed weight by " + (S.weightGap * 2.2046f).ToString("0.0") + " lb");
-                return "MISSED WEIGHT BY " + (S.weightGap * 2.2046f).ToString("0.0") + " LB · 20% OF YOUR PURSE GOES TO " + (opp != null ? opp.LastName.ToUpperInvariant() : "YOUR OPPONENT");
-            }
-            return "ON WEIGHT · " + LimitLbs + " LB";
-        }
-
         /// <summary>Overall used for quick results: fatigue, injury and a missed weight cut all cost something on fight night.</summary>
         public float FightRating(CareerFighter f)
         {
@@ -711,6 +749,7 @@ namespace TBC.Octagon
                 r -= S.fatigue * .08f;
                 if (S.injuryWeeks > 0) r -= 4;
                 if (S.missedWeight) r -= 2;
+                r -= 6f * Mathf.Max(0f, WorstSwelling - FaceDamage.SwellFrom) + (CutWeeks > 0 ? 1f : 0f); // Build 013: a swollen eye, a cut that has not healed
             }
             return r;
         }
@@ -747,6 +786,7 @@ namespace TBC.Octagon
             var opp = Find(o.opp);
             var me = S.me;
             int rankBefore = RankOf(MeId);
+            string oppRecord = opp != null ? opp.Record : "", oppRank = opp != null ? RankLabel(opp.id) : ""; // Build 013: for the record book
             bool won = r.winner == 0, draw = r.winner < 0;
             bool finish = r.method == FightMethod.KO || r.method == FightMethod.TKO || r.method == FightMethod.Submission;
             S.report.Clear();
@@ -764,6 +804,7 @@ namespace TBC.Octagon
             int perf = won && finish && S.phase == CareerPhase.Pro ? 25000 : 0;
             int pay = purse + bonus + perf;
             S.money += pay;
+            Log(r, o, opp, oppRecord, oppRank, pay); // Build 013
             if (pay > 0) S.report.Add("Paid " + CareerData.Money(pay) + (bonus > 0 ? " (incl. win bonus " + CareerData.Money(bonus) + ")" : "") + (perf > 0 ? " · PERFORMANCE BONUS " + CareerData.Money(perf) : ""));
 
             // hype, followers, skill points
@@ -776,9 +817,20 @@ namespace TBC.Octagon
             S.points += pts;
             S.report.Add($"Hype {(hype >= 0 ? "+" : "")}{hype:0} · followers +{CareerData.Followers(fol)} · {pts} skill points to spend");
 
-            // rivalries
-            if (!won && !draw && opp != null && S.rival != opp.id) { S.rival = opp.id; S.report.Add(opp.FullName + " is now your rival"); }
-            else if (won && opp != null && S.rival == opp.id) { S.rival = ""; S.report.Add("Rivalry settled"); }
+            // rivalries (Build 013: the score between them, a bonus for settling a hot one, and a rival who wins again makes it hotter)
+            bool vsRival = opp != null && S.rival == opp.id;
+            if (vsRival) { if (won) S.rivalWins++; else if (!draw) S.rivalLosses++; }
+            if (!won && !draw && opp != null && !vsRival) { SetRival(opp.id, 55f); S.rivalLosses = 1; S.report.Add(opp.FullName + " is now your rival"); }
+            else if (vsRival && won)
+            {
+                float heat = S.rivalHeat;
+                int bonusFans = Mathf.RoundToInt(heat * 900f);
+                S.hype = Mathf.Clamp(S.hype + 4 + heat / 12f, 0, 100); S.followers += bonusFans;
+                S.report.Add("RIVALRY SETTLED " + S.rivalWins + "-" + S.rivalLosses + " · hype +" + (4 + heat / 12f).ToString("0") + " · followers +" + CareerData.Followers(bonusFans));
+                News("Settled the rivalry with " + opp.FullName + " (" + S.rivalWins + "-" + S.rivalLosses + ")");
+                S.rival = ""; S.rivalHeat = 0f; S.rivalWins = S.rivalLosses = 0;
+            }
+            else if (vsRival && !draw) { S.rivalHeat = Mathf.Min(100f, S.rivalHeat + 20f); S.report.Add(opp.FullName + " beat you again (" + S.rivalWins + "-" + S.rivalLosses + "): the rivalry gets hotter"); }
 
             // what the result means
             switch (S.phase)
@@ -824,15 +876,33 @@ namespace TBC.Octagon
                         if (o.title && won)
                         {
                             S.champion = true;
-                            if (wasChamp) { S.defenses++; S.report.Add("Title defence #" + S.defenses); }
-                            else { S.titleWins++; S.report.Add("AND NEW " + Division + " CHAMPION!"); News("Won the " + Division + " title"); }
+                            if (wasChamp)
+                            {
+                                S.defenses++; S.report.Add("Title defense #" + S.defenses + " · reign " + Weeks(ReignWeeks));
+                                SetDivisionRecord(S);
+                                if (!S.recordBroken && S.defenses > S.recordDefenses)
+                                {
+                                    S.recordBroken = true;
+                                    S.report.Add("NEW DIVISION RECORD: " + S.defenses + " TITLE DEFENSES (passing " + S.recordHolder + ")");
+                                    News("New division record: " + S.defenses + " title defenses, passing " + S.recordHolder);
+                                }
+                            }
+                            else { S.titleWins++; S.reignStart = S.week; S.report.Add("AND NEW " + Division + " CHAMPION!"); News("Won the " + Division + " title"); }
                         }
-                        else if (o.title && !won && wasChamp) { S.champion = false; S.report.Add("Lost the title"); News("Lost the " + Division + " title to " + opp.FullName); }
+                        else if (o.title && !won && wasChamp)
+                        {
+                            S.longestReign = LongestReign; S.reignStart = -1;
+                            S.champion = false; S.report.Add("Lost the title"); News("Lost the " + Division + " title to " + opp.FullName);
+                        }
                     }
                     int rankAfter = RankOf(MeId);
                     if (rankAfter != rankBefore) S.report.Add("Ranking: " + RankName(rankBefore) + " » " + RankName(rankAfter));
                     break;
             }
+
+            // Build 013: the face goes into the career (a played fight's as it ended, a simulated one's worked out from the result)
+            CarryFace(r.face ?? SimFace(r));
+            foreach (var line in WoundLines(false)) if (line.StartsWith("Cut") || line.Contains("swollen")) S.report.Add("DOCTOR: " + line);
 
             // aftermath: injury from a knockout loss, fatigue resets, camp extras end
             if (!won && finish && Rand() < .35f) S.report.Add(Injure(RandInt(2, 5)));
@@ -890,13 +960,25 @@ namespace TBC.Octagon
             if (me > 0) { S.house.RemoveAt(me); S.house.Insert(0, MeId); }
         }
 
-        public int LegacyScore() => S.me.wins * 10 + S.me.finishes * 5 + S.titleWins * 60 + S.defenses * 35 + (S.champion ? 25 : 0) + S.followers / 20000;
+        public int LegacyScore() => S.me.wins * 10 + S.me.finishes * 5 + S.titleWins * 60 + S.defenses * 35 + (S.champion ? 25 : 0) + S.followers / 20000
+                                    + (S.recordBroken ? 40 : 0); // Build 013
 
         public void Retire()
         {
+            S.longestReign = LongestReign; // Build 013
             S.phase = CareerPhase.Retired; S.hasFight = false; S.offers.Clear(); S.pendingEvent = "";
             S.legacy = LegacyScore();
+            S.inducted = HallWorthy(S);
             News("Retired with a record of " + S.me.Record + " · legacy " + S.legacy);
+            if (S.inducted) News((FirstBallot(S) ? "First-ballot " : "") + "Hall of Fame: " + S.me.FullName + " is inducted into the " + Promotion + " Hall of Fame");
+        }
+
+        /// <summary>Build 013: have they fought before (in the record book)?</summary>
+        public bool Met(string oppId)
+        {
+            if (S.history == null || string.IsNullOrEmpty(oppId)) return false;
+            foreach (var b in S.history) if (b.oppId == oppId) return true;
+            return false;
         }
 
         // ------------------------------------------------------------ events
@@ -944,7 +1026,7 @@ namespace TBC.Octagon
             if (c.rival)
             {
                 var target = S.hasFight ? S.fight.opp : S.ranking.Count > 3 ? S.ranking[Mathf.Clamp(RankOf(MeId) - 2, 1, S.ranking.Count - 1)] : "";
-                if (!string.IsNullOrEmpty(target) && target != MeId) S.rival = target;
+                if (!string.IsNullOrEmpty(target) && target != MeId) SetRival(target, 35f);
             }
             string line = Fill(c.result);
             if (c.injuryChance > 0 && Rand() < c.injuryChance) line += " · " + Injure(RandInt(1, 3));
@@ -982,6 +1064,8 @@ namespace TBC.Octagon
             def.champion = c == S.me ? S.champion : RankOf(c.id) == 0 && S.phase == CareerPhase.Pro;
             def.trainingPartner = false;
             def.placeholderIdentity = baseDef == null || baseDef.placeholderIdentity;
+            def.moveLevels = MovesOf(c); // Build 013: what they have learned (everyone else: their style's set)
+            if (me && forFight) def.startFace = StartFace(); // the face from the last fight, if it has not healed
             // Build 007 look: invented fighters only (roster fighters keep the owner's art)
             if (baseDef == null)
             {
@@ -1053,7 +1137,10 @@ namespace TBC.Octagon
         {
             data.SetRuntimeFighter(ToDef(S.me, meId, data, true), ToStyle(S.me, meId + "_style", data));
             var opp = Opponent;
-            if (opp != null) data.SetRuntimeFighter(ToDef(opp, oppId, data, true), ToStyle(opp, oppId + "_style", data));
+            if (opp == null) return;
+            var d = ToDef(opp, oppId, data, true); var st = ToStyle(opp, oppId + "_style", data);
+            Approach(S.fight.approach, d, st); // Build 013: how the press conference left them
+            data.SetRuntimeFighter(d, st);
         }
 
         // ------------------------------------------------------------ save / load
@@ -1122,6 +1209,16 @@ namespace TBC.Octagon
             if (s.xp == null) s.xp = new float[CareerData.AttrCount];
             else if (s.xp.Length != CareerData.AttrCount) { var x = new float[CareerData.AttrCount]; Array.Copy(s.xp, x, Mathf.Min(s.xp.Length, x.Length)); s.xp = x; }
             if (s.version < 2) s.version = 2;
+            // Build 013: a save from before keeps the special moves its skills are good enough for, starts the record book now, and its face
+            // is clean
+            if (s.version < 3 || s.me.moves == null || s.me.moves.Length == 0) GrandfatherMoves(s); // (a legend from an older book, too)
+            if (s.version < 3) { s.aux = s.seed ^ 0x5bd1e995; s.version = 3; }
+            new CareerEngine(s).EnsureMoves();
+            s.wounds ??= new CareerWounds();
+            s.history ??= new List<CareerBout>();
+            if (s.aux == 0) s.aux = s.seed ^ 0x5bd1e995;
+            if (s.champion && s.reignStart < 0) s.reignStart = s.week;
+            SetDivisionRecord(s);
         }
 
         public static void DeleteSave()

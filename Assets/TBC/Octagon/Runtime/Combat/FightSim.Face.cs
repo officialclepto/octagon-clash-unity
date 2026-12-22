@@ -56,8 +56,22 @@ namespace TBC.Octagon
             // a cut: where this kind of shot opens one, how likely (damaged skin splits sooner), or one that is there opens up more
             int spot = CutSpot(m, side, FaceRand);
             float odds = CutOdds(m) * DebugCutScale * Mathf.Clamp(dmg / 9f, .3f, 2f) * (1f + pw) * (counter ? 1.3f : 1f) * (1f + 1.6f * SpotWear(face, spot));
+            if (face.scar[spot] > 0f) odds *= 1f + 1.5f * face.scar[spot]; // Build 013: old scar tissue splits sooner
             float roll = FaceRand;
-            if (face.cut[spot] > 0f)
+            if (face.cut[spot] <= 0f && face.fragile[spot] > 0f)
+            {
+                // Build 013: a cut from the last fight that had not healed yet: a clean shot on it opens it again (the same die as a new cut)
+                float reopen = Mathf.Min(.65f, (.18f + .3f * face.fragile[spot]) * Mathf.Clamp(dmg / 9f, .5f, 1.6f) * (1f + pw)) * DebugCutScale;
+                if (roll < Mathf.Max(odds, reopen))
+                {
+                    face.cut[spot] = Mathf.Min(1f, .35f + .35f * face.fragile[spot] + .15f * FaceRand);
+                    face.blood[spot] = Mathf.Max(face.blood[spot], .12f);
+                    face.fragile[spot] = 0f;
+                    face.cutsOpened++; face.reopened++;
+                    Emit(FightEventType.Cut, s.index, o.index, m, 0, CombatGeometry.HeadCenter(o), text: spot == FaceDamage.Bridge ? "THE CUT ON THE NOSE REOPENS!" : "THE CUT " + FaceDamage.SpotName(spot) + " REOPENS!");
+                }
+            }
+            else if (face.cut[spot] > 0f)
             {
                 if (roll < Mathf.Min(1f, odds * 6f)) { face.cut[spot] = Mathf.Min(1f, face.cut[spot] + .06f + .08f * Mathf.Clamp(dmg / 9f, .3f, 2f)); face.blood[spot] = Mathf.Min(1f, face.blood[spot] + .12f); }
             }

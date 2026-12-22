@@ -136,10 +136,10 @@ namespace TBC.Octagon
             }
             // from the edge of range now and then he rushes in for a leap, more of them on a hurt man (about one a round, against one who is
             // fresh: it was only thought of at a decision, and at a decision he was nearly always closer)
-            if (!Off(NewMoves.Rush) && tellTimer <= 0f && me.mode == FighterMode.Neutral && blockTimer <= 0f && dist > 1.7f && dist < 2.8f && me.stamina > 35f &&
+            if (!Off(NewMoves.Rush) && KnowsLeap(me) && tellTimer <= 0f && me.mode == FighterMode.Neutral && blockTimer <= 0f && dist > 1.7f && dist < 2.8f && me.stamina > 35f &&
                 drill == TrainingDrill.None && Rand < dt * .30f * t.aggression * me.style.aggression * 2f * (op.daze > 40f ? 2.5f : 1f))
             {
-                rushTimer = 1.0f; rushReq = Rand < .25f + .7f * me.style.kickBias ? ActionRequest.Kick : ActionRequest.Cross;
+                rushTimer = 1.0f; rushReq = Leap(me, Rand < .25f + .7f * me.style.kickBias ? ActionRequest.Kick : ActionRequest.Cross);
                 LastIntent = "rushes in"; cmd.move = new Vector2(0f, 1f);
                 return cmd;
             }
@@ -165,7 +165,7 @@ namespace TBC.Octagon
             {
                 reactedShoot = true;
                 // Build 010: a striker meets the shot with a knee now and then (more of them the more he kicks)
-                if (!Off(NewMoves.ShotKnee) && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
+                if (!Off(NewMoves.ShotKnee) && FightSim.Knows(me, "shot_knee") && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
                 else if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f)) { cmd.grapple = true; LastIntent = "sprawl"; }
             }
             if (seen.mode != FighterMode.Shoot) reactedShoot = false;
@@ -205,7 +205,7 @@ namespace TBC.Octagon
             }
 
             // --- Build 010: a kick or hook that missed: now and then he spins on into the back fist
-            if (!Off(NewMoves.Spin) && me.spinWindow > 0f && me.mode == FighterMode.Attack && me.InRecovery && !me.moveContact && spinRolled != me.moveInstance)
+            if (!Off(NewMoves.Spin) && FightSim.Knows(me, "spinning_backfist") && me.spinWindow > 0f && me.mode == FighterMode.Attack && me.InRecovery && !me.moveContact && spinRolled != me.moveInstance)
             {
                 spinRolled = me.moveInstance;
                 // rare, as in a real fight (2.8 a fight at first, and they knocked nearly everybody out)
@@ -308,9 +308,9 @@ namespace TBC.Octagon
             float agg = st.aggression * t.aggression * StaminaFactor(me);
             if (me.stamina < 18) agg *= .35f;
             // Build 010: now and then he rushes in for a leap: a flying knee (the kickers) or a superman punch (the punchers), more of them on a hurt man
-            if (!Off(NewMoves.Rush) && dist > 1.5f && dist < 3.0f && me.stamina > 35f && Rand < .035f * agg * (op.daze > 40f ? 2f : 1f))
+            if (!Off(NewMoves.Rush) && KnowsLeap(me) && dist > 1.5f && dist < 3.0f && me.stamina > 35f && Rand < .035f * agg * (op.daze > 40f ? 2f : 1f))
             {
-                rushTimer = .9f; rushReq = Rand < .25f + .7f * st.kickBias ? ActionRequest.Kick : ActionRequest.Cross;
+                rushTimer = .9f; rushReq = Leap(me, Rand < .25f + .7f * st.kickBias ? ActionRequest.Kick : ActionRequest.Cross);
                 LastIntent = "rushes in"; decisionTimer += 1.2f;
                 return;
             }
@@ -442,6 +442,12 @@ namespace TBC.Octagon
         bool feintPending, guardAfterExchange;
 
         /// <summary>Tests: Build 010's CPU moves, each of which can be left out to measure what it does to how fights end.</summary>
+        /// <summary>Build 013: a career fighter rushes in only for a leap he has learned, and throws the one he knows.</summary>
+        static bool KnowsLeap(FighterState me) => FightSim.Knows(me, "flying_knee") || FightSim.Knows(me, "superman_punch");
+        static ActionRequest Leap(FighterState me, ActionRequest want) =>
+            want == ActionRequest.Kick ? (FightSim.Knows(me, "flying_knee") ? ActionRequest.Kick : ActionRequest.Cross)
+                                       : (FightSim.Knows(me, "superman_punch") ? ActionRequest.Cross : ActionRequest.Kick);
+
         [System.Flags] public enum NewMoves { None = 0, Rush = 1, ShotKnee = 2, Spin = 4, Signature = 8, Clinch = 16, Tell = 32, All = 63 }
         public static NewMoves DebugMovesOff;
         /// <summary>Tests: a CPU without Build 010's moves (no rush, no own combo, no spin, no knee into the shot, no dip, no clinch
@@ -668,7 +674,7 @@ namespace TBC.Octagon
             else if (kickArmed)
             {
                 kickArmed = false;
-                if (Rand < (diving ? .55f : .35f) + t.defense * .35f) { cmd.kick = true; LastIntent = diving ? "up-kick as he dives" : "up-kick"; return cmd; }
+                if (FightSim.Knows(me, "up_kick") && Rand < (diving ? .55f : .35f) + t.defense * .35f) { cmd.kick = true; LastIntent = diving ? "up-kick as he dives" : "up-kick"; return cmd; }
             }
             if (me.modeTime > onBackStand && (dist > 1.5f || me.modeTime > onBackStand + 1f)) { cmd.slip = true; onBackStand = -1f; LastIntent = "stands up"; }
             return cmd;

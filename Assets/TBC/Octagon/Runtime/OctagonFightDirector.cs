@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "012";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.12.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "013";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.13.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -277,7 +277,7 @@ namespace TBC.Octagon
             hud.ClearCallouts();
             fcam.Snap();
             string a = Sim.f[0].def.name, b = Sim.f[1].def.name;
-            if (careerDrill) { hud.Announce("CAREER CAMP · " + CareerData.Session(drillSession).name + " · " + (int)DrillSeconds + " SECONDS"); return; }
+            if (careerDrill) { hud.Announce((lessonIdx >= 0 ? "MOVE LESSON · " + MoveBook.All[lessonIdx].name : "CAREER CAMP · " + CareerData.Session(drillSession).name) + " · " + (int)DrillSeconds + " SECONDS"); return; }
             if (careerFight) { hud.Announce(career.S.fight.billing + (string.IsNullOrEmpty(careerWeigh) ? "" : " · " + careerWeigh)); return; }
             hud.Announce(Sim.config.training ? ModeNames[modeIdx].Replace("MODE: ", "") :
                 (titleFight ? "TITLE FIGHT · " : "") + a + " vs " + b + " · " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : ""));
@@ -1568,7 +1568,7 @@ namespace TBC.Octagon
         string TrainingTextThrottled(float dt)
         {
             trainingAge += dt;
-            if (trainingAge >= .2f) { trainingAge = 0; trainingCache = careerDrill ? CareerTrainingText() : TrainingText(); }
+            if (trainingAge >= .2f) { trainingAge = 0; trainingCache = careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText(); }
             return trainingCache;
         }
 
@@ -1683,7 +1683,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             if (StageOn) RenderStage(dt); else RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
-            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, careerDrill ? CareerTrainingText() : TrainingText());
+            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText());
             if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             if (state != AppState.Fight) hud.UpdateBroadcastOnly(dt);
             music.Update(state == AppState.Menu, dt);

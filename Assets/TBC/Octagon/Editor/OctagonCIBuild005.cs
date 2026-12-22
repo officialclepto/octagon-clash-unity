@@ -360,7 +360,7 @@ namespace TBC.Octagon.Editor
                     old.xp = new float[11]; old.version = 1;
                     File.WriteAllText(CareerEngine.SavePath, JsonUtility.ToJson(old));
                     var m = CareerEngine.Load();
-                    bool ok = m != null && m.S.version == 2 && m.S.me.a.Length == CareerData.AttrCount && m.S.xp.Length == CareerData.AttrCount && m.S.world.All(wf => wf.a.Length == CareerData.AttrCount);
+                    bool ok = m != null && m.S.version >= 2 && m.S.me.a.Length == CareerData.AttrCount && m.S.xp.Length == CareerData.AttrCount && m.S.world.All(wf => wf.a.Length == CareerData.AttrCount);
                     bool kept = ok && Enumerable.Range(0, 11).All(i => m.S.me.a[i] == c.S.me.a[i]);
                     int sub = ok ? m.S.me.a[(int)CareerAttr.Submissions] : -1, ground = c.S.me.a[(int)CareerAttr.Ground];
                     int boxerGap = ok ? m.S.world.Where(wf => wf.style == "boxer").Select(wf => wf.a[(int)CareerAttr.Ground] - wf.a[(int)CareerAttr.Submissions]).DefaultIfEmpty(10).Min() : -1;
@@ -373,6 +373,8 @@ namespace TBC.Octagon.Editor
                 CareerEngine.DeleteSave();
                 Check(!CareerEngine.HasSave, "career: delete save");
             }
+
+            CareerRules013(data); // Build 013: Career 2.0
         }
 
         static void SwipeTests()

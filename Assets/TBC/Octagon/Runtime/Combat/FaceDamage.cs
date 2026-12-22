@@ -23,6 +23,13 @@ namespace TBC.Octagon
         public readonly float[] cut = new float[Spots];    // how deep each cut is, 0..1 (0 = none); it bleeds in proportion
         public readonly float[] blood = new float[Streams]; // how far the blood has run down the face from each, 0..1
         public int cutsOpened;
+        /// <summary>Build 013 (careers): scar tissue at each cut spot, 0..1. A cut opens there sooner, and it shows as a pale line.</summary>
+        public readonly float[] scar = new float[Spots];
+        /// <summary>Build 013 (careers): a cut that was still healing when the fight began, 0..1 (how fresh). A clean shot there opens it
+        /// again; until then it shows as a closed line.</summary>
+        public readonly float[] fragile = new float[Spots];
+        /// <summary>Build 013: cuts that opened again in this fight.</summary>
+        public int reopened;
         /// <summary>What the cutman did at the last break: a line, and a word or two for the round card (both empty if nothing).</summary>
         public string cutman = "", cutmanShort = "";
         /// <summary>Moves on whenever the marks change; the presentation repaints when it has.</summary>
@@ -60,7 +67,7 @@ namespace TBC.Octagon
             get
             {
                 for (int k = 0; k < Zones; k++) if (zone[k] > .005f || fresh[k] > .005f) return true;
-                for (int k = 0; k < Spots; k++) if (cut[k] > 0f) return true;
+                for (int k = 0; k < Spots; k++) if (cut[k] > 0f || scar[k] > 0f || fragile[k] > 0f) return true;
                 return false;
             }
         }
@@ -69,14 +76,16 @@ namespace TBC.Octagon
         {
             System.Array.Clear(zone, 0, Zones); System.Array.Clear(fresh, 0, Zones);
             System.Array.Clear(cut, 0, Spots); System.Array.Clear(blood, 0, Streams);
-            cutsOpened = 0; cutman = cutmanShort = ""; version++;
+            System.Array.Clear(scar, 0, Spots); System.Array.Clear(fragile, 0, Spots);
+            cutsOpened = reopened = 0; cutman = cutmanShort = ""; version++;
         }
 
         public void CopyFrom(FaceDamage o)
         {
             System.Array.Copy(o.zone, zone, Zones); System.Array.Copy(o.fresh, fresh, Zones);
             System.Array.Copy(o.cut, cut, Spots); System.Array.Copy(o.blood, blood, Streams);
-            cutsOpened = o.cutsOpened; cutman = o.cutman; cutmanShort = o.cutmanShort; version++;
+            System.Array.Copy(o.scar, scar, Spots); System.Array.Copy(o.fragile, fragile, Spots);
+            cutsOpened = o.cutsOpened; reopened = o.reopened; cutman = o.cutman; cutmanShort = o.cutmanShort; version++;
         }
 
         static readonly string[] SpotNames = { "OVER THE LEFT EYE", "OVER THE RIGHT EYE", "ON THE BRIDGE OF THE NOSE", "UNDER THE LEFT EYE", "UNDER THE RIGHT EYE" };

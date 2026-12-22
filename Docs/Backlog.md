@@ -1,6 +1,14 @@
 # Backlog
 
-## After Build 012 (current candidates)
+## After Build 013 (current candidates)
+Build 013 (Career 2.0) brought the face that heals over the weeks (and opens again when fought early), scar tissue, moves learned in camp at three levels, opponents with moves of their own, rivals with callouts and rematches, the press conference and the weigh-in of a big fight, the record book with title defenses and a division record, and the Hall of Fame. It also did item 3 of the Build 011 list (face damage carried into the career) and the press conference of the Build 005 list. Build 014 (Fight Night Broadcast, with the APK and IPA) is next. Still open in the career:
+1. **The lesson partner sets the move up** (shoots for the knee into the shot, leans in for the up-kick) rather than sparring as usual, and a lesson for the up-kick, which is quick only for now.
+2. **More moves to learn:** the spinning back kick, the calf kick, and the Brabo and D'Arce chokes.
+3. **A rival's face-off and walkout** (with Build 014's face-off), and a rival who talks during the fight week of someone else's fight.
+4. **Sponsors, gear and the gym** as screens of their own (Build 005 list).
+5. **A shut eye** closes only part of the way on some bodies (the swelling shape); the marks are painted, the lids could close further.
+
+## After Build 012
 Build 012 brought half guard and side control, passing one step at a time, the ways back up (the fence and the technical stand-up), ground and pound by position, up-kicks and the arm-triangle and americana. Build 013 (Career 2.0) and Build 014 (Fight Night Broadcast, with the APK and IPA) are planned next. Still open on the ground:
 1. **Paired ground mocap**: the positions, passes, shrimps and the wall-walk are posed by code; paired takes would move better.
 2. **Scrambles**: both fighting for the top after a sweep or a stopped pass, rather than the sweep simply turning them over.

@@ -205,6 +205,11 @@ namespace TBC.Octagon
         }
 
         /// <summary>The marks and the swelling of a fighter's face this frame.</summary>
+        /// <summary>CI: what the layer shows now.</summary>
+        public string DebugState => $"showing {showing}, painted v{paintedVersion}, swell {string.Join("/", System.Array.ConvertAll(weight, w => w.ToString("0")))}, " +
+            $"mesh {(smr != null && smr.sharedMesh != null ? smr.sharedMesh.name + " (" + smr.sharedMesh.blendShapeCount + " shapes, first " + shape.first + ")" : "none")}, " +
+            $"set {(smr != null && smr.sharedMesh != null && shape.first < smr.sharedMesh.blendShapeCount ? smr.GetBlendShapeWeight(shape.first).ToString("0") : "-")}";
+
         public void Update(FaceDamage face, float dt)
         {
             if (!Valid) return;
@@ -617,8 +622,10 @@ namespace TBC.Octagon
                 if (shut > .2f)
                 {
                     // shut: the lids puffed together over the eye, a crease where they meet
-                    painter.Blob(sBruise, eye.x, eye.y, .017f * k, .011f * k, .45f * shut);
-                    painter.Line(sDark, eye.x - side * .013f * k, eye.y - .0012f * k, eye.x + side * .013f * k, eye.y + .0008f * k, .0012f * k * (.5f + shut), .6f * shut);
+                    // (Build 013: deeper, so an eye swollen shut reads as shut on the week's FACE page too, where the fresh redness has gone)
+                    painter.Blob(sBruise, eye.x, eye.y, .018f * k, .012f * k, .8f * shut);
+                    painter.Blob(sRed, eye.x, eye.y + .002f * k, .021f * k, .015f * k, .5f * shut);
+                    painter.Line(sDark, eye.x - side * .013f * k, eye.y - .0012f * k, eye.x + side * .013f * k, eye.y + .0008f * k, .0014f * k * (.5f + shut), .75f * shut);
                 }
             }
             Zone(face, FaceDamage.Nose, mk.nose.x, (mk.nose.y + mk.EyeLine) * .5f - .004f * k, .014f * k, .03f * k);
@@ -628,7 +635,34 @@ namespace TBC.Octagon
             for (int c = 0; c < FaceDamage.Spots; c++)
             {
                 float depth = face.cut[c];
-                if (depth <= 0f && face.blood[c] <= .01f) continue;
+                if (depth <= 0f && face.blood[c] <= .01f)
+                {
+                    // Build 013: a cut from an earlier fight, closed but not healed (a dark line in a red rim), or the scar an old one left (a thin pink line)
+                    float healing = face.fragile[c], old = face.scar[c];
+                    if (healing <= .01f && old <= .01f) continue;
+                    CutLine(mk, c, .25f + .35f * Mathf.Max(healing, old * .8f), out var a0, out var b0, out float wh);
+                    if (healing > .01f)
+                    {
+                        // stitched: a dark seam in a swollen red rim, and the stitches across it (they show through an eyebrow)
+                        painter.Line(sRed, a0.x, a0.y, b0.x, b0.y, wh * 5f, .55f + .45f * healing);
+                        painter.Line(sBruise, a0.x, a0.y, b0.x, b0.y, wh * 3f, .3f * healing);
+                        painter.Line(sDark, a0.x, a0.y, b0.x, b0.y, wh * .9f, .35f + .5f * healing);
+                        var seamAcross = new Vector2(a0.y - b0.y, b0.x - a0.x).normalized * wh * 2.2f;
+                        int seams = 3 + Mathf.RoundToInt(2f * healing);
+                        for (int si = 1; si <= seams; si++)
+                        {
+                            var seamAt = Vector2.Lerp(a0, b0, si / (seams + 1f));
+                            painter.Line(sDark, seamAt.x - seamAcross.x, seamAt.y - seamAcross.y, seamAt.x + seamAcross.x, seamAt.y + seamAcross.y, wh * .5f, .5f + .3f * healing);
+                        }
+                    }
+                    else
+                    {
+                        // scar tissue: a pale pink ridge, wider the heavier it is
+                        painter.Line(sRed, a0.x, a0.y, b0.x, b0.y, wh * (1.6f + 1.4f * old), .6f + .4f * old);
+                        painter.Line(sDark, a0.x, a0.y, b0.x, b0.y, wh * .4f, .12f + .1f * old);
+                    }
+                    continue;
+                }
                 CutLine(mk, c, Mathf.Max(depth, .2f), out var a, out var b, out float width);
                 painter.Line(sDark, a.x, a.y, b.x, b.y, width, .75f);
                 painter.Line(sRed, a.x, a.y, b.x, b.y, width * 4f, .45f * Mathf.Max(depth, .2f));

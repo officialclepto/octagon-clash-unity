@@ -59,6 +59,7 @@ namespace TBC.Octagon
         public int bestCombo, combo, feints, clinchStrikes, groundStrikes, headLanded, bodyLanded, legLanded;
         public int subAttempts, subs, backTakes; // Build 008
         public int specials, specialsLanded, flashDowns, signatures; // Build 010: flying knees, superman punches, spinning back fists, knees to the shot; flash knockdowns scored
+        public int lessonThrown, lessonLanded; // Build 013: the move of a career lesson (FightSim.lessonMove): thrown or put on, landed or tapped
         public float damage, controlTime;
         public float Accuracy => thrown > 0 ? (float)landed / thrown : 0f;
     }

@@ -87,6 +87,8 @@ namespace TBC.Octagon.Editor
                     if (Want("rules012")) { RulesLab012(dir.Data); Lap("rules012"); } // Build 012
                     if (Want("ground012")) { Ground012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("ground012"); } // Build 012
                     if (Want("film012")) { Film012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("film012"); } // Build 012
+                    if (Want("rules013")) { RulesLab013(dir.Data); Lap("rules013"); } // Build 013
+                    if (Want("career013")) { Career013(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("career013"); } // Build 013
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)

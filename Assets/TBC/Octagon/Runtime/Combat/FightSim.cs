@@ -153,7 +153,16 @@ namespace TBC.Octagon
             s.hp = 100; s.stamina = s.maxStamina = 100;
             s.stats = new FightStats();
             s.face = DebugNoFace ? null : new FaceDamage(); // Build 011
+            if (s.face != null && def.startFace != null) { s.face.CopyFrom(def.startFace); s.face.cutsOpened = 0; } // Build 013: a career's marks come along
         }
+
+        /// <summary>Build 013: a fighter's level of a learnable move (<see cref="MoveBook"/>): 0 = not learned; 2 outside a career.</summary>
+        public static int MoveLevel(FighterState s, string id) => MoveBook.Level(s?.def, id);
+        public static bool Knows(FighterState s, string id) => MoveLevel(s, id) > 0;
+
+        /// <summary>Build 013: the move the career's lesson is about (null in every other fight); its throws and landings are counted in the
+        /// stats of fighter 0.</summary>
+        public string lessonMove;
 
         public FighterState Other(FighterState s) => f[1 - s.index];
         public float Distance => CombatGeometry.Flat(f[1].pos - f[0].pos).magnitude;
@@ -684,11 +693,11 @@ namespace TBC.Octagon
             if (req == ActionRequest.Kick && !level && neutral)
             {
                 bool shot = o.mode == FighterMode.Shoot && o.modeTime < .45f || o.mode == FighterMode.Neutral && o.crouch > .55f;
-                if (shot && d < 1.6f) return data.Move("shot_knee");
-                if (s.rush >= RushMin && d > .95f && d < 2.6f) return data.Move("flying_knee");
+                if (shot && d < 1.6f && Knows(s, "shot_knee")) return data.Move("shot_knee"); // Build 013: only the moves the fighter has learned
+                if (s.rush >= RushMin && d > .95f && d < 2.6f && Knows(s, "flying_knee")) return data.Move("flying_knee");
             }
-            if (req == ActionRequest.Cross && !level && neutral && s.rush >= RushMin && d > 1.0f && d < 2.4f) return data.Move("superman_punch");
-            if (req == ActionRequest.Hook && !level && s.spinWindow > 0f && d < 1.9f &&
+            if (req == ActionRequest.Cross && !level && neutral && s.rush >= RushMin && d > 1.0f && d < 2.4f && Knows(s, "superman_punch")) return data.Move("superman_punch");
+            if (req == ActionRequest.Hook && !level && s.spinWindow > 0f && d < 1.9f && Knows(s, "spinning_backfist") &&
                 (neutral || s.mode == FighterMode.Attack && s.move != null && s.InRecovery && !s.moveContact && s.move.Path != StrikePath.Spin))
                 return data.Move("spinning_backfist");
             return null;
@@ -708,6 +717,8 @@ namespace TBC.Octagon
         {
             float p = tier > 0f ? FlashChance(o, m, true, intoShot, tier) : 0f;
             if (p <= 0f) return false;
+            int learned = MoveBook.IndexOf(m.id);
+            if (learned >= 0) p *= MoveBook.Flash(MoveBook.Level(s.def, learned)); // Build 013: a level 3 knee puts them out more often than a level 1
             DebugFlashOdds += p; DebugFlashOddsBy[kind] += p;
             p *= DebugFlashScale;
             float roll = Rand;
@@ -787,6 +798,7 @@ namespace TBC.Octagon
             }
             if (m.Context == MoveContext.Stand) AimAt(s, o, 1f);
             s.stats.thrown++;
+            if (lessonMove != null && m.id == lessonMove) s.stats.lessonThrown++; // Build 013
             return true;
         }
 
@@ -1046,6 +1058,8 @@ namespace TBC.Octagon
             float p = s.def != null ? s.def.power : 1;
             p *= m.IsKick || m.Path == StrikePath.Knee ? s.style.kickPower : s.style.punchPower;
             if (s.stamina < 15) p *= .75f;
+            int learned = MoveBook.IndexOf(m.id);
+            if (learned >= 0) p *= MoveBook.Power(MoveBook.Level(s.def, learned)); // Build 013: the level of a learned move
             return p;
         }
 
@@ -1190,6 +1204,7 @@ namespace TBC.Octagon
             s.stats.combo++; s.stats.bestCombo = Mathf.Max(s.stats.bestCombo, s.stats.combo);
             s.comboWindow = .9f;
             if (special) s.stats.specialsLanded++;
+            if (lessonMove != null && m.id == lessonMove) s.stats.lessonLanded++; // Build 013
             hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0) + (pw > .5f ? 2 : 0) + (special ? 2 : 0));
             string said = turned ? "CAUGHT SPINNING!"
                 : counter ? (wasShooting ? (m.Path == StrikePath.Knee ? "KNEE INTO THE SHOT!" : "COUNTER " + m.name + "!") : perfect ? "PERFECT COUNTER!" : "COUNTER " + m.name + "!")

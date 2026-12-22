@@ -653,6 +653,7 @@ namespace TBC.Octagon
                     yield return TapAt(h.RobotSpot("a")); yield return Until(() => h.RobotScreen == "career", 5f, "and goes back to the career"); yield return Wait(.5f); Picture("29_report"); fought = true;
                 }
                 else if (h.RobotRow("FIGHT NIGHT", 0, out _)) yield return Row("FIGHT NIGHT");
+                else if (h.RobotRow("SHOW RESPECT", 0, out _)) yield return Row("SHOW RESPECT"); // Build 013: a big fight's press conference
                 else if (h.RobotRow("CONTINUE", 0, out _)) yield return Row("CONTINUE");
                 else if (h.RobotRow("SIM CAMP", 0, out _)) yield return Row("SIM CAMP");
                 else if (h.RobotRow("QUICK SESSION", 0, out _)) yield return Row("QUICK SESSION");
@@ -666,12 +667,37 @@ namespace TBC.Octagon
                 else { var first = h.RobotButtons().Split(new[] { " | " }, StringSplitOptions.None)[0]; yield return Row(first); }
                 yield return Wait(.2f);
             }
-            foreach (var page in new[] { "SKILL POINTS", "NEXT FIGHT", "FIGHT HOUSE", "REGIONAL CIRCUIT", "RANKINGS", "NEWS FEED" })
+            foreach (var page in new[] { "SKILL POINTS", "NEXT FIGHT", "FIGHT HOUSE", "REGIONAL CIRCUIT", "RANKINGS", "NEWS FEED", "TRAIN", "FACE" })
             {
                 for (int k = 0; k < 3 && !h.RobotRow(page, 0, out _) && h.RobotFind("MORE", out var more); k++) { yield return TapAt(more); yield return Wait(.1f); }
                 if (!h.RobotRow(page, 0, out _)) continue;
-                yield return Row(page); yield return Wait(.3f); Picture("29_" + page.ToLowerInvariant().Replace(" ", "_"));
+                yield return Row(page); yield return Wait(.3f);
+                if (page == "TRAIN" && !d.RobotCareer.StartsWith("Train ")) continue; // no sessions left this week
+                Picture("29_" + page.ToLowerInvariant().Replace(" ", "_"));
                 if (page == "SKILL POINTS" && h.RobotRow("CARDIO", 1, out _)) yield return Row("CARDIO", 1);
+                if (page == "TRAIN") // Build 013: MOVES on the first page, a move, and a quick lesson in one the fighter can learn this week
+                {
+                    Check(h.RobotRow("MOVES", 0, out _), "MOVES is on the first page of TRAIN (" + h.RobotButtons() + ")");
+                    yield return Row("MOVES"); yield return Wait(.3f); Picture("29_moves");
+                    int learn = -1; string why = "";
+                    for (int i = 0; i < MoveBook.Count && learn < 0; i++) if (d.DebugCareer.CanLearn(i, out var no)) learn = i; else if (i == 0) why = no;
+                    yield return Row(learn >= 0 ? MoveBook.All[learn].name : MoveBook.All[0].name); yield return Wait(.3f); Picture("29_moves_lesson");
+                    if (learn >= 0)
+                    {
+                        var cr = d.DebugCareer; string name = MoveBook.All[learn].name; float xp = cr.S.moveXp[learn]; int lv = cr.MoveLevel(learn);
+                        yield return Row("QUICK LESSON"); yield return Wait(.4f);
+                        bool better = cr.MoveLevel(learn) > lv || cr.S.moveXp[learn] > xp; // a level up starts the next level's XP at 0
+                        Check(d.RobotCareer.StartsWith("Moves ") && better, $"a quick lesson in the {name} goes back to MOVES with it better (LV {lv} {xp:0} XP to LV {cr.MoveLevel(learn)} {cr.S.moveXp[learn]:0} XP; {d.RobotCareer})");
+                    }
+                    else Say("no lesson this week: " + why);
+                    for (int k = 0; k < 3 && !d.RobotCareer.StartsWith("Train "); k++) { yield return Row("BACK"); yield return Wait(.2f); } // the lesson page and MOVES, back to TRAIN
+                }
+                if ((page == "FIGHT HOUSE" || page == "REGIONAL CIRCUIT" || page == "RANKINGS") && h.RobotRow("RECORD BOOK", 0, out _))
+                {
+                    yield return Row("RECORD BOOK"); yield return Wait(.3f); Picture("29_record_book");
+                    yield return Row("BACK"); yield return Wait(.2f); // to the standings
+                }
+                if (page == "FACE") { yield return Wait(1.2f); Picture("29_face_stage"); }
                 yield return Row("BACK"); yield return Wait(.2f);
             }
             yield return Row("CHANGE LOOK"); yield return Wait(.6f); yield return Row("HAIR$", 1); yield return Row("HAIR$", 1); yield return Wait(.4f); Picture("30_change_look"); yield return Row("SAVE THIS LOOK"); yield return Wait(1f);

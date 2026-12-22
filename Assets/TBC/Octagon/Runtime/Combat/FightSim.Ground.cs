@@ -273,13 +273,14 @@ namespace TBC.Octagon
         bool StartUpKick(FighterState s, FighterState o)
         {
             var m = data.Move("up_kick");
-            if (m == null || s.stamina < m.stamina * .5f) return false;
+            if (m == null || s.stamina < m.stamina * .5f || !Knows(s, "up_kick")) return false; // Build 013: a career fighter learns it first
             s.stamina = Mathf.Max(0, s.stamina - m.stamina);
             s.move = m; s.moveTime = 0; s.moveScale = 1f / SpeedMult(s, true); s.hitConsumed = false; s.moveContact = false; s.moveInstance++;
             s.aimDir = CombatGeometry.Flat(o.pos - s.pos).normalized; s.aimHeight = .6f;
             s.strikeHand = -(int)s.LeadSide; // the rear leg
             s.strikeBody = false;
             s.stats.thrown++;
+            if (lessonMove == m.id) s.stats.lessonThrown++; // Build 013
             return true;
         }
 
@@ -304,7 +305,7 @@ namespace TBC.Octagon
             Vector3 away = CombatGeometry.Flat(o.pos - s.pos).normalized;
             o.hitReactYaw = Mathf.Atan2(-away.x, -away.z);
             o.lastHitTime = time; o.lastHitLevel = level; o.lastHitBlocked = covering;
-            if (!covering) { s.stats.landed++; s.roundSigLanded++; if (head) s.stats.headLanded++; else s.stats.bodyLanded++; } else o.stats.blocked++;
+            if (!covering) { s.stats.landed++; s.roundSigLanded++; if (head) s.stats.headLanded++; else s.stats.bodyLanded++; if (lessonMove == m.id) s.stats.lessonLanded++; } else o.stats.blocked++;
             s.stats.damage += dmg; s.roundDamageDealt += dmg;
             if (head && !covering)
             {

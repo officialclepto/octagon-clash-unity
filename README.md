@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **012 — Ground Game** (current) | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 012)** |
+| **013 — Career 2.0** (current) | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 013)** |
+| 012 — Ground Game | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 012) |
 | 011 — Damage & Share | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 011) |
 | 010 — Knockouts & Hands | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 010) |
 | 009 — Graphics Upgrade | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 009) |
@@ -16,6 +17,31 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 013 — Career 2.0
+The second of the three builds you approved for 012 to 014: the career remembers what happened to your fighter. As agreed, no APK or IPA this time: the phone test comes after Build 014. The full list is in `CHANGELOG.md`.
+- **Damage that lasts.** The face a fight leaves heals over the weeks: swelling goes down week by week, a cut is stitched and needs three to seven weeks, and every cut leaves scar tissue. Fight before a cut has healed and a clean shot can open it again ("THE CUT OVER THE LEFT EYE REOPENS!"); scar tissue splits sooner. **FACE** on the week page shows your fighter close up with the marks, how long each needs and the doctor's word on the next fight. RECOVERY heals it a little faster.
+- **Flashy moves learned in camp, levels 1 to 3:** the flying knee, the superman punch, the spinning back fist, the knee into the shot, the up-kick, and five holds (triangle, kimura, guillotine, americana, arm-triangle). **TRAIN > MOVES**: each needs a skill, and a lesson is played (45 seconds with a partner, graded) or quick. Until you learn a move you cannot throw it; at level 3 it hits harder and knocks out more often. A new career knows its style's move. Every opponent has a set of their own, shown on the fight card, and the CPU throws only those. Fights outside the career are as before.
+- **Rivals.** A loss makes the winner your rival (trash talk can too). They call you out in the news, and the rematch is a main event with a bigger purse (THE REMATCH or GRUDGE MATCH). Beat them to settle it.
+- **Fight week of a big fight** (a title fight, the rival, five rounds, the Fight House final): FIGHT NIGHT goes through a **press conference** (SHOW RESPECT, TRASH TALK or WALK OFF: hype, followers, and how the opponent comes out: composed, fired up or rattled) and the **weigh-in** (miss weight and 20% of the purse goes to them).
+- **Records.** Every fight goes into the **RECORD BOOK** (from the standings page), with your records: wins by knockout, submission and decision, title fights and defenses, the longest reign, the best streak, the fastest finish. A champion's fights are billed DEFENSE #n, and the division has a record for title defenses to break.
+- **Hall of Fame.** A finished career goes into the Hall of Fame book; a great one is inducted (first ballot for the best). HALL OF FAME is on the career's first page.
+- **Version 0.13.0 (13).** Career saves from Build 012 still load (they keep the moves their skills allow).
+
+### First run (Build 013)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-013/career-2`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 013)**, then Play. **CAREER**: on the week page try **TRAIN > MOVES** and a lesson, and **FACE** after a fight. A title fight or a fight with your rival starts with the press conference and the weigh-in. **RANKINGS > RECORD BOOK** has every fight.
+
+Phone builds are made as for Build 005 below, with the `build-013/career-2` branch and `Builds/Build013/`, but none was made for this build.
+
+Verified for this commit:
+- the whole CI suite in batch mode on Unity 6000.7.0f1: 367 + 191 checks pass, with and without the iPhone 14 Pro Max notch;
+- the labs `rules013` and `career013` (11 checks and a picture of every new screen) and Build 011's face lab, drawn with the phone's render profile;
+- the robot playing the finished game by touch in a project copy: 251 checks, no errors, through MOVES, a lesson page, FACE and the record book.
+
+Not verified: interactive Play on your machine, and anything on a phone (no APK or IPA was built for this build).
+
 
 ## Build 012 — Ground Game
 The first of the three builds you approved for 012 to 014. As you asked, no APK or IPA this time: the phone test comes after Build 014. The full list is in `CHANGELOG.md`.

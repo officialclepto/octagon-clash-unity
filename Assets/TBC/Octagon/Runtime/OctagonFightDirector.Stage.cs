@@ -20,7 +20,7 @@ namespace TBC.Octagon
         string stageView = "";
 
         bool PreviewUp => Sim != null && views[0] != null && views[1] != null && Sim.f[0].def != null && Sim.f[0].def.id == PreviewId;
-        bool StageOn => state == AppState.Menu && fe == "career" && (cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look) && spec != null && PreviewUp;
+        bool StageOn => state == AppState.Menu && fe == "career" && (cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look || cs == CScreen.Face) && spec != null && PreviewUp;
         float StageFace => Mathf.Atan2(fcam.stageSide.x, fcam.stageSide.z) * Mathf.Rad2Deg;
 
         /// <summary>The fighter being created, as the player has them now. The first call sets up the stage; after that only what they wear changes (or the
@@ -136,10 +136,10 @@ namespace TBC.Octagon
         void WantLooks()
         {
             wanted.Clear();
-            if (state != AppState.Menu || fe != "career" || career == null || career.Retired || cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look) return;
+            if (state != AppState.Menu || fe != "career" || career == null || career.Retired || cs == CScreen.Create || cs == CScreen.Attributes || cs == CScreen.Look || cs == CScreen.Face) return;
             void Want(FighterDef d) { if (d.paintShorts || d.hairStyle > 0) wanted.Add((d, Outfit(d))); }
-            Want(career.ToDef(career.Me, CareerMeId, Data, true));
-            if (career.FightWeek && career.Opponent != null) Want(career.ToDef(career.Opponent, CareerOppId, Data, true));
+            Want(career.ToDef(career.Me, CareerMeId, Data, false));
+            if (career.FightWeek && career.Opponent != null) Want(career.ToDef(career.Opponent, CareerOppId, Data, false));
         }
 
         /// <summary>Every frame: one look at a time is worked out; one that nobody wants any more goes.</summary>
@@ -197,8 +197,10 @@ namespace TBC.Octagon
             stageT += dt;
             int k = cFocus[(int)cs];
             string row = (cs == CScreen.Create || cs == CScreen.Look) && k >= 0 && k < cIds.Count ? cIds[k] : "";
-            string shown = row == "hair" || row == "haircolor" ? "hair" : row == "shorts" || row == "shortsstyle" || row == "trim" ? "shorts"
+            string shown = cs == CScreen.Face ? "face" // Build 013: close on the marks
+                : row == "hair" || row == "haircolor" ? "hair" : row == "shorts" || row == "shortsstyle" || row == "trim" ? "shorts"
                 : row == "stance" || row == "style" ? "guard" : "";
+            StageWounds();
             if (shown != stageView) { stageView = shown; stageHands = false; }
 
             float turn = hud.TakeStageTurn();
@@ -207,8 +209,9 @@ namespace TBC.Octagon
             if (Mathf.Abs(turn) > 1e-3f) { stageHands = true; stageYaw += turn; } // stays where the player leaves it until they look at something else
             else if (!stageHands)
             {
-                float swing = shown == "hair" ? 78f : shown == "shorts" ? 62f : 24f;
-                stageYaw = Mathf.LerpAngle(stageYaw, StageFace + 14f + swing * Mathf.Sin(stageT * .55f), 1f - Mathf.Exp(-3.5f * dt));
+                // (the face turns gently either side of straight on, so the marks on both sides show)
+                float swing = shown == "hair" ? 78f : shown == "face" ? 26f : shown == "shorts" ? 62f : 24f;
+                stageYaw = Mathf.LerpAngle(stageYaw, StageFace + (shown == "face" ? 0f : 14f) + swing * Mathf.Sin(stageT * .55f), 1f - Mathf.Exp(-3.5f * dt));
             }
 
             for (int i = 0; i < 2; i++) { view[i].CopyFrom(Sim.f[i]); view[i].vel = Vector3.zero; }
@@ -224,6 +227,7 @@ namespace TBC.Octagon
             float h = Sim.f[0].def.height;
             fcam.stageArea = hud.CareerStageArea(cam.aspect);
             if (shown == "hair") { fcam.stageLow = h - .70f; fcam.stageHigh = h + .20f; fcam.stageWide = .80f; }
+            else if (shown == "face") { fcam.stageLow = h - .36f; fcam.stageHigh = h + .08f; fcam.stageWide = .46f; }
             else if (shown == "shorts") { fcam.stageLow = h * .22f; fcam.stageHigh = h * .74f; fcam.stageWide = 1f; }
             else { fcam.stageLow = -.07f; fcam.stageHigh = h + .16f; fcam.stageWide = 1.15f; }
             fcam.Update(view[0], view[1], null, dt, FightCamera.Shot.Stage);
