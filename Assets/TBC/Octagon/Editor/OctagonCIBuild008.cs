@@ -24,6 +24,7 @@ namespace TBC.Octagon.Editor
         {
             ("armbar", SubHold.Armbar, false), ("rnc", SubHold.RearNaked, false), ("triangle", SubHold.Triangle, false),
             ("kimura", SubHold.Kimura, true), ("guillotine", SubHold.Guillotine, false),
+            ("americana", SubHold.Americana, false), ("arm_triangle", SubHold.ArmTriangle, true), // Build 012: from side control
         };
 
         /// <summary>"-labMoves holds" (or holds_armbar, holds_rnc...): every hold with fighter 0 as the attacker, from the position before it through
@@ -326,12 +327,13 @@ namespace TBC.Octagon.Editor
                 void Ticks(int n) { for (int k = 0; k < n; k++) Tick(); }
                 if (hold != SubHold.Guillotine)
                 {
-                    bool attTop = hold == SubHold.Armbar || hold == SubHold.RearNaked;
+                    bool across = hold == SubHold.Americana || hold == SubHold.ArmTriangle; // Build 012
+                    bool attTop = hold == SubHold.Armbar || hold == SubHold.RearNaked || across;
                     sim.DebugStartTakedown(attTop ? 0 : 1);
                     Ticks(110);
                     if (sim.ground == null) { Fail($"{name}: the takedown did not reach the mat ({sim.f[0].mode}/{sim.f[1].mode})"); continue; }
                     for (int i = 0; i < 2; i++) { sim.f[i].hp = 100; sim.f[i].stamina = 100; sim.f[i].daze = 0; sim.f[i].subCooldown = 0; }
-                    if (attTop) sim.DebugPosition(GroundPosition.Mount);
+                    if (attTop) sim.DebugPosition(across ? GroundPosition.SideControl : GroundPosition.Mount);
                     Ticks(30);
                     if (hold == SubHold.RearNaked)
                     {
@@ -541,12 +543,13 @@ namespace TBC.Octagon.Editor
                     void Ticks(int k) { for (int t = 0; t < k; t++) Tick(); }
                     if (hold != SubHold.Guillotine)
                     {
-                        bool attTop = hold == SubHold.Armbar || hold == SubHold.RearNaked;
+                        bool across = hold == SubHold.Americana || hold == SubHold.ArmTriangle; // Build 012
+                        bool attTop = hold == SubHold.Armbar || hold == SubHold.RearNaked || across;
                         sim.DebugStartTakedown(attTop ? 0 : 1);
                         Ticks(110);
                         if (sim.ground == null) { bad.Add($"{pair}: the takedown did not reach the mat"); continue; }
                         for (int i = 0; i < 2; i++) { sim.f[i].hp = 100; sim.f[i].stamina = 100; sim.f[i].daze = 0; sim.f[i].subCooldown = 0; }
-                        if (attTop) sim.DebugPosition(GroundPosition.Mount);
+                        if (attTop) sim.DebugPosition(across ? GroundPosition.SideControl : GroundPosition.Mount);
                         Ticks(30);
                         if (hold == SubHold.RearNaked)
                         {
@@ -754,6 +757,12 @@ namespace TBC.Octagon.Editor
             From("on top in the guard", () => OnTheMat(0, GroundPosition.Guard), 0, false, SubHold.None);
             From("under the mount", () => OnTheMat(1, GroundPosition.Mount), 0, false, SubHold.None);
             From("with the back taken", () => OnTheMat(1, GroundPosition.Back), 0, false, SubHold.None);
+            // Build 012: side control and half guard
+            From("from side control", () => OnTheMat(0, GroundPosition.SideControl), 0, false, SubHold.Americana);
+            From("from side control with LEVEL", () => OnTheMat(0, GroundPosition.SideControl), 0, true, SubHold.ArmTriangle);
+            From("on top in half guard", () => OnTheMat(0, GroundPosition.HalfGuard), 0, false, SubHold.ArmTriangle);
+            From("under half guard", () => OnTheMat(1, GroundPosition.HalfGuard), 0, false, SubHold.Kimura);
+            From("under side control", () => OnTheMat(1, GroundPosition.SideControl), 0, false, SubHold.None);
             From("controlled in the clinch", () => { var r = new Rig(dist: .8f); r.sim.DebugStartClinch(1); r.Run(10); return r; }, 0, false, SubHold.Guillotine);
             From("in control of the clinch", () => { var r = new Rig(dist: .8f); r.sim.DebugStartClinch(0); r.Run(10); return r; }, 0, false, SubHold.None);
             {
@@ -900,7 +909,8 @@ namespace TBC.Octagon.Editor
                 r.sim.DebugTurnAway();
                 float before = r.sim.ground.escape;
                 r.Run(Mathf.CeilToInt(FightSim.TurnAwayWindow * 60f) + 5);
-                Check(r.sim.ground == null || r.sim.ground.position == GroundPosition.Mount && r.sim.ground.escape >= before + 29f, "a turn nobody takes carries him most of the way out of the mount");
+                Check(r.sim.ground == null || r.sim.ground.position == GroundPosition.HalfGuard || r.sim.ground.position == GroundPosition.Mount && r.sim.ground.escape >= before + 29f,
+                      $"a turn nobody takes carries him most of the way out of the mount (Build 012: or out to half guard; now {r.sim.ground?.position})");
             }
 
             // --- training: the tap is shown, nobody wins, they go on from the position

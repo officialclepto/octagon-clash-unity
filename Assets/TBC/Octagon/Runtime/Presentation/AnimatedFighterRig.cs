@@ -254,7 +254,7 @@ namespace TBC.Octagon
             float kicks = s.mode == FighterMode.Attack && s.move != null && s.move.IsKick ? CombatGeometry.LimbSide(s, s.move.Limb) : 0f;
             bearsL = Mathf.MoveTowards(bearsL, kicks > 0f ? 1f : 0f, dt / .12f); bearsR = Mathf.MoveTowards(bearsR, kicks < 0f ? 1f : 0f, dt / .12f);
             bool matHold = s.mode == FighterMode.Submission && s.hold != SubHold.Guillotine; // Build 008: only the guillotine is done on the feet
-            standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || matHold ? 0f : 1f, dt / .12f);
+            standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.mode == FighterMode.OnBack || matHold ? 0f : 1f, dt / .12f);
             float k = Upright() * standsW;
             if (k <= 0f) return;
             GroundFoot(soleL, uLegL, lLegL, lift, k, bearsL); GroundFoot(soleR, uLegR, lLegR, lift, k, bearsR);
@@ -565,6 +565,7 @@ namespace TBC.Octagon
                 case FighterMode.Sprawl:
                 case FighterMode.Stuffed:
                 case FighterMode.Submission: // Build 008: holds are posed in code
+                case FighterMode.OnBack:     // Build 012: on the back with the feet up, the up-kick
                     wantProc = 1;
                     return default;
             }

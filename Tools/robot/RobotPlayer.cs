@@ -404,6 +404,9 @@ namespace TBC.Octagon
 
         IEnumerator BackToMain()
         {
+            // Build 012: from the end of a fight (the finish and its replay) the results come first
+            float from = Time.realtimeSinceStartup;
+            while ((d.RobotState == "PostFight" || d.RobotState == "Replay") && Time.realtimeSinceStartup - from < 40f) yield return null;
             if (h.RobotScreen == "fight") yield return Pause();
             if (h.RobotScreen == "pause" || h.RobotScreen == "results") yield return Tap("FIGHTER SELECT");
             if (h.RobotScreen == "select") yield return Tap("BACK");
@@ -688,17 +691,36 @@ namespace TBC.Octagon
             var sim = d.Sim;
             sim.DebugStartTakedown(0); yield return Wait(.6f);
             sim.DebugPosition(GroundPosition.Mount); yield return Wait(.8f); Picture("34_sub_mount");
-            sim.f[0].subCooldown = 0f; sim.f[0].stamina = 100f;
-            for (int k = 0; k < 4 && sim.hold == null && d.RobotState == "Fight"; k++) { yield return TapAt(h.RobotSpot("kick")); yield return Wait(.6f); }
-            Check(sim.hold != null && sim.hold.attacker == 0 && sim.hold.hold == SubHold.Armbar, $"SUB from mount starts Clepto's armbar ({sim.hold?.hold}, {sim.ground?.position})");
-            if (sim.hold != null)
+            // Build 012: the CPU fights the grip at random, so even a crank with every tap on the gold is fought off now and then (back to the
+            // mount); then SUB again, as a player would, up to three times
+            GripGauge crank = null; int tries = 0, taps = 0, good = 0;
+            while (tries < 3 && sim.result == null && d.RobotState == "Fight" && sim.hold == null)
             {
-                var mine = sim.hold.gauge[0];
+                tries++;
+                if (tries > 1)
+                {
+                    // the escape leaves Clepto in the mount; whatever TP did since, put them back there
+                    if (sim.ground == null) { sim.DebugStartTakedown(0); yield return Wait(.6f); }
+                    if (sim.ground == null || sim.ground.top != 0) break;
+                    sim.DebugPosition(GroundPosition.Mount); yield return Wait(.6f);
+                }
+                sim.f[0].subCooldown = 0f; sim.f[0].stamina = 100f;
+                for (int k = 0; k < 4 && sim.hold == null && d.RobotState == "Fight"; k++) { yield return TapAt(h.RobotSpot("kick")); yield return Wait(.6f); }
+                if (tries == 1) Check(sim.hold != null && sim.hold.attacker == 0 && sim.hold.hold == SubHold.Armbar, $"SUB from mount starts Clepto's armbar ({sim.hold?.hold}, {sim.ground?.position})");
+                if (sim.hold == null) break;
+                crank = sim.hold.gauge[0];
                 yield return Grip(() => sim.hold != null ? sim.hold.gauge[0] : null, 14f);
+                taps += crank.taps; good += crank.good;
+                if (sim.result != null || sim.hold != null && sim.hold.tapAt >= 0f) break; // he taps
+                if (tries < 3) Say($"he fought the armbar off ({crank.good} of the robot's {crank.taps} taps on the gold): SUB again");
+                yield return Wait(.6f);
+            }
+            if (crank != null)
+            {
                 Picture("35_sub_tap");
                 yield return Until(() => sim.result != null, 6f, "the tap ends the fight");
                 Check(sim.result != null && sim.result.method == FightMethod.Submission && sim.result.winner == 0,
-                    $"the robot cranks the armbar to the tap by touch ({mine.taps} taps, {mine.good} on the gold; {sim.result?.method} {sim.result?.detail})");
+                    $"the robot cranks the armbar to the tap by touch ({taps} taps, {good} on the gold, {tries} {(tries == 1 ? "try" : "tries")}; {sim.result?.method} {sim.result?.detail})");
                 yield return Wait(1.2f); if (d.RobotState == "PostFight") Picture("35_sub_finish");
                 yield return Until(() => d.RobotState == "Replay" || d.RobotState == "Results", 12f, "after the tap comes the replay");
                 if (d.RobotState == "Replay") { yield return Wait(1.5f); Picture("35_sub_replay"); }
@@ -706,23 +728,32 @@ namespace TBC.Octagon
             }
             yield return BackToMain();
 
-            yield return Tap("FIGHT NIGHT"); yield return TapAt(h.RobotSpot("start")); yield return ToTheBell("37_sub_defend", false);
-            sim = d.Sim;
-            // the way a fight gets there: TP takes him down and mounts, he turns away, TP takes the back and chokes (started from the bell
-            // with DebugStartHold, both fighters jumped from their corners into the hold)
-            sim.DebugStartTakedown(1); yield return Wait(.6f);
-            sim.DebugPosition(GroundPosition.Mount); yield return Wait(.8f);
-            sim.DebugTurnAway(); yield return Wait(.4f);
-            sim.DebugPosition(GroundPosition.Back); yield return Wait(1.2f);
-            sim.DebugHoldHere(1, SubHold.RearNaked); yield return Wait(.3f); Picture("37_sub_choked");
-            Check(sim.hold != null && sim.hold.attacker == 1, $"TP has Clepto's back in a rear-naked choke ({sim.hold?.hold})");
-            if (sim.hold != null)
+            // Build 012: TP fights the grip at random too, so even every tap on the gold loses the choke now and then (the fight is over):
+            // then again from a new fight, up to three times
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                var mine = sim.hold.gauge[0];
+                yield return Tap("FIGHT NIGHT"); yield return TapAt(h.RobotSpot("start")); yield return ToTheBell("37_sub_defend", false);
+                sim = d.Sim;
+                // the way a fight gets there: TP takes him down and mounts, he turns away, TP takes the back and chokes (started from the bell
+                // with DebugStartHold, both fighters jumped from their corners into the hold)
+                sim.DebugStartTakedown(1); yield return Wait(.6f);
+                sim.DebugPosition(GroundPosition.Mount); yield return Wait(.8f);
+                sim.DebugTurnAway(); yield return Wait(.4f);
+                sim.DebugPosition(GroundPosition.Back); yield return Wait(1.2f);
+                sim.DebugHoldHere(1, SubHold.RearNaked); yield return Wait(.3f);
+                if (attempt == 1) { Picture("37_sub_choked"); Check(sim.hold != null && sim.hold.attacker == 1, $"TP has Clepto's back in a rear-naked choke ({sim.hold?.hold})"); }
+                if (sim.hold == null) break;
+                var peel = sim.hold.gauge[0];
                 yield return Grip(() => sim.hold != null ? sim.hold.gauge[0] : null, 14f);
-                Check(sim.result == null && d.RobotState == "Fight", $"the robot peels out of the choke by touch and fights on ({mine.taps} taps, {mine.good} on the gold; {sim.result?.method})");
-                yield return Wait(1f); Picture("38_sub_escaped");
-                yield return Fight(4f);
+                bool free = sim.result == null && d.RobotState == "Fight";
+                if (!free && attempt < 3 && sim.result != null && sim.result.winner == 1 && sim.result.method == FightMethod.Submission)
+                {
+                    Say($"TP won the grip battle ({peel.good} of the robot's {peel.taps} taps on the gold): again from a new fight");
+                    yield return BackToMain(); continue;
+                }
+                Check(free, $"the robot peels out of the choke by touch and fights on ({peel.taps} taps, {peel.good} on the gold, {attempt} {(attempt == 1 ? "try" : "tries")}; {sim.result?.method})");
+                if (free) { yield return Wait(1f); Picture("38_sub_escaped"); yield return Fight(4f); }
+                break;
             }
             yield return BackToMain();
             Check(errors == before, $"no error in the submissions ({errors - before})");
@@ -737,7 +768,7 @@ namespace TBC.Octagon
             Check(h.RobotFind("DRILL: SUBMISSIONS", out _), "the submission class is one of the drills"); Picture("33_class_select");
             yield return TapAt(h.RobotSpot("start")); yield return ToTheBell("33_class", false);
             var steps = new List<string>(); float from = Time.realtimeSinceStartup;
-            while (d.RobotState == "Fight" && d.Sim.lesson != null && !d.Sim.lesson.Done && Time.realtimeSinceStartup - from < 120f)
+            while (d.RobotState == "Fight" && d.Sim.lesson != null && !d.Sim.lesson.Done && Time.realtimeSinceStartup - from < 180f) // Build 012: seven holds
             {
                 alive = Time.realtimeSinceStartup;
                 if (d.Sim.hold != null) { yield return Grip(() => d.Sim.hold != null ? d.Sim.hold.gauge[0] : null, 20f); yield return null; continue; }
@@ -748,7 +779,7 @@ namespace TBC.Octagon
                 yield return TapAt(h.RobotSpot(due)); yield return Wait(.4f);
             }
             float took = Time.realtimeSinceStartup - from;
-            Check(d.Sim.lesson != null && d.Sim.lesson.Done, $"tapping what beats in gold gets the robot through the class: {d.Sim.lesson?.at} of 5 holds in {took:0} s ({string.Join(" ", steps)})");
+            Check(d.Sim.lesson != null && d.Sim.lesson.Done, $"tapping what beats in gold gets the robot through the class: {d.Sim.lesson?.at} of {SubLesson.Order.Length} holds in {took:0} s ({string.Join(" ", steps)})");
             yield return Wait(1f); Picture("33_class_done"); yield return Fight(5f);
             yield return BackToMain(); Check(errors == before, $"no error in the submission class ({errors - before})");
         }

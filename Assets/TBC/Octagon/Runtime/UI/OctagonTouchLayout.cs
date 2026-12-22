@@ -448,6 +448,7 @@ namespace TBC.Octagon
             return t;
         }
         public void DebugSetLefty(bool on) { layout.lefty = on; ApplyTouchLayout(); }
+        public void DebugSetButtonScale(float scale) { layout.scale = Mathf.Clamp(scale, .6f, 1.6f); ApplyTouchLayout(); } // Build 012
         public bool WheelPadVisible => wheelPad != null && wheelPad.gameObject.activeSelf;
         public void DebugReloadTouchLayout() { layout = LoadTouchLayout(); ApplyTouchLayout(); }
 

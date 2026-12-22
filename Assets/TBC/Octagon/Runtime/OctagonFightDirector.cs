@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "011";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.11.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "012";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.12.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -1287,6 +1287,7 @@ namespace TBC.Octagon
                         break;
                     case FightEventType.Sprawled:
                     case FightEventType.GroundPass:
+                    case FightEventType.Recover: // Build 012: a step back toward the guard, up the fence
                     case FightEventType.ClinchReversal:
                     case FightEventType.ClinchBreak:
                     case FightEventType.StandUp:
@@ -1571,7 +1572,7 @@ namespace TBC.Octagon
             return trainingCache;
         }
 
-        /// <summary>Build 009: the submission class beside the fight: the five holds, the learned ones in green, the one in hand in gold.</summary>
+        /// <summary>Build 009: the submission class beside the fight: the holds (seven since Build 012), the learned ones in green, the one in hand in gold.</summary>
         string LessonText()
         {
             var les = Sim.lesson; var s = Sim.f[0].stats; var sb = new StringBuilder();

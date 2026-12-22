@@ -278,8 +278,73 @@ namespace TBC.Octagon
         public void RoundBanner(string text, string sub)
         {
             roundBannerT.text = text; roundBannerSub.text = sub; roundBannerAge = 0;
-            roundSubBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(900f, roundBannerSub.preferredWidth + 44f), 36); roundSubBack.enabled = sub.Length > 0;
+            FitRoundNames();
             roundBanner.gameObject.SetActive(true);
+        }
+
+        const float NamesY = -88f; // the names under ROUND 1, below the middle of the banner
+
+        /// <summary>Build 012: the names under ROUND 1 stand between the touch buttons, smaller if they must, then with the surnames alone, then
+        /// without the names, which stand on the bars at the top anyway (the robot found a title fight's two long names under KICK).</summary>
+        void FitRoundNames()
+        {
+            float room = RoomForRoundNames();
+            bool Fits() => (roundBannerSub.preferredWidth + 44f) * 1.05f <= room; // the banner grows 4% as it stands
+            string[] tries = ShorterNames(roundBannerSub.text);
+            for (int i = 0; i < tries.Length; i++)
+            {
+                roundBannerSub.text = tries[i]; roundBannerSub.fontSize = 22;
+                while (roundBannerSub.fontSize > 16 && !Fits()) roundBannerSub.fontSize--;
+                if (Fits()) break;
+                if (i == tries.Length - 1) roundBannerSub.fontSize = 15;
+            }
+            roundSubBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(900f, roundBannerSub.preferredWidth + 44f), 36);
+            roundSubBack.enabled = roundBannerSub.text.Length > 0;
+        }
+
+        /// <summary>"TITLE FIGHT  ·  A B  vs  C D  ·  5 ROUNDS", then with "B  vs  D", then without the names.</summary>
+        static string[] ShorterNames(string sub)
+        {
+            const string dot = "  ·  ", vs = "  vs  ";
+            var parts = sub.Split(new[] { dot }, System.StringSplitOptions.None);
+            int at = System.Array.FindIndex(parts, p => p.Contains(vs));
+            if (at < 0) return new[] { sub };
+            var two = parts[at].Split(new[] { vs }, System.StringSplitOptions.None);
+            string Last(string n) { var w = n.Trim().Split(' '); return w[w.Length - 1]; }
+            var surnames = (string[])parts.Clone(); surnames[at] = Last(two[0]) + vs + Last(two[two.Length - 1]);
+            var rest = new System.Collections.Generic.List<string>(parts); rest.RemoveAt(at);
+            return new[] { sub, string.Join(dot, surnames), string.Join(dot, rest) };
+        }
+
+        public int DebugRoundNamesSize => roundBannerSub.fontSize;
+
+        /// <summary>How wide the names under the round banner may be, centred, without running into a touch button at their height (measured as
+        /// the banner stands once ROUND 1 has punched in: the names come in only then).</summary>
+        float RoomForRoundNames()
+        {
+            if (!ShowTouchControls || touchBtns == null) return 900f;
+            var keep = roundBanner.localScale; roundBanner.localScale = Vector3.one;
+            float half = 450f, band = 22f; var c = new Vector3[4];
+            // each button as the box round it, and its label too: the word sits low in the circle, where the circle itself is narrow, and two
+            // lines of it may stand a little out of the button
+            void Clear(RectTransform rt, float spill = 0f)
+            {
+                if (rt == null || !rt.gameObject.activeSelf) return;
+                rt.GetWorldCorners(c);
+                Vector3 a = roundBanner.InverseTransformPoint(c[0]), b = roundBanner.InverseTransformPoint(c[2]);
+                float x0 = Mathf.Min(a.x, b.x), x1 = Mathf.Max(a.x, b.x), y0 = Mathf.Min(a.y, b.y), y1 = Mathf.Max(a.y, b.y);
+                if (y1 + spill < NamesY - band || y0 - spill > NamesY + band) return; // above or below the line of names
+                half = Mathf.Min(half, x0 > 0f ? x0 - 12f : x1 < 0f ? -x1 - 12f : 0f);
+            }
+            foreach (var b in touchBtns)
+            {
+                if (b.rt == null || !b.rt.gameObject.activeSelf) continue;
+                Clear(b.rt); if (b.label != null) Clear(b.label.rectTransform, b.label.fontSize * .7f);
+            }
+            if (wheelPad != null && wheelPad.gameObject.activeSelf) Clear(wheelPad);
+            if (swipePad != null && swipePad.gameObject.activeSelf) Clear(swipePad);
+            roundBanner.localScale = keep;
+            return Mathf.Max(0f, half) * 2f;
         }
 
         public void Combo(int fighter, int hits)
@@ -314,7 +379,9 @@ namespace TBC.Octagon
                 float a = roundBannerAge < .15f ? roundBannerAge / .15f : Mathf.Clamp01((1.75f - roundBannerAge) / .35f);
                 float s = roundBannerAge < .18f ? Mathf.Lerp(1.4f, 1f, roundBannerAge / .18f) : 1f + (roundBannerAge - .18f) * .025f;
                 roundBanner.localScale = Vector3.one * s;
-                SetAlpha(roundBannerT, a); SetAlpha(roundBannerSub, a); SetAlpha(roundSubBack, a * .9f);
+                // Build 012: the names come in once ROUND 1 has punched in, at the size that keeps them clear of the buttons beside them
+                float names = Mathf.Clamp01((roundBannerAge - .18f) / .12f) * Mathf.Clamp01((1.75f - roundBannerAge) / .35f);
+                SetAlpha(roundBannerT, a); SetAlpha(roundBannerSub, names); SetAlpha(roundSubBack, names * .9f);
                 float line = Mathf.Clamp01(roundBannerAge / .35f);
                 roundLineA.rectTransform.sizeDelta = new Vector2(760 * line, 4); roundLineB.rectTransform.sizeDelta = new Vector2(760 * line, 4);
                 SetAlpha(roundLineA, a); SetAlpha(roundLineB, a);

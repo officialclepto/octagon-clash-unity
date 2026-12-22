@@ -56,14 +56,16 @@ namespace TBC.Octagon
         public static string HoldName(SubHold h) => h switch
         {
             SubHold.RearNaked => "REAR-NAKED CHOKE", SubHold.Armbar => "ARMBAR", SubHold.Triangle => "TRIANGLE CHOKE",
-            SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLOTINE", _ => ""
+            SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLOTINE",
+            SubHold.ArmTriangle => "ARM-TRIANGLE", SubHold.Americana => "AMERICANA", _ => "" // Build 012
         };
 
         /// <summary>The word on the SUB button.</summary>
         public static string HoldButton(SubHold h) => h switch
         {
             SubHold.RearNaked => "CHOKE", SubHold.Armbar => "ARMBAR", SubHold.Triangle => "TRIANGLE",
-            SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLO-\nTINE", _ => "SUB"
+            SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLO-\nTINE",
+            SubHold.ArmTriangle => "ARM\nTRIANGLE", SubHold.Americana => "AMERI-\nCANA", _ => "SUB" // Build 012
         };
 
         /// <summary>How a fighter lies when a hold ends, for the way they get up: Top = off the knees, Bottom = off the back, None = on the feet.</summary>
@@ -72,6 +74,7 @@ namespace TBC.Octagon
             SubHold.RearNaked => GrappleRole.Top, // both on their knees: they get up off the knees
             SubHold.Armbar => GrappleRole.Bottom,
             SubHold.Triangle or SubHold.Kimura => attacker ? GrappleRole.Bottom : GrappleRole.Top,
+            SubHold.ArmTriangle or SubHold.Americana => attacker ? GrappleRole.Top : GrappleRole.Bottom, // Build 012: on top in side control
             _ => GrappleRole.None
         };
 
@@ -85,8 +88,15 @@ namespace TBC.Octagon
             if (ground != null)
             {
                 if (s.mode != FighterMode.Ground || o.mode != FighterMode.Ground || !anyway && s.move != null) return SubHold.None;
-                if (ground.top == s.index) return ground.position == GroundPosition.Mount ? SubHold.Armbar : ground.position == GroundPosition.Back ? SubHold.RearNaked : SubHold.None;
-                return ground.position == GroundPosition.Guard ? (level ? SubHold.Kimura : SubHold.Triangle) : SubHold.None;
+                // Build 012: the americana from side control (with LEVEL the arm-triangle), the arm-triangle from half guard; underneath half
+                // guard the kimura
+                if (ground.top == s.index) return ground.position switch
+                {
+                    GroundPosition.Mount => SubHold.Armbar, GroundPosition.Back => SubHold.RearNaked,
+                    GroundPosition.SideControl => level ? SubHold.ArmTriangle : SubHold.Americana, GroundPosition.HalfGuard => SubHold.ArmTriangle,
+                    _ => SubHold.None
+                };
+                return ground.position == GroundPosition.Guard ? (level ? SubHold.Kimura : SubHold.Triangle) : ground.position == GroundPosition.HalfGuard ? SubHold.Kimura : SubHold.None;
             }
             if (clinch != null)
                 return s.mode == FighterMode.Clinch && s.role == GrappleRole.Controlled && (anyway || s.move == null) ? SubHold.Guillotine : SubHold.None;
@@ -128,7 +138,9 @@ namespace TBC.Octagon
             hold = hs;
             // the arm: the one nearer the middle of the cage, so the attacker does not fall back into the fence
             int side = 1;
-            if (!standing)
+            if (h == SubHold.Americana) side = ground.side;          // Build 012: the far arm, pinned bent by his head
+            else if (h == SubHold.ArmTriangle) side = -ground.side; // the near arm, pushed up across his face
+            else if (!standing)
             {
                 Vector3 defRight = h == SubHold.Armbar ? -CombatGeometry.RightOf(ground.axis) : CombatGeometry.RightOf(ground.axis);
                 side = Vector3.Dot(defRight, -def.pos) >= 0f ? 1 : -1;
@@ -155,6 +167,7 @@ namespace TBC.Octagon
             float pos = hs.hold switch
             {
                 SubHold.RearNaked => 1.18f, SubHold.Armbar => 1.10f, SubHold.Triangle => 1.0f, SubHold.Kimura => .96f,
+                SubHold.ArmTriangle => 1.06f, SubHold.Americana => .98f, // Build 012
                 _ => hs.tight ? 1.04f : .78f
             };
             float Fit(FighterState s) => Mathf.Lerp(.62f, 1.1f, s.stamina / 100f) * Mathf.Lerp(.72f, 1.05f, s.hp / 100f);
@@ -173,7 +186,8 @@ namespace TBC.Octagon
         /// <summary>How hard the position itself works for the attacker (a little fill by itself every second).</summary>
         static float Pressure(SubmissionState hs) => hs.hold switch
         {
-            SubHold.RearNaked => 1.3f, SubHold.Armbar => 1.15f, SubHold.Triangle => 1f, SubHold.Kimura => .9f, _ => hs.tight ? 1f : .7f
+            SubHold.RearNaked => 1.3f, SubHold.Armbar => 1.15f, SubHold.Triangle => 1f, SubHold.Kimura => .9f,
+            SubHold.ArmTriangle => 1.1f, SubHold.Americana => .95f, _ => hs.tight ? 1f : .7f
         };
 
         /// <summary>Every button counts as a tap in a grip battle (one a tick).</summary>
@@ -285,6 +299,15 @@ namespace TBC.Octagon
                     case SubHold.Kimura:
                         botAt = hips + right * (.10f * def.holdSide * bot.Scale); // he sits up to the side of the arm
                         break;
+                    case SubHold.ArmTriangle:
+                    case SubHold.Americana:
+                    {
+                        // Build 012: across the chest from the side (the arm-triangle with the hips dropped out wide, the head down by his)
+                        Vector3 beside = right * g.side, faces = -beside;
+                        topAt = hips + axis * ((hs.hold == SubHold.ArmTriangle ? .30f : .20f) * bot.Scale) + beside * ((hs.hold == SubHold.ArmTriangle ? .52f : .46f) * bot.Scale);
+                        topYaw = Mathf.Atan2(faces.x, faces.z);
+                        break;
+                    }
                 }
                 bool attTop = g.top == att.index;
                 aAt = attTop ? topAt : botAt; dAt = attTop ? botAt : topAt;
@@ -339,8 +362,17 @@ namespace TBC.Octagon
                 {
                     SetMode(att, FighterMode.Ground); SetMode(def, FighterMode.Ground);
                     var g = ground;
-                    g.position = GroundPosition.Mount; g.passTime = g.timer; g.escape = 0f; g.lastStrike = g.timer; g.turnAway = -1f;
+                    g.escape = 0f; Shift(GroundPosition.Mount);
                     Emit(FightEventType.GroundPass, def.index, att.index, text: "PASSES TO MOUNT!");
+                    break;
+                }
+                case SubHold.ArmTriangle:
+                case SubHold.Americana:
+                {
+                    // Build 012: he frees the arm and gets a leg back round the other one's: half guard
+                    SetMode(att, FighterMode.Ground); SetMode(def, FighterMode.Ground);
+                    ground.escape = 0f; Shift(GroundPosition.HalfGuard);
+                    Emit(FightEventType.Recover, def.index, att.index, text: "BACK TO HALF GUARD");
                     break;
                 }
                 default:
@@ -444,15 +476,18 @@ namespace TBC.Octagon
                 StartHold(a, d, h, true);
                 return;
             }
-            bool attTop = h == SubHold.Armbar || h == SubHold.RearNaked;
+            bool attTop = h == SubHold.Armbar || h == SubHold.RearNaked || h == SubHold.ArmTriangle || h == SubHold.Americana;
             var top = attTop ? a : d; var bot = attTop ? d : a;
             StartTakedown(top, bot, false, 0f, false, null);
             var g = ground;
             g.driven = false;
-            g.position = h == SubHold.Armbar ? GroundPosition.Mount : h == SubHold.RearNaked ? GroundPosition.Back : GroundPosition.Guard;
+            g.position = h == SubHold.Armbar ? GroundPosition.Mount : h == SubHold.RearNaked ? GroundPosition.Back
+                       : h == SubHold.ArmTriangle || h == SubHold.Americana ? GroundPosition.SideControl : GroundPosition.Guard;
+            if (g.position == GroundPosition.SideControl) g.side = RoomySide(g);
             SetMode(top, FighterMode.Ground); SetMode(bot, FighterMode.Ground);
             bot.pos = g.mid + g.axis * .30f;
-            top.pos = g.position == GroundPosition.Guard ? bot.pos - g.axis * .22f : bot.pos + g.axis * .12f;
+            top.pos = TopSpot(g, bot.pos, g.position);
+            if (g.position == GroundPosition.SideControl) { var faces = TopFacing(g, g.position); top.yaw = Mathf.Atan2(faces.x, faces.z); bot.yaw = Mathf.Atan2(-g.axis.x, -g.axis.z); }
             StartHold(a, d, h, true);
         }
 
@@ -465,6 +500,8 @@ namespace TBC.Octagon
             if (ground == null) return;
             ground.position = p; ground.driven = false; ground.escape = 0f; ground.turnAway = -1f; ground.lastStrike = ground.timer;
             if (p == GroundPosition.Back) ground.backTime = ground.timer;
+            ground.was = p; ground.posTime = -1f; // Build 012: straight there, no change to draw
+            if (p == GroundPosition.HalfGuard || p == GroundPosition.SideControl) ground.side = RoomySide(ground);
         }
 
         /// <summary>Tests: the next hold lasts this long before the defender has survived it.</summary>

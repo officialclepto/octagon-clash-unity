@@ -1,5 +1,5 @@
 {
-    "version": 5,
+    "version": 6,
     "moves": [
         {
             "id": "jab",
@@ -528,6 +528,50 @@
             "push": 0.18000000715255737,
             "counterMult": 1.5,
             "daze": 20.0,
+            "chainsTo": []
+        },
+        {
+            "id": "ground_knee",
+            "name": "KNEE TO THE BODY",
+            "limb": "RearLeg",
+            "level": "Body",
+            "path": "Knee",
+            "context": "Ground",
+            "startup": 0.2199999988079071,
+            "active": 0.05999999865889549,
+            "recovery": 0.3199999928474426,
+            "damage": 5.5,
+            "stamina": 7.0,
+            "reach": 0.5,
+            "radius": 0.05000000074505806,
+            "lunge": 0.0,
+            "hitstun": 0.30000001192092896,
+            "blockstun": 0.18000000715255737,
+            "push": 0.12600000202655792,
+            "counterMult": 1.5,
+            "daze": 0.0,
+            "chainsTo": []
+        },
+        {
+            "id": "up_kick",
+            "name": "UP-KICK",
+            "limb": "RearLeg",
+            "level": "Head",
+            "path": "UpKick",
+            "context": "Ground",
+            "startup": 0.15000000596046448,
+            "active": 0.07000000029802322,
+            "recovery": 0.3799999952316284,
+            "damage": 11.0,
+            "stamina": 9.0,
+            "reach": 1.0,
+            "radius": 0.05000000074505806,
+            "lunge": 0.0,
+            "hitstun": 0.5,
+            "blockstun": 0.25999999046325684,
+            "push": 0.19200000166893005,
+            "counterMult": 1.5,
+            "daze": 32.0,
             "chainsTo": []
         }
     ],
@@ -1470,6 +1514,7 @@
         "flashKick": 0.00800000037997961,
         "flashSpecial": 0.03999999910593033,
         "flashShotKnee": 0.11999999731779099,
-        "flashCap": 0.20000000298023224
+        "flashCap": 0.20000000298023224,
+        "flashUpKick": 0.10000000149011612
     }
 }

@@ -108,6 +108,7 @@ namespace TBC.Octagon
 
             // where they come from and where they end up: the ground poses themselves
             before.top = 1 - g.top; before.axis = a; before.position = g.turnedFrom; before.passTime = -1; before.timer = before.lastStrike = 1f; before.effort = 0;
+            before.side = g.oldSide; before.posTime = -1f; before.was = g.turnedFrom; // Build 012: from half guard, on the side it was on
             var first = turn[0]; var last = turn[3];
             Fill(first, s, o, before, B, dt);
             Fill(last, s, o, g, (top ? o : s).pos, 0f);

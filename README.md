@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **011 — Damage & Share** (current) | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 011)** |
+| **012 — Ground Game** (current) | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 012)** |
+| 011 — Damage & Share | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 011) |
 | 010 — Knockouts & Hands | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 010) |
 | 009 — Graphics Upgrade | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 009) |
 | 008 — Submissions | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 008) |
@@ -15,6 +16,39 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 012 — Ground Game
+The first of the three builds you approved for 012 to 014. As you asked, no APK or IPA this time: the phone test comes after Build 014. The full list is in `CHANGELOG.md`.
+- **Half guard and side control.** PASS now goes one step at a time: guard, half guard, side control, mount. Underneath you fight back the same way, one step at a time: SHRIMP out from under side control, back to the full guard from half guard, SWEEP from the guard or half guard.
+- **Back to the feet:**
+  - **up the fence:** in the guard, pull the stick away from him to scoot on your back to the fence; with your back against it, fill the escape bar (ESCAPE) and you sit up and walk up the cage into a clinch;
+  - **technical stand-up** in the open: post a hand, swing the leg through and stand up out of reach;
+  - the one on top can **DRAG DOWN** a man who is getting up, for a moment in the open and all the way up the fence (harder the higher he gets).
+- **Ground and pound by position:** shots hit harder the better the position (weakest from the guard, hardest from the mount), and from side control LOW KICK is a **knee to the body**.
+- **Standing over him:** the one on top can **STAND** up out of the position. The other one stays on his back with the feet up and can **UP-KICK** (a diving man can be knocked out by it), or stand up; the standing man can **DIVE IN** back into the guard.
+- **Two new holds** with the grip battle: the **arm-triangle** (side control with LEVEL, or half guard) and the **americana** (side control). The submission class teaches all seven holds.
+- **The CPU** uses all of it: it passes, shrimps, sweeps, walks up the fence, stands up, drags you back down, up-kicks, dives in, knees from side control and goes for the new holds.
+- **The help line** at the bottom of the screen says what to do in each new position, on top and underneath (for example "HALF GUARD — TAP ARM TRIANGLE, OR PASS TO SIDE CONTROL").
+- **Version 0.12.0 (12).**
+
+### First run (Build 012)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-012/ground-game`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 012)**, then Play. Take him down (GRAB), then PASS a few times: half guard, side control, mount. For the new holds: **TRAINING CAMP > SUBMISSION CLASS**, which now teaches all seven.
+
+Phone builds are made as for Build 005 below, with the `build-012/ground-game` branch and `Builds/Build012/`, but none was made for this build.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on two scratch copies of the project: 545 checks in the two halves of the suite (354 and 191), and both halves again with the free area of an iPhone with a notch;
+- the Build 012 labs (65 checks), with the phone's render profile (run before the last fixes to the names under ROUND 1 and the SLIP flick, which they do not touch; the suite and the robot ran on the final code):
+  - every fighter of the roster (14 pairs) in half guard (at rest and punching), side control (at rest, with an elbow and with a knee), on the way up the fence, on the back with the feet up and with the up-kick, measured on the skin: no skin more than 4.6 cm into the mat (shins 5), both bodies on the mat, and no more than 6 cm of one body in the other;
+  - all seven holds make him tap, and all seven fit every skin of the roster;
+  - the rules of the ground game, from PASS one step at a time to the up-kick into a dive, and the CPU fights, with the numbers in `CHANGELOG.md`;
+  - the submission class: 28 of 28 players who do what the screen says learn all seven holds (72 s on average, 76 s the slowest), and by touch on a phone (77 s) and a tablet (68 s) and with a keyboard (73 s) there is a line and a gold button at every step;
+- the pictures were looked at: half guard, side control (at rest, punching, the elbow and the knee), the wall-walk, the technical stand-up and the drag, on the back with the up-kick and the dive, the pass ladder, the escapes, the americana and the arm-triangle;
+- a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: settings, all four touch layouts, the three presets, a fight to the finish with its replay, a title fight with a round break, a watched fight, the submission class (all seven holds in 85 s), an armbar cranked to the tap and a rear-naked choke fought off, training, a career up to its first fight, six fights in a row and 130 seconds of random taps: 244 checks passed, with no error, T-pose or jump, and no words over words. Its first run had found a title fight's two long names under KICK (fixed above). Run alone on the PC, it counted 10 frames over 70 ms, the longest 226 ms as a walkout begins (Build 011: 19). Its last run, with the same game, counted more, all in five minutes in the middle of the run: something else on the PC was likely busy then (not proven). A CPU wins a grip battle now and then against every tap on the gold (it did in two of its runs, and once in Build 010): the robot then tries again, as a player would.
+
+Not verified: interactive Play on your machine, and anything on a phone (no APK or IPA was built for this build).
 
 ## Build 011 — Damage & Share
 After the Build 011 plan you approved. You took the referee and the doctor out of this build (both are in `Docs/Backlog.md` for later) and asked for no APK or IPA this time. The full list is in `CHANGELOG.md`.

@@ -43,7 +43,10 @@ namespace TBC.Octagon
         public float timer, breakMeter, lastStrike, pressCage;
     }
 
-    public enum GroundPosition { Guard, Mount, Back } // Build 008: Back = rear mount, both face the same way, the bottom one face down
+    // Build 008: Back = rear mount, both face the same way, the bottom one face down. Build 012: half guard (the top fighter's leg caught between
+    // the other one's legs), side control (across the chest, at a right angle) and the wall-walk (back on his feet up the fence, the other one
+    // holding on: it ends in a clinch against the cage)
+    public enum GroundPosition { Guard, Mount, Back, HalfGuard, SideControl, WallWalk }
 
     public sealed class GroundState
     {
@@ -70,6 +73,15 @@ namespace TBC.Octagon
         /// <summary>Build 008: when (timer) the mounted fighter turned away to escape (-1 = not now): for a moment the back is there to take.
         /// backTime = when the back was taken (-1 = never), so the change can be drawn.</summary>
         public float turnAway = -1, backTime = -1;
+        /// <summary>Build 012: the side of the one underneath the top fighter has gone to in half guard and side control (+1 = the side
+        /// RightOf(axis) points to, -1 the other), when the position last changed (timer, -1 = never) and what it was before, so the poses
+        /// can go from the one into the other. In the wall-walk: the way out through the fence behind him.</summary>
+        public int side = 1;
+        public float posTime = -1;
+        public GroundPosition was;
+        public Vector3 fence;
+        /// <summary>Build 012: in a sweep, the side the half guard was on before it (the pose starts from it).</summary>
+        public int oldSide = 1;
 
         /// <summary>For the replay.</summary>
         public GroundState Copy() => (GroundState)MemberwiseClone();
@@ -276,6 +288,7 @@ namespace TBC.Octagon
             if (s.mode == FighterMode.Submission) { LetGo(s, g); return; } // Build 008: the bell ends a hold
             bool mat = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown, top = s.role == GrappleRole.Top;
             if (s.mode == FighterMode.Knockdown) { s.role = GrappleRole.None; return; } // saved by the bell: they finish the fall, then get up (WalkOff)
+            if (s.mode == FighterMode.OnBack) { SetMode(s, FighterMode.GetUp, 1.2f); s.offMat = GrappleRole.Bottom; s.role = GrappleRole.None; return; } // Build 012: off the back
             if (mat)
             {
                 SetMode(s, FighterMode.GetUp, top ? .8f : 1.5f);
@@ -395,6 +408,7 @@ namespace TBC.Octagon
             Step(f[0], ca, f[1]);
             Step(f[1], cb, f[0]);
             LessonStep();
+            if (dragLeft > 0f) dragLeft -= Dt; // Build 012: the moment in which the one getting up can be dragged back down
 
             if (hold != null) HoldStep();
             else if (clinch != null) ClinchStep();
@@ -473,6 +487,8 @@ namespace TBC.Octagon
             if (hold != null && s.mode == FighterMode.Submission) { HoldInput(s, c, o); return; }
             if (clinch != null && (s.mode == FighterMode.Clinch)) { ClinchInput(s, c, o); return; }
             if (ground != null && (s.mode == FighterMode.Ground)) { GroundInput(s, c, o); return; }
+            if (s.mode == FighterMode.OnBack) { OnBackInput(s, c, o); return; } // Build 012
+            if (s.mode == FighterMode.GetUp && c.grapple && CanDrag(s)) { DragDown(s, o); return; } // Build 012: he is getting up: GRAB drags him back down
             if (s.mode == FighterMode.Knockdown || s.mode == FighterMode.KO || s.mode == FighterMode.Takedown ||
                 s.mode == FighterMode.GetUp || s.mode == FighterMode.Victory || s.mode == FighterMode.Submission)
             {
@@ -729,7 +745,8 @@ namespace TBC.Octagon
             if (Training || m == null || m.Level != StrikeLevel.Head || !timed) return 0f;
             var r = data.rules;
             bool knee = m.Path == StrikePath.Knee;
-            float p = intoShot && knee ? r.flashShotKnee : IsSpecial(m) ? r.flashSpecial : m.IsKick || knee ? r.flashKick : r.flashPunch;
+            float p = intoShot && knee ? r.flashShotKnee : m.id == "up_kick" ? (intoShot ? r.flashUpKick : r.flashUpKick * .3f) // Build 012: he dived onto it
+                    : IsSpecial(m) ? r.flashSpecial : m.IsKick || knee ? r.flashKick : r.flashPunch;
             if (m.id == "jab" || m.id == "short_punch") p *= .35f; // a jab hardly ever switches the lights off
             p *= scale;
             p *= 1f + .8f * (1f - o.stamina / Mathf.Max(1f, o.maxStamina)); // tired fighters go out easier
@@ -944,13 +961,14 @@ namespace TBC.Octagon
             var a = f[0]; var b = f[1];
             Vector3 d = CombatGeometry.Flat(b.pos - a.pos);
             float dist = d.magnitude, min = .60f * (a.Scale + b.Scale) * .5f;
-            bool down = a.IsDown != b.IsDown;
-            if (down) min *= 1.6f; // Build 007: the one standing stays off the legs of the one lying there, who doesn't slide
+            bool aDown = a.IsDown || a.mode == FighterMode.OnBack, bDown = b.IsDown || b.mode == FighterMode.OnBack; // Build 012: on his back, feet up
+            bool down = aDown != bDown;
+            if (down) min *= a.mode == FighterMode.OnBack || b.mode == FighterMode.OnBack ? 1.85f : 1.6f; // Build 007: the one standing stays off the legs of the one lying there, who doesn't slide (Build 012: in front of the raised feet)
             if (dist < min)
             {
                 Vector3 n = dist > 1e-4f ? d / dist : a.Forward;
                 float push = Mathf.Min((min - dist) * .5f, (down ? .9f : 3f) * Dt); // soft: never snaps bodies apart (and off a fallen fighter's legs at a step's pace, not a shove of 30 cm)
-                a.pos -= n * (down ? a.IsDown ? 0 : push * 2 : push); b.pos += n * (down ? b.IsDown ? 0 : push * 2 : push);
+                a.pos -= n * (down ? aDown ? 0 : push * 2 : push); b.pos += n * (down ? bDown ? 0 : push * 2 : push);
                 float va = Vector3.Dot(a.vel, n), vb = Vector3.Dot(b.vel, n);
                 if (va > 0) a.vel -= n * va;
                 if (vb < 0) b.vel -= n * vb;
@@ -1355,6 +1373,7 @@ namespace TBC.Octagon
                 StartTakedown(s, o, false, -25f, true, "POUNCES!");
                 return true;
             }
+            if (o.mode == FighterMode.OnBack) return d < DiveRange && Dive(s, o); // Build 012: on his back with the feet up: dive in past them
             if (d < 1.05f && !level)
             {
                 if (s.stamina < 6) return false;
@@ -1490,7 +1509,7 @@ namespace TBC.Octagon
             var level = ground != null && s.strikeBody ? StrikeLevel.Body : m.Level;
             bool covering = ground != null ? (o.role == GrappleRole.Bottom && LastBlockHeld(o) && level == StrikeLevel.Head) : LastBlockHeld(o);
             float dmg = m.damage * PowerMult(s, m) * mult * KoBoost;
-            if (ground != null && s.role == GrappleRole.Top) dmg *= ground.position == GroundPosition.Mount ? 1.25f : ground.position == GroundPosition.Back ? 1.05f : .75f; // closed guard limits posture
+            if (ground != null && s.role == GrappleRole.Top) dmg *= TopPower(ground.position); // closed guard limits posture; Build 012: half guard and side control in between
             if (ground != null && s.role == GrappleRole.Bottom) dmg *= .45f; // no base to punch from off the back
             if (level == StrikeLevel.Head) dmg /= Chin(o);
             if (covering) dmg *= level == StrikeLevel.Head ? .45f : .7f;
@@ -1543,7 +1562,11 @@ namespace TBC.Octagon
             s.stats.takedownAttempts++;
             float chance = .32f * s.style.takedown / Mathf.Max(.4f, o.style.sprawl) + (o.stamina < 25 ? .2f : 0) + (clinch.pressCage > .5f ? .1f : 0);
             if (time - o.lastHitTime < .6f && !o.lastHitBlocked) chance += .15f;
-            if (Teaching || Rand < Mathf.Clamp(chance, .1f, .85f)) { clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!", .25f); }
+            if (Teaching || Rand < Mathf.Clamp(chance, .1f, .85f))
+            {
+                clinch = null; StartTakedown(s, o, true, 0f, false, "TRIP TAKEDOWN!", .25f);
+                if (Teaching) s.grappleCooldown = 0f; // Build 012: in the class PASS is ready (and gold) the moment they are down
+            }
             else { clinch.breakMeter += 25; neckWindow[o.index] = 1.1f; Emit(FightEventType.Callout, o.index, text: "TRIP DEFENDED"); } // his head came down: the neck is there
         }
 
@@ -1560,6 +1583,7 @@ namespace TBC.Octagon
 
         void ResolveShoot(FighterState s, FighterState o, float d)
         {
+            if (o.mode == FighterMode.OnBack && d < 1.6f) { StartTakedown(s, o, false, 0f, true, "DIVES IN!", lying: true); return; } // Build 012: past the feet, into the guard
             if (o.mode == FighterMode.Sprawl)
             {
                 float stuff = .55f + .25f * (o.style.sprawl - s.style.takedown) + (o.modeTime < .25f ? .15f : 0f);
@@ -1607,7 +1631,8 @@ namespace TBC.Octagon
 
         /// <param name="grip">Where in the recording the takedown starts (0..1): out of the clinch they are already holding on.</param>
         /// <param name="turning">A reversal on the mat: nobody is taken down.</param>
-        void StartTakedown(FighterState top, FighterState bottom, bool slam, float escapeStart, bool fromKnockdown, string text, float grip = 0f, bool turning = false)
+        /// <param name="lying">Build 012: the one taken down is already lying there (on the back with the feet up, or only just getting up).</param>
+        void StartTakedown(FighterState top, FighterState bottom, bool slam, float escapeStart, bool fromKnockdown, string text, float grip = 0f, bool turning = false, bool lying = false)
         {
             Vector3 axis = CombatGeometry.Flat(bottom.pos - top.pos);
             if (axis.sqrMagnitude < 1e-4f) axis = top.Forward;
@@ -1616,7 +1641,7 @@ namespace TBC.Octagon
             float lasts = .62f, rush = 0, far = Distance;
             bool driven = !fromKnockdown && !turning;
             if (driven) { lasts = DriveSeconds; mid = bottom.pos + axis * (DriveLength * bottom.Scale - .30f); }
-            bool lies = fromKnockdown && bottom.modeTime > .35f; // already going down: straight into the guard from there
+            bool lies = lying || fromKnockdown && bottom.modeTime > .35f; // already going down: straight into the guard from there
             if (fromKnockdown)
             {
                 // Build 007: the top fighter goes to the body, not the other way round. The head points away from where the blow came from.
@@ -1659,11 +1684,13 @@ namespace TBC.Octagon
         void Reverse(FighterState s, FighterState o)
         {
             bool roll = ground.position == GroundPosition.Mount;
+            bool half = ground.position == GroundPosition.HalfGuard; int oldSide = ground.side; // Build 012: a sweep from half guard
             Vector3 axis = ground.axis, side = CombatGeometry.RightOf(axis), from = s.pos;
             Emit(FightEventType.Sweep, s.index, o.index, text: roll ? "BRIDGE AND ROLL!" : "SWEEP!");
             StartTakedown(s, o, false, 0f, false, null, 0f, true);
             var g = ground;
-            g.turnedFrom = roll ? GroundPosition.Mount : GroundPosition.Guard;
+            g.turnedFrom = roll ? GroundPosition.Mount : half ? GroundPosition.HalfGuard : GroundPosition.Guard;
+            g.oldSide = oldSide;
             g.oldAxis = axis; g.oldBot = from;
             g.turnTo = side * (Vector3.Dot(side, from) > 0 ? -1f : 1f);
             g.axis = roll ? axis : -axis; // bumped over backwards the head points the other way, rolled over the side it does not
@@ -1700,40 +1727,48 @@ namespace TBC.Octagon
                 if (s.moveTime >= s.TotalTime) { s.move = null; s.tipValid = false; }
                 return;
             }
+            // Build 012: walking up the fence nobody strikes; the one on top can only try to drag him back down
+            if (g.position == GroundPosition.WallWalk)
+            {
+                if (top && c.grapple && s.grappleCooldown <= 0f) DragOffFence(s, o);
+                return;
+            }
             if (top)
             {
                 // Build 007: punches and elbows come off either hand (jab/hook = lead, cross/uppercut = rear), so ground and pound
                 // reads left-right like the real thing; holding LEVEL sends punches to the body (stamina, not the head).
+                // Build 012: from side control LOW KICK is a knee to the body
                 MoveDef m = null; int hand = 0;
+                bool knee = c.lowKick && g.position == GroundPosition.SideControl;
                 if (c.jab || c.cross) { m = data.Move("ground_punch"); hand = c.jab ? (int)s.LeadSide : -(int)s.LeadSide; }
                 else if (c.hook || c.uppercut) { m = data.Move("ground_elbow"); hand = c.hook ? (int)s.LeadSide : -(int)s.LeadSide; }
-                if (m != null && StartGroundStrike(s, m, hand, c.level && m.Path == StrikePath.GroundPunch, g)) return;
-                // Build 008: SUB (the kick): the armbar from the mount, the rear-naked choke from the back
-                if ((c.kick || c.lowKick) && TrySub(s, o, c.level)) return;
+                else if (knee) m = data.Move("ground_knee");
+                if (m != null && StartGroundStrike(s, m, hand, knee || c.level && m.Path == StrikePath.GroundPunch, g)) return;
+                // Build 008: SUB (the kick): the armbar from the mount, the rear-naked choke from the back; Build 012: the americana from side
+                // control (with LEVEL the arm-triangle), the arm-triangle from half guard
+                if ((c.kick || c.lowKick && !knee) && TrySub(s, o, c.level)) return;
                 // Build 008: the mounted fighter turned away to escape: GRAB now takes the back
                 if (c.grapple && g.position == GroundPosition.Mount && g.turnAway >= 0) { TakeBack(s, o); return; }
-                if (c.grapple && s.grappleCooldown <= 0 && g.position == GroundPosition.Guard)
+                // Build 012: PASS one step at a time: guard, half guard, side control, mount
+                if (c.grapple && s.grappleCooldown <= 0 && (g.position == GroundPosition.Guard || g.position == GroundPosition.HalfGuard || g.position == GroundPosition.SideControl))
                 {
-                    s.grappleCooldown = 1.5f;
-                    s.stamina = Mathf.Max(0, s.stamina - 8);
-                    float chance = .35f * s.style.ground / Mathf.Max(.4f, o.style.ground) + (o.daze > 50 ? .25f : 0);
-                    if (Teaching || Rand < chance)
-                    {
-                        g.position = GroundPosition.Mount; g.escape = Mathf.Min(g.escape, 0); g.passTime = g.timer;
-                        Emit(FightEventType.GroundPass, s.index, o.index, text: "FULL MOUNT!");
-                    }
-                    else Emit(FightEventType.Callout, o.index, text: "PASS BLOCKED");
+                    Pass(s, o);
                     return;
                 }
-                if (c.slip) { EndGround("STANDS UP"); return; }
+                if (c.slip)
+                {
+                    // Build 012: he stands up out of it; the one underneath stays down with the feet up (from the back both get up)
+                    if (g.position == GroundPosition.Back) EndGround("STANDS UP"); else StandOver(s, o);
+                    return;
+                }
             }
             else
             {
                 // Build 007: fight off the back. From closed guard the bottom fighter can throw short punches and elbows up at
                 // the top fighter (a fraction of their standing power: no base to punch from), which also stalls the pound.
-                // Build 008: SUB (the kick) off the back: the triangle, or with LEVEL held the kimura
+                // Build 008: SUB (the kick) off the back: the triangle, or with LEVEL held the kimura (Build 012: from half guard the kimura)
                 if ((c.kick || c.lowKick) && TrySub(s, o, c.level)) return;
-                if (g.position == GroundPosition.Guard && (c.jab || c.cross || c.hook || c.uppercut))
+                if ((g.position == GroundPosition.Guard || g.position == GroundPosition.HalfGuard) && (c.jab || c.cross || c.hook || c.uppercut))
                 {
                     bool elbow = c.hook || c.uppercut;
                     var m = data.Move(elbow ? "clinch_elbow" : "short_punch");
@@ -1741,7 +1776,7 @@ namespace TBC.Octagon
                     if (m != null && StartGroundStrike(s, m, hand, false, g)) return;
                 }
                 float ratio = s.style.ground / Mathf.Max(.4f, o.style.ground);
-                float posMult = g.position == GroundPosition.Mount ? .5f : g.position == GroundPosition.Back ? .55f : 1f;
+                float posMult = EscapeRate(g.position);
                 if (c.slip)
                 {
                     g.escape += 13f * ratio * posMult; g.effort = 1f;
@@ -1752,27 +1787,33 @@ namespace TBC.Octagon
                         Emit(FightEventType.TurnAway, s.index, o.index, text: "TURNS AWAY!");
                     }
                 }
-                if (c.move.y < -.5f) g.escape += 7f * ratio * posMult * Dt;
-                if (c.grapple && s.grappleCooldown <= 0 && g.position == GroundPosition.Back)
+                if (c.move.y < -.5f)
                 {
-                    // from under the back there is no sweep: GRAB is a hard burst to turn in and get out
+                    g.escape += 7f * ratio * posMult * Dt;
+                    // Build 012: in the guard he scoots on his back toward the fence behind him, to walk up it
+                    if (g.position == GroundPosition.Guard || g.position == GroundPosition.HalfGuard) g.mid = ClampInside(g.mid + g.axis * (ScootSpeed * Dt), CageApothem - .95f);
+                }
+                if (c.grapple && s.grappleCooldown <= 0 && (g.position == GroundPosition.Back || g.position == GroundPosition.SideControl))
+                {
+                    // from under the back there is no sweep: GRAB is a hard burst to turn in and get out (Build 012: under side control, a frame
+                    // on the neck and a shrimp)
                     s.grappleCooldown = 1.2f;
                     s.stamina = Mathf.Max(0, s.stamina - 7);
-                    g.escape += 18f * ratio; g.effort = 1f;
+                    g.escape += 18f * ratio * (g.position == GroundPosition.SideControl ? .85f : 1f); g.effort = 1f;
                 }
                 else if (c.grapple && s.grappleCooldown <= 0)
                 {
                     s.grappleCooldown = 1.6f;
                     s.stamina = Mathf.Max(0, s.stamina - 8);
                     g.effort = 1f;
-                    float chance = (g.position == GroundPosition.Guard ? .22f : .12f) * ratio + (o.stamina < 20 ? .15f : 0);
+                    float chance = (g.position == GroundPosition.Guard ? .22f : g.position == GroundPosition.HalfGuard ? .20f : .12f) * ratio + (o.stamina < 20 ? .15f : 0);
                     if (Rand < chance)
                     {
                         Reverse(s, o);
                         return;
                     }
                 }
-                if (g.escape >= 100) EndGround(g.position == GroundPosition.Mount ? "ESCAPED THE MOUNT" : g.position == GroundPosition.Back ? "ESCAPED THE BACK" : "BACK TO THE FEET");
+                if (g.escape >= 100) BottomEscapes(s, o);
             }
         }
 
@@ -1824,16 +1865,25 @@ namespace TBC.Octagon
             {
                 g.turnAway = -1;
                 if (g.position == GroundPosition.Mount && !Teaching) g.escape += 30f;
-                if (g.escape >= 100) { EndGround("ESCAPED THE MOUNT"); return; }
+                if (g.escape >= 100) { BottomEscapes(f[1 - g.top], f[g.top]); return; } // Build 012: out from under the mount to half guard
             }
             g.escape = Mathf.Max(g.fromKnockdown ? -25 : 0, g.escape - 4f * Dt);
             if (!g.fromKnockdown && g.escape < 0) g.escape = Mathf.Min(0, g.escape + 10f * Dt);
             lastBlock[0] = blockPrev[0]; lastBlock[1] = blockPrev[1];
             var top = f[g.top]; var bot = f[1 - g.top];
+            if (g.position != GroundPosition.WallWalk) top.upright = bot.upright = 0f;
+            else
+            {
+                // Build 012: up the fence (it ends in the clinch)
+                if (top.mode == FighterMode.Ground) { top.roundControl += Dt; top.stats.controlTime += Dt; }
+                WallWalkStep(g, top, bot);
+                return;
+            }
             Vector3 botTarget = g.mid + g.axis * .30f;
             // Build 007: in closed guard the top fighter kneels right in the bottom fighter's hips (was .44 m back, which left
-            // the legs unable to wrap and the top fighter looking like he knelt beside the man, not in his guard)
-            Vector3 topTarget = g.position == GroundPosition.Mount ? botTarget + g.axis * .10f : g.position == GroundPosition.Back ? botTarget + g.axis * .14f : botTarget - g.axis * .22f;
+            // the legs unable to wrap and the top fighter looking like he knelt beside the man, not in his guard). Build 012: half guard a
+            // little to the side, side control beside the chest (TopSpot)
+            Vector3 topTarget = TopSpot(g, botTarget, g.position);
             float k = 1f - Mathf.Exp(-(top.mode == FighterMode.Takedown ? 7f : 12f) * Dt);
             if (g.driven && top.mode == FighterMode.Takedown)
             {
@@ -1848,7 +1898,8 @@ namespace TBC.Octagon
             }
             top.vel = bot.vel = Vector3.zero;
             float yawTop = Mathf.Atan2(g.axis.x, g.axis.z);
-            top.yaw = Mathf.LerpAngle(top.yaw * Mathf.Rad2Deg, yawTop * Mathf.Rad2Deg, k) * Mathf.Deg2Rad;
+            Vector3 faces = TopFacing(g, g.position); // Build 012: across the body in side control
+            top.yaw = Mathf.LerpAngle(top.yaw * Mathf.Rad2Deg, Mathf.Atan2(faces.x, faces.z) * Mathf.Rad2Deg, k) * Mathf.Deg2Rad;
             bot.yaw = Mathf.LerpAngle(bot.yaw * Mathf.Rad2Deg, (yawTop + (g.position == GroundPosition.Back ? 0f : Mathf.PI)) * Mathf.Rad2Deg, k) * Mathf.Deg2Rad; // Build 008: face down under the back, both face the same way
             if (top.mode == FighterMode.Ground) { top.roundControl += Dt; top.stats.controlTime += Dt; }
             if (g.timer - g.lastStrike > data.rules.groundRefStandUp && top.mode == FighterMode.Ground && !Teaching) EndGround("REFEREE STANDS THEM UP");

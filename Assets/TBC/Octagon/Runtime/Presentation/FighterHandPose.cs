@@ -361,6 +361,8 @@ namespace TBC.Octagon
                     l = r = HandPose.Open; break;            // hands down on the shooter's back
                 case FighterMode.Ground:
                     l = r = s.role == GrappleRole.Bottom ? HandPose.GuardFist : HandPose.GrappleGrip; break;
+                case FighterMode.OnBack:
+                    l = r = HandPose.GuardFist; break;       // Build 012: on the back, hands up by the face
                 case FighterMode.Attack:
                 {
                     var m = s.move;

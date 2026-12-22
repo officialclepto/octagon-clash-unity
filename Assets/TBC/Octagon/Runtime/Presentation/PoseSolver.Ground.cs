@@ -81,7 +81,21 @@ namespace TBC.Octagon
 
         static float ShrimpSide(GroundState g) => ((int)(g.timer * .7f) & 1) == 0 ? 1f : -1f;
 
-        static BottomBody BottomOf(GroundState g, FighterState bot, Vector3 B, float mountK)
+        /// <summary>Build 012: in half guard, where the top fighter's trapped knee and ankle are: the leg goes back between the other one's legs, the
+        /// knee on the mat behind the hips and the shin along the mat. From the top fighter's hips between the strikes (TopOf) and his own leg lengths,
+        /// as his poser kneels on them, so the other one's legs lock round the leg where it is drawn.</summary>
+        static void TrappedLeg(GroundState g, Vector3 rest, in Proportions PT, float st, out Vector3 knee, out Vector3 ankle)
+        {
+            Vector3 up = Vector3.up, axis = g.axis, passed = CombatGeometry.RightOf(axis) * g.side;
+            float T = PT.thigh, kneeUp = .072f * st, ankleUp = .105f * st, hipUp = Mathf.Min(rest.y, kneeUp + T * .82f); // (as GroundLayout's half guard)
+            // a little short of full reach: a punch carries the hips forward, away from this knee, and a leg drawn at full stretch had nothing left
+            float reach = .92f * Mathf.Sqrt(Mathf.Max(0f, T * T - (hipUp - kneeUp) * (hipUp - kneeUp)));
+            Vector3 hip = CombatGeometry.Flat(rest) - passed * PT.hipHalf;
+            knee = hip + (-axis * .92f - passed * .38f).normalized * reach + up * kneeUp;
+            ankle = CombatGeometry.Flat(knee) - axis * Mathf.Sqrt(Mathf.Max(.01f, PT.shin * PT.shin - (kneeUp - ankleUp) * (kneeUp - ankleUp))) + up * ankleUp;
+        }
+
+        static BottomBody BottomOf(GroundState g, FighterState bot, Vector3 B, float mountK, float half = 0f)
         {
             Vector3 up = Vector3.up, axis = g.axis, side = CombatGeometry.RightOf(axis);
             float sb = bot.Scale, cover = bot.blockHeld ? 1f : 0f, effort = g.effort;
@@ -90,7 +104,7 @@ namespace TBC.Octagon
             BackOf(bot.def, out float backHips, out float backChest);
             float curl = cover * .02f;
             if (bot.move != null) { StrikePhase(bot, out float bc, out float bd, out float br); curl += Mathf.Max(bc * .4f, bd) * (1f - br) * Mathf.Lerp(.10f, .05f, mountK); }
-            b.pelvis = B + up * ((backHips + Mathf.Lerp(.015f, 0f, mountK)) * sb) - axis * (.02f * sb);
+            b.pelvis = B + up * ((backHips + Mathf.Lerp(.015f, 0f, Mathf.Max(mountK, half))) * sb) - axis * (.02f * sb); // Build 012: in half guard flat on the mat
             b.chest = B + axis * (.39f * sb) + up * ((backChest + curl) * sb);
             b.head = b.chest + axis * (.19f * sb) + up * ((.09f + cover * .04f) * sb);
             if (effort > 0f)
@@ -112,7 +126,7 @@ namespace TBC.Octagon
             return b;
         }
 
-        static TopBody TopOf(GroundState g, FighterState top, FighterState bot, Vector3 B, BottomBody b, float shoulderHalf, float mountK)
+        static TopBody TopOf(GroundState g, FighterState top, FighterState bot, Vector3 B, BottomBody b, float shoulderHalf, float mountK, float half = 0f)
         {
             Vector3 up = Vector3.up, axis = g.axis, side = CombatGeometry.RightOf(axis);
             float st = top.Scale, sb = bot.Scale;
@@ -128,8 +142,13 @@ namespace TBC.Octagon
             // ---- guard: kneeling in the hips, knees wide, toes tucked behind
             Vector3 gUp = B - axis * (.16f * sb + .06f * st) + up * (.47f * st);
             Vector3 gDown = B - axis * (.10f * sb + .14f * st) + up * (.42f * st);
+            // Build 012: half guard: one leg past his, so the hips are nearer his and over to the passed side, lower, the chest down on his
+            Vector3 passed = side * g.side;
+            gUp += (axis * (.08f * sb) + passed * (.10f * sb) - up * (.03f * st)) * half;
+            gDown += (axis * (.10f * sb) + passed * (.09f * sb) - up * (.06f * st)) * half;
             Vector3 gPelvis = Vector3.Lerp(gDown, gUp, posture);
-            Vector3 gChest = Vector3.Lerp(gPelvis + up * (.20f * st) + axis * (.38f * st), gPelvis + up * (.385f * st) + axis * (.23f * st), posture);
+            Vector3 gChest = Vector3.Lerp(gPelvis + up * ((.20f - .05f * half) * st) + axis * ((.38f + .05f * half) * st) - passed * (.04f * half * st),
+                                          gPelvis + up * (.385f * st) + axis * (.23f * st), posture);
             // ---- mount: sitting on the belly, knees beside the ribs
             Vector3 mPelvis = B + axis * (.17f * sb) + up * (.30f * sb + .03f * st);
             Vector3 mChest = Vector3.Lerp(mPelvis + up * (.30f * st) + axis * (.30f * st), mPelvis + up * (.44f * st) + axis * (.05f * st), posture);
@@ -176,17 +195,28 @@ namespace TBC.Octagon
         }
 
         /// <param name="B">Where the bottom fighter's hips are: everything else is built around them.</param>
+        /// <summary>Once a frame on the mat: how long ago this fighter was last hit (the head snaps back, and comes up again).</summary>
+        void SeeHits(FighterState s, float dt) // (Build 012: every frame, so a punch taken standing is old news on the mat)
+        {
+            if (s.lastHitTime != seenHitTime) { seenHitTime = s.lastHitTime; hitAge = 0; } else hitAge += dt;
+        }
+
+        /// <param name="mountOverride">Build 012: how far into the mount (0 guard, 1 mount; below 0: from the pass, as Build 007 drew it).</param>
+        /// <param name="half">Build 012: half guard (1): one of the top fighter's legs is trapped between the other one's, the other knee is past them.</param>
         void GroundLayout(FighterState s, FighterState o, GroundState g, Vector3 B, float dt, out Vector3 pelvis, out Vector3 chest, out Vector3 head,
             out Vector3 handL, out Vector3 handR, out Vector3 footL, out Vector3 footR,
-            out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR)
+            out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR, float mountOverride = -1f, float half = 0f)
         {
             Vector3 up = Vector3.up, axis = g.axis, side = CombatGeometry.RightOf(axis);
             bool isTop = s.index == g.top;
             var topF = isTop ? s : o; var botF = isTop ? o : s;
-            if (s.lastHitTime != seenHitTime) { seenHitTime = s.lastHitTime; hitAge = 0; } else hitAge += dt;
-            float mountK = g.position == GroundPosition.Mount ? (g.passTime >= 0 ? CombatGeometry.Smooth(Mathf.Clamp01((g.timer - g.passTime) / PassSeconds)) : 1f) : 0f;
-            var b = BottomOf(g, botF, B, mountK);
-            var t = TopOf(g, topF, botF, B, b, P.shoulderHalf, mountK);
+            float mountK = mountOverride >= 0f ? mountOverride
+                         : g.position == GroundPosition.Mount ? (g.passTime >= 0 ? CombatGeometry.Smooth(Mathf.Clamp01((g.timer - g.passTime) / PassSeconds)) : 1f) : 0f;
+            var b = BottomOf(g, botF, B, mountK, half);
+            var t = TopOf(g, topF, botF, B, b, P.shoulderHalf, mountK, half);
+            Vector3 passed = side * g.side; // Build 012: the side his free knee went past to (half guard)
+            Vector3 trapKnee = default, trapAnkle = default;
+            if (half > 0f) TrappedLeg(g, t.rest, isTop ? P : rival != null ? rival.P : Proportions.Default(topF.Scale), topF.Scale, out trapKnee, out trapAnkle);
             float sc = s.Scale;
             groundTwist = 0;
             hasLook = true; hasFootPose = true;
@@ -233,12 +263,26 @@ namespace TBC.Octagon
                 }
                 // kneeling with this body's own legs: knees and feet on the mat, beside the hips in guard and by the ribs in mount. A strike or a bridge
                 // carries the hips over the planted knees. (Fixed offsets left short legs kneeling 12 cm up in the air.)
-                float T = P.thigh, kneeUp = Mathf.Lerp(.064f, .055f, mountK) * sc, ankleUp = Mathf.Lerp(.10f, .03f, mountK) * sc, hipUp = Mathf.Min(t.rest.y, kneeUp + T * .985f);
+                float T = P.thigh, kneeUp = Mathf.Lerp(.064f, .055f, mountK) * sc, ankleUp = Mathf.Lerp(.10f, .03f, mountK) * sc,
+                      hipUp = Mathf.Min(t.rest.y, kneeUp + T * Mathf.Lerp(.985f, .82f, half)); // Build 012: low in half guard, the free knee forward by his waist
+                                                                                                 // (short thighs hung straight down from the hip, into his leg)
                 float thighOut2 = Mathf.Max(0f, T * T - (hipUp - kneeUp) * (hipUp - kneeUp)), shinOut = Mathf.Sqrt(Mathf.Max(.01f, P.shin * P.shin - (kneeUp - ankleUp) * (kneeUp - ankleUp)));
                 Vector3 seat = CombatGeometry.Flat(t.rest), hip = side * P.hipHalf;
                 Vector3 dirR = Vector3.Lerp(axis * .65f + side * .76f, axis * .80f + side * .60f, mountK).normalized, dirL = dirR - side * (2f * Vector3.Dot(dirR, side));
+                if (half > 0f)
+                {
+                    // Build 012: half guard: the free knee down beside his hip, a little in front of the hips
+                    Vector3 free = (axis * .80f + passed * .60f).normalized;
+                    if (g.side > 0) dirR = Vector3.Lerp(dirR, free, half).normalized; else dirL = Vector3.Lerp(dirL, free, half).normalized;
+                }
                 Vector3 kneeL = seat - hip + dirL * Mathf.Sqrt(thighOut2) + up * kneeUp, kneeR = seat + hip + dirR * Mathf.Sqrt(thighOut2) + up * kneeUp;
                 Vector3 ankleL = CombatGeometry.Flat(kneeL) - axis * shinOut + up * ankleUp, ankleR = CombatGeometry.Flat(kneeR) - axis * shinOut + up * ankleUp;
+                if (half > 0f)
+                {
+                    // the trapped leg goes back between his legs: the knee on the mat behind the hips, the shin along the mat, his legs locked round it
+                    if (g.side > 0) { kneeL = Vector3.Lerp(kneeL, trapKnee, half); ankleL = Vector3.Lerp(ankleL, trapAnkle, half); }
+                    else { kneeR = Vector3.Lerp(kneeR, trapKnee, half); ankleR = Vector3.Lerp(ankleR, trapAnkle, half); }
+                }
                 float HipOver(Vector3 h, Vector3 knee) => kneeUp + Mathf.Sqrt(Mathf.Max(.09f * T * T, T * T - CombatGeometry.Flat(h - knee).sqrMagnitude));
                 pelvis.y = (HipOver(pelvis - hip, kneeL) + HipOver(pelvis + hip, kneeR)) * .5f + t.lift;
                 // the far knee (the right one) steps over the bottom fighter's leg during the pass
@@ -265,6 +309,17 @@ namespace TBC.Octagon
             Vector3 frameL = t.pelvis + L * (.16f * topF.Scale) - up * (.02f * sc), frameR = t.pelvis - L * (.16f * topF.Scale) - up * (.02f * sc);
             handL = Vector3.Lerp(gripL, frameL, mountK); handR = Vector3.Lerp(gripR, frameR, mountK);
             poleArmL = -up + L * .5f; poleArmR = -up - L * .5f;
+            if (half > 0f)
+            {
+                // Build 012: half guard, his chest down: an underhook on the side he passed to and a hand on his neck (reaching for his hands by the
+                // head, the arms went up by the ears and the shoulders into the mat)
+                float down = (1f - PostureUp(g, topF)) * half;
+                Vector3 underhook = t.chest + passed * (.15f * topF.Scale) + up * (.02f * sc) - axis * (.10f * sc);
+                Vector3 neck = t.head - axis * (.10f * sc) - passed * (.05f * sc) - up * (.05f * sc);
+                bool leftUnder = g.side > 0; // his left arm is on the passed side when that is +side
+                handL = Vector3.Lerp(handL, leftUnder ? underhook : neck, down); handR = Vector3.Lerp(handR, leftUnder ? neck : underhook, down);
+                poleArmL = Vector3.Lerp(poleArmL, up * .15f + L * .9f, half); poleArmR = Vector3.Lerp(poleArmR, up * .15f - L * .9f, half);
+            }
             // flinch: when the top fighter's punch is coming, the hand on that wrist lets go and comes up by the face
             if (topF.move != null && !cover)
             {
@@ -312,6 +367,22 @@ namespace TBC.Octagon
             footL = Vector3.Lerp(gFootL, mFootL, planted); footR = Vector3.Lerp(gFootR, mFootR, planted);
             poleLegL = Vector3.Lerp(up * .6f + L, up + L * .25f, planted);
             poleLegR = Vector3.Lerp(up * .6f - L, up - L * .25f, planted);
+            if (half > 0f && open < 1f)
+            {
+                // Build 012: half guard: the legs locked round his trapped leg, the outside one over the calf and the inside one under the shin
+                Vector3 calf = Vector3.Lerp(trapKnee, trapAnkle, .62f); // low on the calf: the legs straighter, the inside knee lower and back from his hips
+                Vector3 over = calf - passed * (.05f * sc) + up * (.12f * sc), under = calf + passed * (.10f * sc) - axis * (.10f * sc);
+                under.y = .045f;
+                float k = half * (1f - open);
+                // his left leg is on +side: with the passed side on +side the left leg is the inside one
+                Vector3 inL = g.side > 0 ? under : over, inR = g.side > 0 ? over : under;
+                footL = Vector3.Lerp(footL, inL, k); footR = Vector3.Lerp(footR, inR, k);
+                // the inside knee straight up, between his legs (out, it came up under his free hip; in, into his trapped thigh); the outside knee up
+                // and out over the calf
+                Vector3 poleIn = up - axis * .20f, poleOut = up - passed * .35f;
+                poleLegL = Vector3.Lerp(poleLegL, g.side > 0 ? poleIn : poleOut, k);
+                poleLegR = Vector3.Lerp(poleLegR, g.side > 0 ? poleOut : poleIn, k);
+            }
             footFwdOvL = footFwdOvR = -axis;
             footUpOvL = footUpOvR = up;
             hasFootPose = planted > .5f; // crossed ankles keep the pointed-toe default

@@ -136,6 +136,9 @@ namespace TBC.Octagon
             float twist = 0;
             footNudgeL = footNudgeR = Vector3.zero; hasKickPole = false;
             hasLook = false; hasFootPose = false; hasFront = false; // the clinch and ground layouts below set their own look target / foot pose
+            legRoot = -1f; faceUpOv = -1; flatOv = false;          // Build 012: up the fence and on the back with the feet up
+            levelHips = Vector3.zero;
+            SeeHits(s, dt);
             footL = footR = Vector3.zero;
             int kickFoot = -1; Vector3 kickTip = default;
 
@@ -263,6 +266,12 @@ namespace TBC.Octagon
                     footL = Lerp(planted[0], fl, k); footR = Lerp(planted[1], fr, k);
                 }
             }
+            else if (s.mode == FighterMode.OnBack)
+            {
+                // Build 012: on his back with the feet up, the other one standing over him
+                OnBackTargets(s, o, dt, out pelvis, out chest, out head, out handL, out handR, out footL, out footR, out poleArmL, out poleArmR, out poleLegL, out poleLegR);
+                plantFeet = false; twist = 0f; kickFoot = -1; flatOv = true;
+            }
             else if (lying > .001f)
             {
                 Vector3 side = CombatGeometry.RightOf(fallDir);
@@ -305,7 +314,7 @@ namespace TBC.Octagon
             if (!smoothInit) { sPelvis = pelvis; sChest = chest; sHead = head; sHandL = handL; sHandR = handR; sFootL = footL; sFootR = footR; smoothInit = true; }
             bool exactL = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) < 0;
             bool exactR = s.mode == FighterMode.Attack && s.move != null && !s.move.IsKick && CombatGeometry.LimbSide(s, s.move.Limb) > 0;
-            if (groundMode || s.mode == FighterMode.Clinch) { exactL |= s.move != null; exactR |= s.move != null; }
+            if (groundMode || s.mode == FighterMode.Clinch || flatOv) { exactL |= s.move != null; exactR |= s.move != null; }
             sPelvis = Lerp(sPelvis, pelvis, rate); sChest = Lerp(sChest, chest, rate); sHead = Lerp(sHead, head, rate);
             sHandL = exactL ? handL : Lerp(sHandL, handL, rate);
             sHandR = exactR ? handR : Lerp(sHandR, handR, rate);
@@ -314,7 +323,12 @@ namespace TBC.Octagon
             // the top fighter on the ground kneels over the opponent (faces along the axis); only fighters on their back face up
             bool groundTop = groundMode && ground != null && s.index == ground.top;
             if (holding) Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, holdFlat, holdUp);
-            else Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f, (groundMode && !groundTop && turned < .35f) || lying > .3f); // Build 008: turned over onto the knees, the face is down
+            else
+            {
+                bool faceUp = (groundMode && !groundTop && turned < .35f) || lying > .3f || flatOv; // Build 008: turned over onto the knees, the face is down
+                if (faceUpOv >= 0) faceUp = faceUpOv == 1;
+                Build(s, o, F, twist, poleArmL, poleArmR, poleLegL, poleLegR, groundMode || lying > .3f || flatOv, faceUp);
+            }
         }
 
         /// <summary>Build 007: an elbow that would go through the mat swings up round the line from the shoulder to the hand.</summary>
@@ -388,7 +402,13 @@ namespace TBC.Octagon
             if (hasFront) facing = front; // turning over on the mat
             if (Vector3.ProjectOnPlane(facing, spineUp).sqrMagnitude < 1e-4f) facing = Vector3.ProjectOnPlane(F, spineUp);
             if (facing.sqrMagnitude < 1e-4f) facing = F;
-            p.pelvisRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, spineUp).normalized, spineUp);
+            Vector3 pelvisUp = spineUp;
+            if (levelHips.sqrMagnitude > .5f) // Build 012: kneeling in side control the hips stay level while the body leans along him
+            {
+                pelvisUp = spineUp - levelHips * Vector3.Dot(spineUp, levelHips);
+                pelvisUp = pelvisUp.sqrMagnitude > 1e-4f && Vector3.ProjectOnPlane(facing, pelvisUp).sqrMagnitude > 1e-4f ? pelvisUp.normalized : spineUp;
+            }
+            p.pelvisRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, pelvisUp).normalized, pelvisUp);
             Vector3 chestFwd = Quaternion.AngleAxis(twist, spineUp) * Vector3.ProjectOnPlane(facing, spineUp).normalized;
             p.chestRot = Quaternion.LookRotation(chestFwd, spineUp);
             p.chest = sPelvis + spineUp * P.spine;
@@ -426,11 +446,12 @@ namespace TBC.Octagon
             // Build 007: standing legs hang from the leg joints, which sit 5 to 11 cm under the hip bone. (Taken from the hip bone they came up short: the
             // solver lowered the hips to make them reach, and the drawn legs, longer by as much, went through the mat.)
             Vector3 joints = horizontal && !(kneelJoints && s.mode == FighterMode.Submission) ? sPelvis : sPelvis - spineUp * P.hipDrop; // Build 008: kneeling up in a hold
+            if (legRoot >= 0f) joints = sPelvis - spineUp * (P.hipDrop * legRoot); // Build 012: getting up the fence, from the mat to the feet
             p.hipL = joints - pelvisRight * P.hipHalf;
             p.hipR = joints + pelvisRight * P.hipHalf;
 
             // legs: if a planted foot is out of reach, lower the pelvis instead of stretching the leg
-            Vector3 sole = up * (horizontal ? .06f : P.ankle), ankleL = sFootL + sole, ankleR = sFootR + sole;
+            Vector3 sole = up * (legRoot >= 0f ? Mathf.Lerp(.06f, P.ankle, legRoot) : horizontal ? .06f : P.ankle), ankleL = sFootL + sole, ankleR = sFootR + sole;
             if (!horizontal)
             {
                 float reach = (P.thigh + P.shin) * .995f;

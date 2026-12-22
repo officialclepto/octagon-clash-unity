@@ -33,8 +33,9 @@ namespace TBC.Octagon
         {
             switch (cue)
             {
-                case LessonCue.Armbar: case LessonCue.Choke: case LessonCue.Triangle: case LessonCue.Kimura: case LessonCue.Guillotine: return 0;
-                case LessonCue.Grab: case LessonCue.Trip: case LessonCue.Pass: case LessonCue.TakeBack: return 1;
+                case LessonCue.Armbar: case LessonCue.Choke: case LessonCue.Triangle: case LessonCue.Kimura: case LessonCue.Guillotine:
+                case LessonCue.Americana: case LessonCue.ArmTriangle: return 0; // Build 012
+                case LessonCue.Grab: case LessonCue.Trip: case LessonCue.Pass: case LessonCue.PassToSide: case LessonCue.TakeBack: return 1;
                 case LessonCue.LevelOn: case LessonCue.LevelOff: return 2;
                 default: return -1;
             }
@@ -50,14 +51,19 @@ namespace TBC.Octagon
                 case LessonCue.Grab: return Do("GRAB", "grab") + " TO TAKE HIM DOWN";
                 case LessonCue.Trip: return Do("TRIP", "grab") + " TO GET HIM TO THE MAT";
                 case LessonCue.Pass: return Do("PASS", "grab") + " TO GET TO THE MOUNT";
+                case LessonCue.PassToSide: return Do("PASS", "grab") + " TO GET TO SIDE CONTROL"; // Build 012
+                case LessonCue.Americana: return "HIS ARM IS BENT BY HIS HEAD — " + Do("AMERICANA", "kick") + "!";
+                case LessonCue.ArmTriangle: return "ARM ACROSS HIS FACE — " + Do("ARM-TRIANGLE", "kick") + "!";
                 case LessonCue.Armbar: return "HIS ARM IS THERE — " + Do("ARMBAR", "kick") + "!";
                 case LessonCue.WaitForTurn: return "THE CHOKE — WAIT, HE IS ABOUT TO TURN AWAY";
                 case LessonCue.TakeBack: return "HE TURNS AWAY — " + Do("TAKE BACK", "grab") + "!";
                 case LessonCue.Choke: return "HIS NECK IS THERE — " + Do("CHOKE", "kick") + "!";
                 case LessonCue.LetHimShoot: return "THIS ONE IS OFF YOUR BACK — LET HIM TAKE YOU DOWN";
                 case LessonCue.Triangle: return "OFF YOUR BACK — " + Do("TRIANGLE", "kick") + "!";
-                case LessonCue.LevelOff: return "TAP LEVEL ONCE MORE, THEN TRIANGLE";
-                case LessonCue.LevelOn: return touch ? "NOW THE ARM — TAP LEVEL, THEN KIMURA" : $"NOW THE ARM — KIMURA [{Key("level")}+{Key("kick")}]";
+                case LessonCue.LevelOff: return sim.lesson != null && sim.lesson.Hold == SubHold.Americana ? "TAP LEVEL ONCE MORE, THEN AMERICANA" : "TAP LEVEL ONCE MORE, THEN TRIANGLE";
+                case LessonCue.LevelOn: return sim.lesson != null && sim.lesson.Hold == SubHold.ArmTriangle
+                        ? (touch ? "NOW THE NECK — TAP LEVEL, THEN ARM-TRIANGLE" : $"NOW THE NECK — ARM-TRIANGLE [{Key("level")}+{Key("kick")}]")
+                        : touch ? "NOW THE ARM — TAP LEVEL, THEN KIMURA" : $"NOW THE ARM — KIMURA [{Key("level")}+{Key("kick")}]";
                 case LessonCue.Kimura: return "NOW " + Do("KIMURA", "kick") + "!";
                 case LessonCue.LetHimClinch: return "LAST ONE — LET HIM TIE YOU UP";
                 case LessonCue.Guillotine: return "HIS HEAD IS DOWN — " + Do("GUILLOTINE", "kick") + "!";

@@ -111,6 +111,8 @@ namespace TBC.Octagon
             if (me.mode == FighterMode.Submission) return Battle(sim, me, op, cmd);
             if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
             if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);
+            if (me.mode == FighterMode.OnBack) return OnBack(sim, me, op, cmd); // Build 012
+            if (me.mode == FighterMode.GetUp && Drag(sim, me)) { cmd.grapple = true; LastIntent = "drags him back down"; return cmd; }
             if (Guillotine(sim, me, ref cmd)) return cmd;
             if (Rolling) return Roll(me, op, cmd);
             if (drill == TrainingDrill.Pads) return Pads(sim, me, op, cmd);
@@ -186,6 +188,21 @@ namespace TBC.Octagon
             // --- pounce on a knockdown
             if (op.mode == FighterMode.Knockdown && dist < FightSim.PounceRange - .15f && me.mode == FighterMode.Neutral && Rand < .02f + me.style.grappleBias * .05f)
             { cmd.grapple = true; LastIntent = "pounce"; }
+
+            // --- Build 012: he is on his back with the feet up: grapplers dive in past the feet, strikers stay out of reach until he stands
+            if (op.mode == FighterMode.OnBack && me.mode == FighterMode.Neutral)
+            {
+                bool diver = me.style.grappleBias + me.style.ground * .15f > .35f;
+                if (diver && dist < FightSim.DiveRange - .1f && decisionTimer <= 0f)
+                {
+                    decisionTimer = t.decision;
+                    if (Rand < .45f + me.style.grappleBias) { cmd.grapple = true; LastIntent = "dives in"; return cmd; }
+                }
+                float want = diver ? FightSim.DiveRange - .3f : 1.9f;
+                cmd.move = new Vector2(0f, dist > want + .15f ? .7f : dist < want - .15f ? -.7f : 0f);
+                LastIntent = diver ? "looks to dive in" : "waits for him to stand";
+                return cmd;
+            }
 
             // --- Build 010: a kick or hook that missed: now and then he spins on into the back fist
             if (!Off(NewMoves.Spin) && me.spinWindow > 0f && me.mode == FighterMode.Attack && me.InRecovery && !me.moveContact && spinRolled != me.moveInstance)
@@ -541,8 +558,9 @@ namespace TBC.Octagon
                 {
                     decisionTimer = t.decision * (.9f + Rand * .6f);
                     float r = Rand;
-                    float trip = .12f + me.style.grappleBias * .35f;
+                    float trip = Rolling ? .55f : .12f + me.style.grappleBias * .35f; // Build 012: a roll has no strikes, in the clinch either
                     if (r < trip) { cmd.grapple = true; LastIntent = "clinch trip"; }
+                    else if (Rolling) LastIntent = "rolling: works the clinch";
                     else if (Off(NewMoves.Clinch)) // Build 009's clinch, for the tests
                     {
                         if (r < trip + .45f) { cmd.kick = true; LastIntent = "knee"; }
@@ -573,7 +591,8 @@ namespace TBC.Octagon
                     // Build 008: the head comes down for a trip that failed: the neck is there (hardly ever when it is not)
                     float neck = (sim.NeckWindow(self) > 0f ? .45f : .05f) * me.style.subBias;
                     if (Rand < neck && sim.SubFor(me, false) == SubHold.Guillotine) { cmd.kick = true; LastIntent = "guillotine"; return cmd; }
-                    if (r < .22f) { cmd.grapple = true; LastIntent = "pummel"; }
+                    if (r < (Rolling ? .45f : .22f)) { cmd.grapple = true; LastIntent = "pummel"; }
+                    else if (Rolling) LastIntent = "rolling: works the clinch"; // Build 012: no punches in a roll
                     else if (r < .45f) { cmd.jab = true; LastIntent = "short punch"; }
                     else if (r < .53f && !Off(NewMoves.Clinch)) { cmd.uppercut = true; LastIntent = "clinch uppercut"; } // Build 010
                 }
@@ -599,7 +618,7 @@ namespace TBC.Octagon
             float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
             bool ties = sim.lesson.Hold == SubHold.Guillotine;
             cmd.move = new Vector2(0f, dist > (ties ? .85f : 1.3f) ? .9f : 0f);
-            if (sim.lesson.at < 2 || sim.lesson.wait > 0f || sim.lesson.said < 1.3f || decisionTimer > 0f || op.mode == FighterMode.GetUp || dist > (ties ? 1.02f : 1.7f)) return cmd;
+            if (sim.lesson.FromTop || sim.lesson.wait > 0f || sim.lesson.said < 1.3f || decisionTimer > 0f || op.mode == FighterMode.GetUp || dist > (ties ? 1.02f : 1.7f)) return cmd;
             decisionTimer = 1.5f;
             cmd.grapple = true; cmd.level = !ties;
             LastIntent = ties ? "ties up" : "shoots";
@@ -622,6 +641,38 @@ namespace TBC.Octagon
 
         float backSeen = -1f, backAt, neckAt = -1f, aim;
         bool backGo, aimSet;
+        // Build 012: the wall-walk he saw start, the drag-down window, the up-kick and when he gets up off his back
+        float wallSeen = -1f, wallAt, dragAt = -1f, onBackStand = -1f;
+        bool wallGo, dragGo, kickArmed;
+
+        /// <summary>Build 012: the other one is getting up out of the guard right in front of him: grab a leg and drag him back down (once,
+        /// after his reaction time, if he is the kind who would).</summary>
+        bool Drag(FightSim sim, FighterState me)
+        {
+            if (!sim.CanDrag(me)) { dragAt = -1f; return false; }
+            if (dragAt < 0f) { dragAt = sim.time + t.reaction * (.5f + Rand * .4f); dragGo = Rand < .25f + me.style.grappleBias * .6f + me.style.ground * .1f; }
+            return dragGo && sim.time >= dragAt;
+        }
+
+        /// <summary>Build 012: on his back, the other one standing: an up-kick at one who dives in or walks into range, else he gets up.</summary>
+        FighterCommand OnBack(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
+        {
+            LastIntent = "on his back, feet up";
+            if (me.modeTime <= FightSim.Dt * 1.5f || onBackStand < 0f) { onBackStand = .8f + Rand * 1.4f; kickArmed = true; }
+            if (me.move != null) return cmd;
+            var seen = Perceived(t.guardReaction);
+            float dist = CombatGeometry.Flat(seen.pos - me.pos).magnitude;
+            bool diving = seen.mode == FighterMode.Shoot;
+            bool inRange = dist < FightSim.UpKickReach + (diving ? .45f : .05f);
+            if (!inRange) kickArmed = true;
+            else if (kickArmed)
+            {
+                kickArmed = false;
+                if (Rand < (diving ? .55f : .35f) + t.defense * .35f) { cmd.kick = true; LastIntent = diving ? "up-kick as he dives" : "up-kick"; return cmd; }
+            }
+            if (me.modeTime > onBackStand && (dist > 1.5f || me.modeTime > onBackStand + 1f)) { cmd.slip = true; onBackStand = -1f; LastIntent = "stands up"; }
+            return cmd;
+        }
 
         /// <summary>A head that came in low and was stopped (a sprawl, a defended shot): sometimes he wraps it, once he has seen it.</summary>
         bool Guillotine(FightSim sim, FighterState me, ref FighterCommand cmd)
@@ -664,6 +715,14 @@ namespace TBC.Octagon
             gnpGap -= FightSim.Dt;
             if (top)
             {
+                // Build 012: he is walking up the fence: drag him back off it (once he sees it, if he wants to)
+                if (g != null && g.position == GroundPosition.WallWalk)
+                {
+                    if (wallSeen != g.posTime) { wallSeen = g.posTime; wallAt = sim.time + t.reaction * (.8f + Rand * .8f); wallGo = Rand < .3f + me.style.grappleBias * .5f; }
+                    if (wallGo && sim.time >= wallAt && me.grappleCooldown <= 0f) { cmd.grapple = true; wallGo = false; LastIntent = "drags him off the fence"; }
+                    else LastIntent = "holds on as he walks up";
+                    return cmd;
+                }
                 // Build 008: he turned away to get out from under the mount: take the back (once he sees it)
                 if (g != null && g.turnAway >= 0f && g.position == GroundPosition.Mount && me.move == null)
                 {
@@ -674,7 +733,8 @@ namespace TBC.Octagon
                 {
                     gnpBurst--; gnpGap = .10f + Rand * .16f;
                     gnpRight = !gnpRight;
-                    if (Rand < .28f) { if (gnpRight) cmd.uppercut = true; else cmd.hook = true; LastIntent = "ground elbow"; }
+                    if (g != null && g.position == GroundPosition.SideControl && Rand < .3f) { cmd.lowKick = true; LastIntent = "knee to the body"; } // Build 012
+                    else if (Rand < .28f) { if (gnpRight) cmd.uppercut = true; else cmd.hook = true; LastIntent = "ground elbow"; }
                     else
                     {
                         if (gnpRight) cmd.cross = true; else cmd.jab = true;
@@ -688,12 +748,22 @@ namespace TBC.Octagon
                     // (Build 007's first cut threw 2-4 shots every half second: 110-200 ground strikes a fight, three times
                     // Build 006, and nearly every CPU fight ended inside the distance)
                     decisionTimer = t.decision * (1.8f + Rand * 1.4f);
-                    // Build 008: the armbar from the mount (an arm comes up to cover a hurt man), the choke from the back
-                    var hold = sim.SubFor(me, false);
+                    // Build 008: the armbar from the mount (an arm comes up to cover a hurt man), the choke from the back. Build 012: the americana
+                    // from side control (with LEVEL the arm-triangle), the arm-triangle from half guard
+                    var pos = g != null ? g.position : GroundPosition.Guard;
+                    bool levelSub = pos == GroundPosition.SideControl && Rand < .35f;
+                    var hold = sim.SubFor(me, levelSub);
                     float sub = hold == SubHold.Armbar ? .10f * me.style.subBias * (op.daze > 40f || op.blockHeld ? 1.6f : 1f)
-                              : hold == SubHold.RearNaked ? .35f * (me.style.subBias + .3f) : 0f;
-                    if (Rand < sub) { cmd.kick = true; LastIntent = hold == SubHold.Armbar ? "armbar" : "rear-naked choke"; return cmd; }
-                    if (g != null && g.position == GroundPosition.Guard && Rand < .14f * me.style.ground) { cmd.grapple = true; LastIntent = "pass"; }
+                              : hold == SubHold.RearNaked ? .35f * (me.style.subBias + .3f)
+                              : hold == SubHold.ArmTriangle ? .16f * (me.style.subBias + .1f) * (op.daze > 40f ? 1.5f : 1f)
+                              : hold == SubHold.Americana ? .24f * (me.style.subBias + .15f) : 0f;
+                    if (Rand < sub) { cmd.kick = true; cmd.level = levelSub; LastIntent = FightSim.HoldName(hold).ToLowerInvariant(); return cmd; }
+                    // PASS one step at a time; a striker who would rather not be down there stands up out of the guard now and then
+                    float pass = (pos == GroundPosition.Guard ? .20f : pos == GroundPosition.HalfGuard ? .24f : pos == GroundPosition.SideControl ? .16f : 0f) * me.style.ground;
+                    float standUp = pos == GroundPosition.Guard || pos == GroundPosition.HalfGuard ? .06f * (1f - me.style.grappleBias) : 0f;
+                    float r = Rand;
+                    if (r < pass) { cmd.grapple = true; LastIntent = "pass"; }
+                    else if (!Rolling && r < pass + standUp) { cmd.slip = true; LastIntent = "stands up out of it"; }
                     else if (!Rolling) gnpBurst = 1 + (Rand < t.combo ? 2 : Rand < .5f ? 1 : 0); // no strikes in a roll
                 }
             }
@@ -708,6 +778,7 @@ namespace TBC.Octagon
                 }
                 if (op.move == null && seen.move == null) covering = false;
                 cmd.block = covering;
+                if (g != null && g.position == GroundPosition.WallWalk) { LastIntent = "walks up the fence"; return cmd; } // Build 012
                 // keep working to escape: an attempt that comes due while covered waits for the shell to open
                 if (tapTimer <= 0 && !covering) { tapTimer = 1f / t.escapeRate; cmd.slip = true; }
                 cmd.move = new Vector2(0, -1);
@@ -715,14 +786,19 @@ namespace TBC.Octagon
                 {
                     decisionTimer = t.decision * 2f;
                     float r = Rand;
-                    // Build 008: off the back in the guard: the triangle, or the kimura on an arm that posts
-                    bool kimura = Rand < .4f;
+                    // Build 008: off the back in the guard: the triangle, or the kimura on an arm that posts (Build 012: from half guard the kimura)
+                    var pos = g != null ? g.position : GroundPosition.Guard;
+                    bool kimura = pos == GroundPosition.HalfGuard || Rand < .4f;
                     if (!covering && Rand < .12f * me.style.subBias && sim.SubFor(me, kimura) != SubHold.None)
                     {
                         cmd.kick = true; cmd.level = kimura; LastIntent = kimura ? "kimura" : "triangle"; return cmd;
                     }
-                    if (r < .25f) { cmd.grapple = true; LastIntent = g != null && g.position == GroundPosition.Back ? "turns in" : "sweep"; }
-                    else if (g != null && g.position == GroundPosition.Guard && !covering && r < .45f && !Rolling)
+                    if (r < .25f)
+                    {
+                        cmd.grapple = true;
+                        LastIntent = pos == GroundPosition.Back ? "turns in" : pos == GroundPosition.SideControl ? "frames and shrimps" : pos == GroundPosition.Mount ? "bridges" : "sweep";
+                    }
+                    else if ((pos == GroundPosition.Guard || pos == GroundPosition.HalfGuard) && !covering && r < .45f && !Rolling)
                     {
                         if (Rand < .5f) cmd.hook = true; else cmd.jab = true;
                         LastIntent = "strikes off the back";

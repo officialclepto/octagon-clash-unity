@@ -188,8 +188,11 @@ namespace TBC.Octagon
             out Vector3 handL, out Vector3 handR, out Vector3 footL, out Vector3 footR,
             out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR)
         {
-            GroundLayout(s, o, g, B, dt, out pelvis, out chest, out head, out handL, out handR, out footL, out footR, out poleArmL, out poleArmR, out poleLegL, out poleLegR);
-            if (turned <= 0f || g.position == GroundPosition.Guard) return;
+            // Build 012: up the fence, and the positions with the change from one to the next
+            var at = g.position == GroundPosition.WallWalk ? WallWalkTargets(s, o, g) : PositionTargets(s, o, g, B, dt);
+            pelvis = at.pelvis; chest = at.chest; head = at.head; handL = at.handL; handR = at.handR; footL = at.footL; footR = at.footR;
+            poleArmL = at.poleArmL; poleArmR = at.poleArmR; poleLegL = at.poleLegL; poleLegR = at.poleLegR;
+            if (turned <= 0f || g.position == GroundPosition.Guard || g.position == GroundPosition.WallWalk) return;
             Vector3 up = Vector3.up, side = CombatGeometry.RightOf(g.axis);
             bool isTop = s.index == g.top;
             Vector3 lookFrom = lookAt, fwdL = footFwdOvL, fwdR = footFwdOvR, upL = footUpOvL, upR = footUpOvR;
@@ -254,6 +257,8 @@ namespace TBC.Octagon
                 case SubHold.Armbar: to = Armbar(s, o, g, att, d, p, tap, hs, out frontTo); upTo = true; break;
                 case SubHold.Triangle: to = Triangle(s, o, g, att, d, p, tap, hs, out frontTo); upTo = att; break;
                 case SubHold.Kimura: to = Kimura(s, o, g, att, d, p, tap, hs, out frontTo); upTo = false; break;
+                case SubHold.Americana: to = Americana(s, o, g, att, d, p, tap, hs, out frontTo); upTo = !att; break;     // Build 012
+                case SubHold.ArmTriangle: to = ArmTriangle(s, o, g, att, d, p, tap, hs, out frontTo); upTo = !att; break; // Build 012
                 default: to = Choke(s, o, g, att, d, p, tap, hs, out frontTo); upTo = false; enterTime = .5f; break;
             }
             float e = CombatGeometry.Smooth(Mathf.Clamp01(s.modeTime / enterTime)), arc = Mathf.Sin(e * Mathf.PI), sc = s.Scale;

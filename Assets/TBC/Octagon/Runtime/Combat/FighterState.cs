@@ -7,11 +7,12 @@ namespace TBC.Octagon
     {
         Neutral, Attack, Slip, Check, Hitstun, Blockstun, ClinchEntry, Clinch, Shoot, Sprawl, Stuffed,
         Takedown, Ground, Knockdown, GetUp, KO, Victory,
-        Submission // Build 008: both fighters, for as long as a hold lasts (FightSim.hold has the grip battle)
+        Submission, // Build 008: both fighters, for as long as a hold lasts (FightSim.hold has the grip battle)
+        OnBack // Build 012: on the back with the feet up and the other one standing (he stood up out of the guard): up-kicks, or the stand-up
     }
 
-    /// <summary>Build 008: the five holds. None = no hold.</summary>
-    public enum SubHold { None, RearNaked, Armbar, Triangle, Kimura, Guillotine }
+    /// <summary>Build 008: the five holds; Build 012: and the arm-triangle and the americana from side control. None = no hold.</summary>
+    public enum SubHold { None, RearNaked, Armbar, Triangle, Kimura, Guillotine, ArmTriangle, Americana }
 
     public enum GuardLevel { None, High, Low }
     public enum GrappleRole { None, Dominant, Controlled, Top, Bottom }
@@ -111,6 +112,8 @@ namespace TBC.Octagon
         // Build 007: which hand (-1 left, +1 right) throws the current ground strike, and whether it goes to the body
         public int strikeHand;
         public bool strikeBody;
+        /// <summary>Build 012: how far up the fence he has walked (0 lying, 1 on his feet); for the camera. Both of the pair get it.</summary>
+        public float upright;
         /// <summary>Build 007: how the fighter left the mat (Top or Bottom; None = was on their feet), for as long as the KO or the
         /// GetUp that followed lasts. A fighter stopped on the mat stays down where they are, the other one rises off the knees or the back.</summary>
         public GrappleRole offMat;
@@ -183,7 +186,7 @@ namespace TBC.Octagon
             guard = o.guard; blockHeld = o.blockHeld; slipSide = o.slipSide; counterWindow = o.counterWindow; hitReactYaw = o.hitReactYaw;
             lastHitTime = o.lastHitTime; lastHitLevel = o.lastHitLevel; lastHitBlocked = o.lastHitBlocked;
             role = o.role; grappleCooldown = o.grappleCooldown; groundUnanswered = o.groundUnanswered; groundUnansweredTimer = o.groundUnansweredTimer;
-            strikeHand = o.strikeHand; strikeBody = o.strikeBody; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
+            strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
             rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;
@@ -202,7 +205,8 @@ namespace TBC.Octagon
         // Build 008: a hold goes on, a tap in the gold cranks it (attacker) or peels it (defender), a tap off the gold slips, the hold
         // is escaped or survived, the defender taps, a mounted fighter turns away, and the top fighter takes the back
         SubAttempt, SubCrank, SubDefend, SubSlip, SubEscape, SubTap, TurnAway, BackTake,
-        Cut // Build 011: a cut opens on the defender's face
+        Cut, // Build 011: a cut opens on the defender's face
+        Recover // Build 012: the one underneath gets back a step (to half guard, to the guard) or walks up the fence
     }
 
     public struct FightEvent

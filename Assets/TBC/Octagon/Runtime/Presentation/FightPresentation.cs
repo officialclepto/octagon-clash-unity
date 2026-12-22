@@ -235,7 +235,7 @@ namespace TBC.Octagon
                     {
                         var s = i == 0 ? a : b;
                         float off = Mathf.Max(1f, CombatGeometry.Flat(s.pos - target).magnitude);
-                        float tall = s.mode == FighterMode.Submission ? HoldTall(s, out _) : s.mode == FighterMode.Ground ? (s.role == GrappleRole.Top ? 1.45f : .6f) : s.IsDown ? Topples(s) : s.mode == FighterMode.Victory ? Mathf.Lerp(1.92f, 2.45f, CombatGeometry.Smooth(s.modeTime / .7f)) : 1.92f;
+                        float tall = s.mode == FighterMode.Submission ? HoldTall(s, out _) : s.mode == FighterMode.Ground ? Mathf.Lerp(s.role == GrappleRole.Top ? 1.45f : .6f, 1.92f, s.upright) : s.mode == FighterMode.OnBack ? .9f : s.IsDown ? Topples(s) : s.mode == FighterMode.Victory ? Mathf.Lerp(1.92f, 2.45f, CombatGeometry.Smooth(s.modeTime / .7f)) : 1.92f;
                         up = Mathf.Max(up, Mathf.Atan((tall * s.Scale - target.y) / off)); foot = Mathf.Min(foot, -Mathf.Atan(target.y / off));
                     }
                     fov = Fit(up, foot, .80f, .78f, 0f, cam.aspect, 40f, 60f, out float rise);
@@ -469,8 +469,9 @@ namespace TBC.Octagon
         void AddKeys(FighterState s, Vector3 axis, Vector3 toCam, ref int n)
         {
             if (n + 7 > keys.Length) return;
-            bool lying = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.IsDown;
+            bool lying = s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.mode == FighterMode.OnBack || s.IsDown; // Build 012: on the back, feet up
             float h = !lying ? 1.80f * s.Scale + .16f : s.mode == FighterMode.Ground && s.role == GrappleRole.Top ? 1.38f * s.Scale : 1.15f * s.Scale;
+            if (s.mode == FighterMode.Ground && s.upright > 0f) h = Mathf.Lerp(h, 1.80f * s.Scale + .16f, s.upright); // Build 012: up the fence
             if (s.mode == FighterMode.Submission) h = (HoldTall(s, out lying) + .1f) * s.Scale; // Build 008
             if (s.mode == FighterMode.Takedown) h = Mathf.Lerp(1.80f * s.Scale + .16f, h, Lowered(s));
             float reach = lying ? .95f : .45f;

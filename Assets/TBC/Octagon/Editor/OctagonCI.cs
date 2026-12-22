@@ -155,7 +155,8 @@ namespace TBC.Octagon.Editor
                     if (s.mode == FighterMode.Attack && s.move == null) violations.Add($"tick {sim.tick}: fighter {i} Attack mode without a move");
                     // Build 007: strikes off the back (closed guard bottom) borrow the clinch's short punch and elbow
                     bool offBack = s.move != null && s.mode == FighterMode.Ground && s.role == GrappleRole.Bottom && (s.move.id == "short_punch" || s.move.id == "clinch_elbow");
-                    bool grappleStrike = s.move != null && ((s.mode == FighterMode.Clinch && s.move.Context == MoveContext.Clinch) || (s.mode == FighterMode.Ground && s.move.Context == MoveContext.Ground) || offBack);
+                    bool grappleStrike = s.move != null && ((s.mode == FighterMode.Clinch && s.move.Context == MoveContext.Clinch) || (s.mode == FighterMode.Ground && s.move.Context == MoveContext.Ground) || offBack
+                                                            || s.mode == FighterMode.OnBack && s.move.id == "up_kick"); // Build 012: the up-kick, on his back with the feet up
                     if (s.mode != FighterMode.Attack && s.move != null && !grappleStrike) violations.Add($"tick {sim.tick}: fighter {i} {s.mode} still holds move {s.move.id}");
                     if (s.hp < -0.01f || s.hp > 100.01f || s.stamina < -0.01f || s.stamina > s.maxStamina + .01f) violations.Add($"tick {sim.tick}: fighter {i} hp/stamina out of range {s.hp:0.0}/{s.stamina:0.0}");
                     if (sim.clinch == null && (s.mode == FighterMode.Clinch)) violations.Add($"tick {sim.tick}: fighter {i} Clinch mode with no clinch");

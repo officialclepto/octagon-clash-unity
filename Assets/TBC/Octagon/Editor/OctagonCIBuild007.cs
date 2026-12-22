@@ -84,6 +84,9 @@ namespace TBC.Octagon.Editor
                     if (Want("face011")) { FaceLab011(dir, cam); Lap("face011"); } // Build 011
                     if (Want("rules011")) { RulesLab011(dir.Data); Lap("rules011"); } // Build 011
                     if (Want("share011")) { ShareLab011(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("share011"); } // Build 011
+                    if (Want("rules012")) { RulesLab012(dir.Data); Lap("rules012"); } // Build 012
+                    if (Want("ground012")) { Ground012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("ground012"); } // Build 012
+                    if (Want("film012")) { Film012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("film012"); } // Build 012
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
@@ -3927,6 +3930,7 @@ namespace TBC.Octagon.Editor
                 }
                 h.SetScheme("wheel");
                 Check(runsInto == "", "controls: on the mat the help line keeps clear of the buttons in all four layouts, right- and left-handed" + (runsInto == "" ? "" : " (" + runsInto + ")"));
+                HelpLines012(dir, h, cam, rt); // Build 012: half guard, side control, the fence and the back
                 Settle(dir, 1.4f);
 
                 // the customizer

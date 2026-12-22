@@ -111,7 +111,7 @@ namespace TBC.Octagon.Editor
             }
         }
 
-        /// <summary>The submission class by its rules alone. Whoever does what the screen says has all five holds within a minute and a half, in their order, with every
+        /// <summary>The submission class by its rules alone. Whoever does what the screen says has all the holds (Build 012: seven) within about two minutes, in their order, with every
         /// fighter; also after fifteen seconds of any buttons at all (the class finds back from wherever that led). Then the partner rolls by the rules of a fight.</summary>
         static void ClassRulesBuild009(CombatData data)
         {
@@ -131,7 +131,9 @@ namespace TBC.Octagon.Editor
                         foreach (var e in sim.events)
                         {
                             if (e.type == FightEventType.SubTap && e.attacker == 0) taps.Add(sim.f[0].hold);
-                            if (e.type == FightEventType.TakedownAttempt && e.attacker == 1 && sim.lesson.Done) shots++;
+                            // Build 012: a trip in the clinch goes for the takedown too (landed, or stopped)
+                            if (sim.lesson.Done && (e.type == FightEventType.TakedownAttempt && e.attacker == 1 || e.type == FightEventType.TakedownLanded && e.attacker == 1
+                                                    || e.type == FightEventType.Callout && e.text == "TRIP DEFENDED" && e.attacker == 0)) shots++;
                             if (e.text == "CLASS DONE!") cheers++;
                         }
                         sim.events.Clear();
@@ -144,17 +146,22 @@ namespace TBC.Octagon.Editor
                             Tick(c);
                         }
                     int from = t;
-                    for (; t < from + 60 * 120 && !sim.lesson.Done; t++) Tick(player.Next(sim));
+                    for (; t < from + 60 * 180 && !sim.lesson.Done; t++) Tick(player.Next(sim)); // Build 012: seven holds
                     float took = (t - from) / 60f; longest = Mathf.Max(longest, took); sum += took;
                     int at = 0; foreach (var h in taps) if (at < SubLesson.Order.Length && h == SubLesson.Order[at]) at++; // each in its turn (a wrong hold in between is fine)
-                    if (!sim.lesson.Done || at < SubLesson.Order.Length || cheers != 1) { bad.Add($"{who}: {sim.lesson.at} of 5 after {took:0} s, taps {string.Join(" ", taps)}, {sim.f[0].mode}/{sim.f[1].mode} {sim.ground?.position}, cue {sim.Cue(player.level)}"); continue; }
+                    if (!sim.lesson.Done || at < SubLesson.Order.Length || cheers != 1) { bad.Add($"{who}: {sim.lesson.at} of {SubLesson.Order.Length} after {took:0} s, taps {string.Join(" ", taps)}, {sim.f[0].mode}/{sim.f[1].mode} {sim.ground?.position}, cue {sim.Cue(player.level)}"); continue; }
                     // the roll after it
                     sim.DebugStartHold(0, SubHold.Armbar);
                     bool rules = sim.hold.limit == FightSim.HoldLimit && sim.Cue(false) == LessonCue.None && sim.hold.gauge[0].speed > 1f;
-                    for (int k = 0; k < 60 * 30; k++) Tick(default);
-                    if (!rules || shots == 0) bad.Add($"{who}: after the class the rules of a fight {rules}, he shot {shots} times");
+                    var seen = new Dictionary<string, int>();
+                    for (int k = 0; k < 60 * 30; k++)
+                    {
+                        Tick(default);
+                        if (k % 30 == 0) { string key = $"{sim.f[0].mode}/{sim.f[1].mode} {sim.ground?.position} '{partner.LastIntent}'"; seen[key] = seen.TryGetValue(key, out int v) ? v + 1 : 1; }
+                    }
+                    if (!rules || shots == 0) bad.Add($"{who}: after the class the rules of a fight {rules}, he went for the takedown {shots} times (each half second: {string.Join("; ", seen.OrderByDescending(e => e.Value).Take(6).Select(e => e.Key + " ×" + e.Value))})");
                 }
-            Check(bad.Count == 0 && longest < 90f, $"submission class: {runs - bad.Count} of {runs} players who do what the screen says learn all five holds (on average in {sum / runs:0} s, the slowest in {longest:0} s)" + (bad.Count > 0 ? ": " + string.Join(" | ", bad.Take(4)) : ""));
+            Check(bad.Count == 0 && longest < 130f, $"submission class: {runs - bad.Count} of {runs} players who do what the screen says learn all seven holds (on average in {sum / runs:0} s, the slowest in {longest:0} s)" + (bad.Count > 0 ? ": " + string.Join(" | ", bad.Take(4)) : ""));
             var fight = new FightSim(data, new FightConfig { fighterA = ids[0], fighterB = ids[1], training = true, drill = TrainingDrill.Grappling, seed = 5 });
             fight.DebugStartHold(0, SubHold.Armbar);
             for (int k = 0; k < 60 * 12 && fight.hold != null; k++) fight.Tick(GoodTaps(fight, 0), default);
@@ -183,7 +190,7 @@ namespace TBC.Octagon.Editor
                     foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
                     var sim = dir.Sim; var partner = new CpuBrain(1, Difficulty.Normal, 3) { drill = TrainingDrill.Submissions };
                     var player = new Follower { patience = how == "phone" ? 44 : 30 }; var steps = new List<LessonCue>(); var bad = new List<string>(); int n = 0;
-                    for (; n < 30 * 120 && !sim.lesson.Done; n++)
+                    for (; n < 30 * 180 && !sim.lesson.Done; n++)
                     {
                         for (int t = 0; t < 2; t++)
                         {
@@ -205,8 +212,9 @@ namespace TBC.Octagon.Editor
                         if (n % 4 != 0) continue;
                         string words = h.DebugTextProblems(); if (words.Length > 0 && bad.Count < 6) bad.Add($"{sim.Cue(player.level)}: {words}");
                     }
-                    bool every = new[] { LessonCue.Grab, LessonCue.Pass, LessonCue.Armbar, LessonCue.WaitForTurn, LessonCue.TakeBack, LessonCue.Choke, LessonCue.LetHimShoot, LessonCue.Triangle, LessonCue.LevelOn, LessonCue.LetHimClinch, LessonCue.Guillotine, LessonCue.Good }.All(steps.Contains);
-                    Check(sim.lesson.Done && every && bad.Count == 0, $"submission class ({how}): all five holds in {n / 30f:0} s, a line and a gold button at every step ({string.Join(" ", steps)})" + (bad.Count > 0 ? ": " + string.Join(" | ", bad) : ""));
+                    bool every = new[] { LessonCue.Grab, LessonCue.Pass, LessonCue.Armbar, LessonCue.WaitForTurn, LessonCue.TakeBack, LessonCue.Choke, LessonCue.LetHimShoot, LessonCue.Triangle, LessonCue.LevelOn, LessonCue.LetHimClinch, LessonCue.Guillotine, LessonCue.Good,
+                                         LessonCue.PassToSide, LessonCue.Americana, LessonCue.ArmTriangle }.All(steps.Contains); // Build 012
+                    Check(sim.lesson.Done && every && bad.Count == 0, $"submission class ({how}): all seven holds in {n / 30f:0} s, a line and a gold button at every step ({string.Join(" ", steps)})" + (bad.Count > 0 ? ": " + string.Join(" | ", bad) : ""));
                     for (int k = 0; k < 30; k++) { sim.Tick(default, partner.Finalize(partner.Think(sim))); partner.PostTick(sim); dir.DebugProcessEvents(); sim.events.Clear(); dir.DebugRender(FightSim.Dt * 2); }
                     Check(h.KnowsHolds && h.DebugTextProblems().Length == 0, $"submission class ({how}): the game remembers that this player knows how");
                     if (how == "phone") Shot(cam, rt, "28_class_done");

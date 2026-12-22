@@ -1,6 +1,13 @@
 # Backlog
 
-## After Build 011 (current candidates)
+## After Build 012 (current candidates)
+Build 012 brought half guard and side control, passing one step at a time, the ways back up (the fence and the technical stand-up), ground and pound by position, up-kicks and the arm-triangle and americana. Build 013 (Career 2.0) and Build 014 (Fight Night Broadcast, with the APK and IPA) are planned next. Still open on the ground:
+1. **Paired ground mocap**: the positions, passes, shrimps and the wall-walk are posed by code; paired takes would move better.
+2. **Scrambles**: both fighting for the top after a sweep or a stopped pass, rather than the sweep simply turning them over.
+3. **More positions**: north-south, the knee on the belly, and taking the back when he turns to his knees under side control.
+4. **Phone pass of the ground game** with Build 014's APK and IPA: the new buttons on a small screen and the cost of the new poses on a phone.
+
+## After Build 011
 Build 011 brought visible face damage, cuts and the cutman, the closing eye, the Face Damage Tool and SHARE on iPhone. Set aside by the owner for a later build:
 1. **Referee** in the cage (the ring card girl is not the referee; the owner preferred none for now).
 2. **Doctor check and doctor stoppage** for a bad cut or a shut eye (“lets revisit in another build later”).

@@ -158,7 +158,7 @@ namespace TBC.Octagon
                 foreach (var p in pointers) if (p.id == bSlip.pointer) slipFlickStart = p.pos;
             }
             if (!bSlip.held || bSlip.pointer != slipFlickPointer) { slipFlickPointer = int.MinValue; return; }
-            slipFlickAge += Time.unscaledDeltaTime;
+            slipFlickAge += Mathf.Min(Time.unscaledDeltaTime, .05f); // Build 012: a hitch of a frame does not eat the flick (nor the test's, in a slow Editor frame)
             if (slipFlickDone || slipFlickAge > .22f) return;
             foreach (var p in pointers)
             {

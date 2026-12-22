@@ -144,7 +144,7 @@ namespace TBC.Octagon
             // Build 008: submissions
             string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";
-            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all five.");
+            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, americana from side control (with " + level + ": arm-triangle), triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all seven."); // Build 012
             P("GRIP BATTLE", "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips. Fill it first to make him tap, or to get out. A hold that fails costs you.");
             return s.ToString();
         }

@@ -7,7 +7,8 @@ namespace TBC.Octagon
     public enum Limb { LeadHand, RearHand, LeadLeg, RearLeg }
     public enum StrikeLevel { Head, Body, Leg }
     public enum StrikePath { Straight, Hook, Uppercut, Roundhouse, LowKick, Knee, Elbow, ShortPunch, GroundPunch, GroundElbow,
-        Spin } // Build 010: the spinning back fist
+        Spin, // Build 010: the spinning back fist
+        UpKick } // Build 012: off the back at one standing over
     public enum MoveContext { Stand, Clinch, Ground }
     public enum Stance { Orthodox, Southpaw }
 
@@ -111,12 +112,14 @@ namespace TBC.Octagon
         // the same chance again drops him instead. A fight has many well-timed shots: at these odds about one fight in twenty ends in one
         // (the plan: 3 to 8 %; at 4 % a punch and 8 % a kick it was every other fight).
         public float flashPunch = .004f, flashKick = .008f, flashSpecial = .04f, flashShotKnee = .12f, flashCap = .20f;
+        // Build 012: an up-kick that meets a fighter diving in (a third of it on one who only leans in to strike)
+        public float flashUpKick = .10f;
     }
 
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 5; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts
+        public const int CurrentVersion = 6; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -258,11 +261,14 @@ namespace TBC.Octagon
                 // Build 010 clinch: the uppercut inside the tie (either fighter) and, with LEVEL, the knee to the head (the one in control)
                 M("clinch_uppercut", "CLINCH UPPERCUT", "RearHand", "Head", "Uppercut", .13f, .05f, .24f, 6f, 6, .42f, .30f, .18f, 0, 10),
                 M("clinch_head_knee", "KNEE TO THE HEAD", "RearLeg", "Head", "Knee", .24f, .06f, .34f, 10f, 10, .55f, .40f, .22f, 0, 20),
+                // Build 012: from side control LOW KICK drives a knee into the ribs; on the back with the other one standing, KICK is the up-kick
+                M("ground_knee", "KNEE TO THE BODY", "RearLeg", "Body", "Knee", .22f, .06f, .32f, 5.5f, 7, .50f, .30f, .18f, 0, 0),
+                M("up_kick", "UP-KICK", "RearLeg", "Head", "UpKick", .15f, .07f, .38f, 11f, 9, 1.0f, .50f, .26f, 0, 32),
             };
             foreach (var m in moves)
             {
                 if (m.id.StartsWith("clinch_") || m.id == "short_punch") m.context = "Clinch";
-                if (m.path == "GroundPunch" || m.path == "GroundElbow") m.context = "Ground";
+                if (m.path == "GroundPunch" || m.path == "GroundElbow" || m.id == "ground_knee" || m.id == "up_kick") m.context = "Ground"; // Build 012: resolved by the position, not traced
                 if (m.id == "flying_knee" || m.id == "shot_knee") m.radius = .08f; // the kneecap is a big striking surface
             }
 

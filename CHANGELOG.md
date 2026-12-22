@@ -1,4 +1,72 @@
 # Changes
+## Build 012 — Ground Game 0.12.0 (preview branch `build-012/ground-game`, from Build 011 `4eb3a39`)
+The first of the three builds in the plan the owner approved ("Approve, start 012"): the ground grows from the guard, the mount and the back to half guard and side control, with ways back to the feet, ground and pound that depends on the position, up-kicks and two new holds. As agreed, no APK or IPA this time: the phone test comes after Build 014.
+
+### Half guard and side control (`Combat/FightSim.Ground.cs`, `Combat/FightSim.cs`)
+- **PASS goes one step at a time:** guard, half guard, side control, mount. A pass costs stamina and can be stopped ("PASS BLOCKED"): 45% from the guard, 38% from half guard and 40% from side control, times the two fighters' ground skill, and more against a dazed or tired man.
+- **From underneath:**
+  - ESCAPE (SLIP), and pushing away with the stick, fill the escape bar: fastest in the guard, slower in half guard, side control and the mount (23 taps out from under the mount, 13 from half guard); when it is full he goes one step back: the mount to half guard ("ESCAPES TO HALF GUARD"), side control to the guard ("SHRIMPS BACK TO GUARD"), half guard to the full guard ("BACK TO FULL GUARD");
+  - under side control GRAB is **SHRIMP**: a frame on the neck and a hip escape that fills much of the bar at once;
+  - **SWEEP** works from half guard too, a little harder than from the guard; both end in the other one's guard.
+- He passes to the side with more room, toward the middle of the cage.
+
+### Getting up (`Combat/FightSim.Ground.cs`)
+- **Up the fence:** in the guard, pushing away with the stick scoots him on his back toward the fence. With his back to it and the escape bar full he sits up against the cage, walks his feet in and slides up it in 1.5 seconds; at the top it is a clinch against the fence with the other one in control. On the way up the one on top can **DRAG DOWN** (GRAB) back into the guard; it gets harder the higher he is.
+- **Technical stand-up in the open:** with the escape bar full and no fence behind him he posts a hand, lifts the hips, swings the leg through and stands up out of reach ("TECHNICAL STAND-UP"). For half a second the one still on his knees can grab a leg and drag him back down.
+- **Standing over him:** the one on top can **STAND** (SLIP) up out of the guard, side control or the mount; the other one stays on his back with his feet up (ON BACK · FEET UP). From there KICK is the **UP-KICK**, GRAB or SLIP stands up, and after about three seconds he gets up by himself. The standing fighter can **DIVE IN** (GRAB) past the feet back into the guard.
+
+### Strikes on the ground (`Combat/FightSim.Ground.cs`, `Combat/CombatData.cs`, `Resources/Octagon/CombatData.json`)
+- **Ground and pound by position:** the same shot lands at 0.75 times its power from the guard, 0.9 from half guard, 1.12 from side control and 1.25 from the mount (1.05 from the back).
+- **Knees to the body from side control:** LOW KICK drives a knee into the ribs (KNEE).
+- **Up-kicks:** off his back at a standing man in reach. It meets the head of one who dives in, with a 10% chance of a flash knockout (a third of that on one who only leans in to punch); at one who just stands there it lands on the body.
+- The combat data goes to version 6 with the two new moves (`ground_knee`, `up_kick`).
+
+### Two new holds (`Combat/FightSim.Holds.cs`, `Presentation/PoseSolver.Holds.cs`)
+- **Arm-triangle:** from side control with LEVEL held, or from half guard. His head and one arm are trapped together and squeezed from the side.
+- **Americana:** from side control. His bent arm is pinned to the mat by his head and cranked.
+- Both use the grip battle of Build 008. From underneath, half guard has the kimura.
+- **The submission class teaches all seven holds:** armbar, rear-naked choke, americana, arm-triangle, triangle, kimura and guillotine, with new steps for PASS to side control and LEVEL for the arm-triangle.
+
+### The poses (`Presentation/PoseSolver.Ground012.cs`, `Presentation/PoseSolver.Ground.cs`, `Presentation/PoseSolver.cs`)
+- **Half guard:** the one underneath locks his legs round one of the top man's legs, an underhook on one side and a hand on the neck; the one on top kneels on the free leg, chest down, and rises to punch.
+- **Side control:** chest to chest across him with a crossface and a hand at the far hip, or up on the knees with both hands posted; punches, elbows and knees, and the one underneath framing and flinching from the knees. The top man's knees stay planted and his hips level when he leans in to strike.
+- **The wall-walk, the technical stand-up, on the back with the feet up, the up-kick and the dive** each have their own pose, and passes and escapes move from one position to the next in about half a second.
+- Every position, strike and hold was filmed on every fighter of the roster and measured on the skin: knees and feet on the mat, nothing in it and no body through the other (see Tests).
+
+### The CPU (`AI/CpuBrain.cs`)
+- It passes one step at a time, shrimps and escapes, sweeps from half guard, scoots to the fence and walks up it, stands up in the open, drags a man back down, stands over a man on his back or dives in, up-kicks, knees from side control, and goes for the americana and the arm-triangle.
+- In a roll (the submission class and the career's jiu-jitsu roll) the partner no longer throws knees and elbows in the clinch: it trips or pummels.
+
+### Buttons and screens (`UI/OctagonHud.cs`, `UI/OctagonHudClass.cs`)
+- The buttons say what they do in each new place: PASS, SWEEP, SHRIMP, ESCAPE, STAND, DRAG DOWN, DIVE IN, UP KICK, STAND UP and KNEE.
+- The position is named on screen: HALF GUARD, SIDE CONTROL, UNDER SIDE CONTROL, AGAINST THE FENCE, WALKING UP, ON BACK · FEET UP.
+- The help line at the bottom says what to do in each of them, on top and underneath, for touch, keyboard and gamepad: for example "HALF GUARD — TAP ARM TRIANGLE, OR PASS TO SIDE CONTROL", "UNDER SIDE CONTROL — TAP SHRIMP OR ESCAPE", "ON YOUR BACK — TAP UP KICK, OR STAND UP" and "HE IS GETTING UP — TAP DRAG DOWN!".
+- The help on the pause screen names the americana and the arm-triangle and says the training camp has a class for all seven holds.
+- The names under ROUND 1 fit between the touch buttons: in smaller letters when they must, then with the surnames alone, then without the names (they stand on the bars at the top anyway); they come in once ROUND 1 has landed. The robot found a title fight's two long names running under KICK (`UI/OctagonBroadcastHud.cs`).
+- A flick on SLIP still steers the slip when a frame hitches while the finger moves (the window of 0.22 s counted the whole hitch).
+- Version 0.12.0 (12); the menus say Build 012 and phone builds would go to `Builds/Build012/`.
+
+### Not in this build
+- An APK or IPA (after Build 014, as agreed). The referee and the doctor stay in `Docs/Backlog.md`.
+
+### How fights go now (CPU against CPU, measured)
+- In 32 CPU fights of the roster (114 minutes of fighting): 85 passes to half guard, 41 to side control and 21 to the mount; 88 ways back (6 escapes from the mount to half guard, 22 from half guard to the full guard, 12 shrimps from under side control) and 49 sweeps; 19 walks up the fence, 57 technical stand-ups and 16 drags back down; 49 times the one on top stood up over him, 17 up-kicks and 3 dives in; 31 knees to the body; 6 americanas and 20 arm-triangles tried. Nobody passes back and forth without end (no fight with over 40 passes).
+- Those 32 fights ended in 8 knockouts, 2 TKOs, 10 submissions (5 with the new holds) and 7 decisions; 5 were still going when the lab stopped them at five minutes.
+- The rules tests' 48 fights: 37 finishes (27 knockouts, 1 TKO, 9 submissions) and 11 to the judges (10 decisions, 1 draw); Build 011 had 44 finishes and 4 decisions. With ways back to the feet more fights go the distance.
+
+### Tests
+- **New labs:**
+  - `rules012`: PASS one step at a time (half guard, side control, mount in 4 tries, each called on screen); side control kneels 0.46 m out from his chest facing across him, on the side with room; against a fresh fighter a pass goes 53% of the time from the guard, 48% from half guard and 61% from side control; 23 taps get him out from under the mount, 13 more from half guard, and 10 shrimps from under side control; with his head to the fence he walks up it in 11 taps into the clinch with his back on the fence, and GRAB drags him off it 46 times in 60 early against 21 half way up; after a technical stand-up GRAB drags him down 38 times in 59 in the half second and never after it; STAND on top leaves him on his back; an up-kick reaches a man standing in range (to the body) but not one two metres away, and into a dive it lands to the head every time (240 of 240) with 29 knockouts; GRAB at a man on his back dives into his guard, and a man left on his back is stood up by the referee; SUB on top is the americana from side control, the arm-triangle with LEVEL or from half guard, and both make him tap; the same punch hits 1.7, 2.0, 2.5 and 2.8 from the guard, half guard, side control and the mount; the knee from side control lands and costs him 9 stamina; the class has the seven holds;
+  - `cpu012`: the CPU fights above;
+  - `ground012`: every fighter of the roster (14 pairs) in half guard, half guard at rest and punching, side control, side control at rest and with an elbow and a knee, on the way up the fence, on the back with the feet up and the up-kick, measured on the skin;
+  - `film012`: films of the pass ladder, the escapes, ground and pound from side control, the wall-walk, the technical stand-up and the drag, on the back with the feet up, the up-kick and the dive, the americana and the arm-triangle.
+- The holds labs (`holds`, `holds_all`) and the submission class tests now cover seven holds; the robot's class run waits for seven.
+- The suite's controls test reads the help line in half guard, side control, up the fence, on the back and standing over him, on top and underneath, in all four button layouts, right- and left-handed.
+- The long-fight check of the suite knows that a man on his back may be in the middle of an up-kick.
+- The suite checks the names under ROUND 1 against the buttons in all four layouts, right- and left-handed, at the normal and the biggest button size, all through the banner; with an iPhone's notch the swipe layout needed the shorter forms.
+- The suite's flick test failed once on a busy PC: the Editor's frame before it had taken longer than the flick window (see the SLIP flick above).
+- The robot tries a grip battle again when the CPU wins it: the armbar with SUB again from the mount, the choke from a new fight; and after a finish it waits for the results before it heads for the start screen. In two runs of this build TP won a battle against every one of the robot's taps on the gold (six cranking the armbar, five fighting the choke); Build 010's first run lost one too. The battle did not change this build: who gets to the gold first decides it, and the defender's taps count a little more.
+
 ## Build 011 — Damage & Share 0.11.0 (preview branch `build-011/damage-and-referee`, from Build 010 `61a2c39`)
 After the owner's "what's the next big idea" and the Build 011 plan they approved: visible face damage that changes the fight, a cutman, the Face Damage Tool and a KO share button on the iPhone. The owner took the referee and the doctor out of this build (no referee for now, and the doctor "lets revisit in another build later"), and asked for no APK or IPA this time. The branch keeps the name it was given before that.
 
