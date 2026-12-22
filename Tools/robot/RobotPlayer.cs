@@ -389,6 +389,8 @@ namespace TBC.Octagon
                         yield return Wait(2.2f); Picture(tag + "_walkout_" + part);
                         yield return TapAt(new Vector2(Screen.width * .5f, Screen.height * .5f)); yield return Wait(.3f);
                     }
+                    // Build 014: the face-off after the walkout (nose to nose, the referee between them); it goes on by itself
+                    if (d.DebugInFaceOff) { yield return Wait(1.4f); if (tag.Length < 12) Picture(tag + "_faceoff"); }
                 }
                 else { yield return Wait(.8f); yield return TapAt(h.RobotSpot("skip")); }
             }
@@ -406,7 +408,8 @@ namespace TBC.Octagon
         {
             // Build 012: from the end of a fight (the finish and its replay) the results come first
             float from = Time.realtimeSinceStartup;
-            while ((d.RobotState == "PostFight" || d.RobotState == "Replay") && Time.realtimeSinceStartup - from < 40f) yield return null;
+            // Build 014: and the referee raising the winner's hand (it goes on to the results by itself)
+            while ((d.RobotState == "PostFight" || d.RobotState == "Replay" || d.DebugInVerdict) && Time.realtimeSinceStartup - from < 40f) yield return null;
             if (h.RobotScreen == "fight") yield return Pause();
             if (h.RobotScreen == "pause" || h.RobotScreen == "results") yield return Tap("FIGHTER SELECT");
             if (h.RobotScreen == "select") yield return Tap("BACK");
@@ -553,7 +556,22 @@ namespace TBC.Octagon
             yield return Wait(1.6f); if (d.RobotState == "PostFight") Picture("09_finish");
             yield return Until(() => d.RobotState == "Replay" || d.RobotState == "Results", 12f, "after the finish comes the replay");
             if (d.RobotState == "Replay") { yield return Wait(1.2f); Picture("10_replay"); }
-            yield return Until(() => d.RobotState == "Results", 25f, "the replay ends by itself"); yield return Wait(1f); Picture("11_results");
+            yield return Until(() => d.RobotState == "Results", 25f, "the replay ends by itself");
+            // Build 014: "and the winner": the referee raises the winner's hand, then the results
+            if (d.DebugInVerdict) { yield return Wait(1.6f); Picture("11_verdict"); }
+            yield return Until(() => !d.DebugInVerdict && h.RobotScreen == "results", 8f, "the referee raises the winner's hand, then the results come up");
+            yield return Wait(1f); Picture("11_results");
+            // Build 014: the highlights of the fight, by touch
+            Check(h.ResultReelShown, "HIGHLIGHTS is on the results after a fight to the finish");
+            if (h.ResultReelShown)
+            {
+                yield return Tap("HIGHLIGHTS");
+                yield return Until(() => d.RobotState == "Replay", 2f, "HIGHLIGHTS plays the best moments of the fight");
+                yield return Wait(1.5f); Picture("11_highlights");
+                yield return TapAt(new Vector2(Screen.width * .5f, Screen.height * .5f)); yield return Wait(1.2f); Picture("11_highlights_next");
+                yield return Until(() => d.RobotState == "Results" && h.RobotScreen == "results", 35f, "the highlights end and the results come back");
+                yield return Wait(.5f);
+            }
             yield return TapAt(h.RobotSpot("a")); yield return ToTheBell("12_rematch", false);
             yield return Fight(4f); yield return BackToMain();
             SayFraming("a fight of your own"); Check(errors == before, $"no error in FIGHT NIGHT ({errors - before})");

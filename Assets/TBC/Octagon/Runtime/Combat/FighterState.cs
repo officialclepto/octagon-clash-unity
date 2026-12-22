@@ -207,7 +207,8 @@ namespace TBC.Octagon
         // is escaped or survived, the defender taps, a mounted fighter turns away, and the top fighter takes the back
         SubAttempt, SubCrank, SubDefend, SubSlip, SubEscape, SubTap, TurnAway, BackTake,
         Cut, // Build 011: a cut opens on the defender's face
-        Recover // Build 012: the one underneath gets back a step (to half guard, to the guard) or walks up the fence
+        Recover, // Build 012: the one underneath gets back a step (to half guard, to the guard) or walks up the fence
+        DoctorCheck, DoctorVerdict // Build 014: the referee calls the doctor in (defender: whose face), and the doctor's verdict
     }
 
     public struct FightEvent

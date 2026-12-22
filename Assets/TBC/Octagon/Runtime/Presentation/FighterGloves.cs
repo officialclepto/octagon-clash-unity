@@ -258,6 +258,30 @@ namespace TBC.Octagon
             }
         }
 
+        /// <summary>Build 014: the officials' hands (the referee and the doctor): the model's hands fold away as under the gloves, and the
+        /// bare hands go on (SkinnedHands.Bare: the fighters' fingers, bones and nine poses on a whole hand) in one material, black
+        /// nitrile in the game, with their thin cuff on the forearm. False when the file is missing (the model's own hands stay).</summary>
+        public bool AttachBare(Color nitrile, float smoothness)
+        {
+            if (Attached || sourceMaterial == null) return false;
+            var set = SkinnedHands.Bare();
+            if (set == null) return false;
+            Attached = true;
+            Skinned = true;
+            var mat = Leather(nitrile, smoothness, "Nitrile glove");
+            for (int s = 0; s < 2; s++)
+            {
+                var h = hands[s];
+                h.hand.localScale = h.restScale * HandShrink;
+                var f = SkinnedPart(s, h, set.handParts.Select(_ => mat).ToArray(), set.Hand(h.mirrored), set.Hand(false));
+                var c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, set.Cuff(h.mirrored), true,
+                    set.cuffParts.Select(_ => mat).ToArray());
+                f.name = s == 0 ? "Nitrile glove L" : "Nitrile glove R";
+                owned.Add(f); owned.Add(c);
+            }
+            return true;
+        }
+
         Material band;
         /// <summary>The wrap's colour for a fighter colour (the CI checks it).</summary>
         public static Color StrapColour(Color c) => Color.Lerp(c, Color.white, .08f);
@@ -281,8 +305,12 @@ namespace TBC.Octagon
 
         /// <summary>Build 010: a skinned glove on the hand bone: its root where the old fist was (glove space, scaled to the wrist), the
         /// hand's own bones under it at their rest positions, and the renderer, skinned to them.</summary>
-        GameObject SkinnedPart(int side, Hand h, Material[] mats)
+        /// <param name="mesh">Build 014: another hand on the same rig (the officials' bare hands); null for the glove.</param>
+        /// <param name="open">That hand's unmirrored mesh, whose open length fits it to the model's hand.</param>
+        GameObject SkinnedPart(int side, Hand h, Material[] mats, Mesh mesh = null, Mesh open = null)
         {
+            mesh ??= SkinnedHands.Hand(h.mirrored);
+            open ??= SkinnedHands.Hand(false);
             var go = new GameObject(side == 0 ? "Glove L" : "Glove R");
             go.layer = h.hand.gameObject.layer;
             var t = go.transform;
@@ -291,8 +319,8 @@ namespace TBC.Octagon
             t.localRotation = h.fistRot;
             Vector3 ls = h.hand.lossyScale;
             float baseScale = h.radius / Mathf.Max(1e-5f, (Mathf.Abs(ls.x) + Mathf.Abs(ls.y) + Mathf.Abs(ls.z)) / 3f);
-            float open = SkinnedHands.Hand(false).bounds.max.z * h.radius;
-            float fit = h.modelHand > 0f && open > 0f ? Mathf.Clamp(h.modelHand * HandFit / open, FitMin, 1f) : 1f;
+            float openLength = open.bounds.max.z * h.radius;
+            float fit = h.modelHand > 0f && openLength > 0f ? Mathf.Clamp(h.modelHand * HandFit / openLength, FitMin, 1f) : 1f;
             t.localScale = Vector3.one * (baseScale * fit);
             var defs = SkinnedHands.Bones;
             var bones = new Transform[defs.Length];
@@ -314,7 +342,7 @@ namespace TBC.Octagon
                 rig.along[b] = SkinnedHands.MirrorAxis(defs[b].along, h.mirrored);
             }
             var smr = go.AddComponent<SkinnedMeshRenderer>();
-            smr.sharedMesh = SkinnedHands.Hand(h.mirrored);
+            smr.sharedMesh = mesh;
             smr.bones = bones;
             smr.rootBone = bones[0];
             smr.quality = SkinQuality.Bone4;

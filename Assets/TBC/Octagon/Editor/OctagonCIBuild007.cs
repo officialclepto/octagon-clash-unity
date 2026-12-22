@@ -69,6 +69,7 @@ namespace TBC.Octagon.Editor
                     bool Want(string prefix) => filter == null || filter.Contains(prefix) || filter.Any(f => f.StartsWith(prefix));
                     if (filter != null && filter.Contains("as_notch")) { OctagonHud.DebugSafeArea = NotchArea; Info("every lab in this run has the free area of an iPhone with a notch (tablets: above the home bar)"); }
                     if (filter != null && filter.Contains("as_phone")) { desktop = AsPhone(dir); Info("every lab in this run is drawn with the phone's render profile, BALANCED"); }
+                    if (filter != null && filter.Contains("nodoctor")) { FightSim.DebugNoDoctor = true; Info("the ringside doctor is off in this run (Build 014)"); }
                     if (Want("guard") || Want("mount") || Want("pass")) GroundLab(dir, cam, rt, "tp", "clepto");
                     // swap_<scene>: the same scene with the roles swapped (the smaller Clepto on top of the bigger TP)
                     if (filter != null && filter.Any(f => f.StartsWith("swap_"))) GroundLab(dir, cam, rt, "clepto", "tp", "swap_");
@@ -83,12 +84,13 @@ namespace TBC.Octagon.Editor
                     if (filter != null && filter.Contains("facedump")) { FaceDump011(); Lap("face dump"); } // Build 011
                     if (Want("face011")) { FaceLab011(dir, cam); Lap("face011"); } // Build 011
                     if (Want("rules011")) { RulesLab011(dir.Data); Lap("rules011"); } // Build 011
-                    if (Want("share011")) { ShareLab011(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("share011"); } // Build 011
+                    if (Want("share011") || Want("share014")) { ShareLab014(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("share014"); } // Build 011; Build 014 makes its own clip
                     if (Want("rules012")) { RulesLab012(dir.Data); Lap("rules012"); } // Build 012
                     if (Want("ground012")) { Ground012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("ground012"); } // Build 012
                     if (Want("film012")) { Film012(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("film012"); } // Build 012
                     if (Want("rules013")) { RulesLab013(dir.Data); Lap("rules013"); } // Build 013
                     if (Want("career013")) { Career013(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("career013"); } // Build 013
+                    Labs014(dir, cam, rt, Want); // Build 014: the officials, the face-off, the doctor
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
@@ -117,7 +119,7 @@ namespace TBC.Octagon.Editor
                     if (filter != null && filter.Contains("belt")) { BeltBuild007(dir, cam, rt, true); hudRef = null; Lap("belt"); }
                     if (filter != null && filter.Contains("bodies")) { BodiesBuild007(dir, cam, rt); hudRef = null; Lap("bodies"); }
                     if (filter != null && filter.Contains("pops")) { RockedBuild007(dir, cam, rt, true); PopsBuild007(dir, 4, 5400, true); hudRef = null; Lap("pops"); }
-                    if (filter != null && filter.Any(f => f.StartsWith("reel")))
+                    if (filter != null && filter.Any(f => f.StartsWith("reel") && f != "reel014")) // (Build 014's highlights lab is its own)
                     {
                         ReelLab(dir, cam, !filter.Contains("reel_b"), !filter.Contains("reel_a"));
                         cam.targetTexture = rt; Lap("reel");
@@ -151,7 +153,7 @@ namespace TBC.Octagon.Editor
                     cam.targetTexture = null;
                     rt.Release();
                 }
-                finally { desktop?.Invoke(); OctagonHud.DebugSafeArea = null; BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
+                finally { desktop?.Invoke(); OctagonHud.DebugSafeArea = null; FightSim.DebugNoDoctor = false; BroadcastLook.CaptureStills = false; UnityEngine.Object.DestroyImmediate(go); }
             }
             catch (Exception e) { Fail("labs: " + e); }
             TextsRead();
@@ -276,7 +278,11 @@ namespace TBC.Octagon.Editor
             Check(seen >= looks - (dir.Sim.result.method == FightMethod.TKO ? 2 : 1), $"KO replay, second camera: the fighter going down stays in view past the winner ({seen} of {looks} moments{worst}; picked from {dir.DebugScout.Moments} moments, sees {dir.DebugScout.Seen:0%})");
             Check(dir.DebugTapReplay(1f), "KO replay: a tap skips it");
             float secs = dir.DebugPlayReplay();
-            Check(secs > 5f && secs < 13f && dir.DebugHud.CurrentScreen == "results", $"KO replay: runs through both cameras, then shows the results ({secs:0.0} s)");
+            // Build 014: "and the winner" (the referee raises the winner's hand) comes between the replay and the results
+            bool verdict = dir.DebugInVerdict;
+            for (float v = 0f; dir.DebugInVerdict && v < OctagonFightDirector.VerdictSeconds + 1f; v += 1f / 30) dir.DebugPlayFrame(1f / 30);
+            Check(secs > 5f && secs < 13f && verdict && dir.DebugHud.CurrentScreen == "results",
+                  $"KO replay: runs through both cameras ({secs:0.0} s), then the winner's hand goes up ({verdict}) and the results show ({dir.DebugHud.CurrentScreen})");
         }
 
         /// <summary>"-labMoves finish": the hit flash, the clinch knee and a knockout by each corner with both replay cameras.</summary>
@@ -1748,7 +1754,9 @@ namespace TBC.Octagon.Editor
         /// fight stance, cut out). They go to pose_&lt;key&gt;.png in the CI folder; copy them to Resources/Octagon/UI/Poses.</summary>
         static void PosePictures(OctagonFightDirector dir)
         {
-            foreach (var id in new[] { "sparring_mt", "sparring_wr", "sparring_ath", "sparring_mid", "sparring_fem" }) // Build 008: Clepto has the owner's photo now
+            // the create-a-fighter bodies only: the roster's pictures are the owner's photos (Build 008: Clepto's too). Build 014 renders
+            // them again with the gloves of Build 010 (the Build 007 pictures still had the old blocky boxing gloves)
+            foreach (var id in new[] { "sparring_mt", "sparring_wr", "sparring_ath", "sparring_mid", "sparring_fem" })
             {
                 int i = Array.FindIndex(dir.Data.fighters, f => f.id == id);
                 if (i < 0) { Fail("pose pictures: no fighter " + id); continue; }
@@ -2923,7 +2931,9 @@ namespace TBC.Octagon.Editor
             Info($"walkout cuts: red {c1 - c0}, blue {c2 - c1}, tale {c3 - c2}");
             Check(c1 - c0 >= 1 && c2 - c1 >= 1 && c3 - c2 >= 1 && c3 - c0 <= 6, "ramp walkout: hard cuts between the parts, no swoops");
             dir.DebugRampWalkout(2, 4.79f, 1f / 30); dir.DebugRampWalkout(2, 4.83f, 1f / 30); // the tale runs out
-            Check(!dir.DebugInWalkout && !dir.Views[0].Hidden && !dir.Views[1].Hidden, "ramp walkout: the fight starts with both fighters in the cage");
+            // Build 014: the face-off comes between the walkout and the fight
+            Check((dir.DebugInFaceOff || !dir.DebugInWalkout) && !dir.Views[0].Hidden && !dir.Views[1].Hidden,
+                  $"ramp walkout: then the face-off, with both fighters in the cage (face-off {dir.DebugInFaceOff}, walkout {dir.DebugInWalkout})");
             // the reigning champion of the roster walks out with the belt on, and takes it off for the fight; the challenger has none
             int champ = Array.FindIndex(dir.Data.fighters, f => f.champion);
             if (champ <= 0) return;

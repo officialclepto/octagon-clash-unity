@@ -117,9 +117,70 @@ namespace TBC.Octagon
             }
         }
 
+        Text faceOffLine;
+
+        /// <summary>Build 014, the face-off: both lower thirds (the walkout's), VS between them, the billing over them and what the referee
+        /// says to them, in the tale's screen (its letterbox, its tap to go on and its SKIP).</summary>
+        /// <param name="beat">0 the two-shot (both lower thirds, VS), 1 the close-up on the red corner, 2 on the blue (only theirs).</param>
+        public void UpdateFaceOff(float t, float len, string line, int beat = 0, float beatT = 0f)
+        {
+            if (faceOffLine == null)
+            {
+                faceOffLine = Label(taleBilling.transform.parent, "", 24, TextAnchor.UpperCenter, new Color(.96f, .94f, .89f), FontStyle.Italic);
+                Place(faceOffLine.rectTransform, new Vector2(.5f, 1), new Vector2(0, -194), new Vector2(1500, 34));
+                faceOffLine.horizontalOverflow = HorizontalWrapMode.Wrap;
+                faceOffLine.resizeTextForBestFit = true; faceOffLine.resizeTextMinSize = 14; faceOffLine.resizeTextMaxSize = 24;
+            }
+            tapeRoot.SetActive(false);
+            float gone = 1f - Ease(Mathf.Clamp01((t - (len - .4f)) / .4f));
+            for (int i = 0; i < 2; i++)
+            {
+                bool left = i == 0;
+                float hide = (left ? -1 : 1) * (700 + NotchWidth), shown = left ? 26 : -26;
+                bool want = beat == 0 || beat == i + 1, was = beat == 1 || beat == 2 && i == 0; // shown when this beat began
+                float k = beat == 0 ? Ease(Mathf.Clamp01((t - .25f - .12f * i) / .45f))
+                        : want == was ? (want ? 1f : 0f)
+                        : want ? Ease(Mathf.Clamp01((beatT - .1f) / .4f)) : 1f - Ease(Mathf.Clamp01(beatT / .3f));
+                taleCard[i].anchoredPosition = new Vector2(Mathf.Lerp(hide, shown, k * gone), 98);
+            }
+            float vs = Mathf.Clamp01((t - .55f) / .3f) * (beat == 0 ? 1f : 1f - Mathf.Clamp01(beatT / .25f));
+            taleVs.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.5f, 1f, Ease(vs));
+            SetAlpha(taleVs, vs * gone);
+            float head = Mathf.Clamp01(t / .4f) * gone;
+            SetAlpha(taleBilling, head); SetAlpha(taleEvent, head);
+            faceOffLine.text = line;
+            SetAlpha(faceOffLine, Mathf.Clamp01((t - .7f) / .4f) * gone);
+            skipHint.text = "TAP TO FIGHT";
+            SetAlpha(skipHint, (.35f + .25f * Mathf.Sin(t * 3f)) * gone);
+        }
+
+        /// <summary>Build 014, the verdict: the winner's lower third, "AND THE WINNER" and how it was won over the top, TAP TO CONTINUE.
+        /// (The event line and the billing are written again for the next fight's walkout.)</summary>
+        public void UpdateVerdict(float t, float len, int winner, string line)
+        {
+            tapeRoot.SetActive(false);
+            float gone = 1f - Ease(Mathf.Clamp01((t - (len - .35f)) / .35f));
+            for (int i = 0; i < 2; i++)
+            {
+                bool left = i == 0;
+                float hide = (left ? -1 : 1) * (700 + NotchWidth), shown = left ? 26 : -26;
+                float k = i == winner ? Ease(Mathf.Clamp01((t - .35f) / .45f)) * gone : 0f;
+                taleCard[i].anchoredPosition = new Vector2(Mathf.Lerp(hide, shown, k), 98);
+            }
+            SetAlpha(taleVs, 0f);
+            taleEvent.text = "AND THE WINNER";
+            taleBilling.text = line;
+            SetAlpha(taleEvent, Mathf.Clamp01((t - .1f) / .35f) * gone);
+            SetAlpha(taleBilling, Mathf.Clamp01((t - .6f) / .35f) * gone);
+            if (faceOffLine != null) SetAlpha(faceOffLine, 0);
+            skipHint.text = "TAP TO CONTINUE";
+            SetAlpha(skipHint, (.35f + .25f * Mathf.Sin(t * 3f)) * gone);
+        }
+
         /// <summary>Ramp walkouts: part 0/1 = the red/blue corner walks (their lower third), 2 = the tale of the tape.</summary>
         public void UpdateWalkout(int part, float t, float partLen)
         {
+            if (faceOffLine != null) SetAlpha(faceOffLine, 0);
             tapeRoot.SetActive(part >= 2);
             for (int i = 0; i < 2; i++)
             {

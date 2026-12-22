@@ -108,6 +108,8 @@ namespace TBC.Octagon
         public int round, landed, thrown, knockdowns, takedowns, pay;
         public float time;
         public bool title, rival, played, finish;
+        /// <summary>Build 014: the file of its highlights on the device (empty: none kept).</summary>
+        public string reel = "";
     }
 
     public sealed class CareerCreateSpec
@@ -1141,6 +1143,13 @@ namespace TBC.Octagon
             var d = ToDef(opp, oppId, data, true); var st = ToStyle(opp, oppId + "_style", data);
             Approach(S.fight.approach, d, st); // Build 013: how the press conference left them
             data.SetRuntimeFighter(d, st);
+        }
+
+        /// <summary>Build 014: the two of them for the record book's highlights (the opponent of that fight, as they are now).</summary>
+        public void RegisterForBook(CombatData data, string meId, string oppId, CareerFighter opp)
+        {
+            data.SetRuntimeFighter(ToDef(S.me, meId, data, true), ToStyle(S.me, meId + "_style", data));
+            if (opp != null) data.SetRuntimeFighter(ToDef(opp, oppId, data, true), ToStyle(opp, oppId + "_style", data));
         }
 
         // ------------------------------------------------------------ save / load

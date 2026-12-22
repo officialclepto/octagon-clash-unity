@@ -143,7 +143,8 @@ namespace TBC.Octagon
                         var b = h[i];
                         string last = b.opp.Contains(" ") ? b.opp.Substring(b.opp.LastIndexOf(' ') + 1) : b.opp;
                         Item(v, "bout-" + i, (b.result > 0 ? "W" : b.result < 0 ? "L" : "D") + "  vs " + last.ToUpperInvariant(),
-                             b.method == "DEC" || b.method == "DRAW" ? b.method : b.method + " R" + b.round, b.billing);
+                             (b.method == "DEC" || b.method == "DRAW" ? b.method : b.method + " R" + b.round) + (string.IsNullOrEmpty(b.reel) ? "" : "  ▶"),
+                             string.IsNullOrEmpty(b.reel) ? b.billing : b.billing + "  ·  press for the highlights");
                     }
                     Item(v, "hall", "HALL OF FAME", "", "The careers you have finished");
                     Item(v, "back", "BACK", "", "Back to the week");
@@ -396,7 +397,10 @@ namespace TBC.Octagon
                     cFocus[(int)CScreen.FightNight] = 0; EnterCareer(CScreen.FightNight);
                     return true;
                 case CScreen.Records:
-                    if (id == "hall") OpenHall(CScreen.Records); else RefreshCareer(); // a fight of the book: its card
+                    if (id == "hall") OpenHall(CScreen.Records);
+                    else if (id.StartsWith("bout-") && int.TryParse(id.Substring(5), out int bi) && career?.S.history != null && bi < career.S.history.Count
+                             && !string.IsNullOrEmpty(career.S.history[bi].reel) && WatchCareerReel(career.S.history[bi])) { } // Build 014: its highlights
+                    else RefreshCareer(); // a fight of the book: its card
                     return true;
                 case CScreen.Face:
                 case CScreen.Hall:

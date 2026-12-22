@@ -237,6 +237,30 @@ namespace TBC.Octagon
         /// <summary>Build 010: the player is rocked (0..1): the picture darkens at the edges, loses its colour and swims with the pulse.</summary>
         public void Rocked(float amount) { rockedTarget = Mathf.Clamp01(amount); }
         float rockedTarget, rocked, rockClock;
+        Vector3 lastFocusPoint;
+        float lastAperture = 2.8f;
+
+        /// <summary>The depth of field's focus for a lens at this point (the broadcast camera's own each frame; Build 014's SHARE lens
+        /// stands further back and borrows it for its frame, then gives it back).</summary>
+        public void FocusFrom(Vector3 eye, float aperture = -1f)
+        {
+            if (aperture > 0f) lastAperture = aperture;
+            if (dof == null || !dof.active) return;
+            float focus = Mathf.Max(.5f, Vector3.Distance(eye, lastFocusPoint));
+            // Build 009: the broadcast shot, like the owner's reference picture: a long lens keeps the pair sharp and leaves the stands soft
+            // (it was sharp to 40 m, and the crowd over the far fence was a row of hard cut-outs)
+            if (dof.mode.value == DepthOfFieldMode.Bokeh)
+            {
+                dof.focusDistance.Override(focus);
+                dof.aperture.Override(Mathf.Lerp(BroadcastStop, lastAperture, cine));
+            }
+            else
+            {
+                dof.gaussianStart.Override(Mathf.Lerp(focus + SoftFrom, focus + 1.2f, cine));
+                dof.gaussianEnd.Override(Mathf.Lerp(focus + SoftFull, focus + 7f, cine));
+            }
+        }
+
         /// <summary>Tests: how rocked the picture is now.</summary>
         public float RockedNow => rocked;
 
@@ -245,6 +269,7 @@ namespace TBC.Octagon
         /// stage keeps the whole figure sharp).</summary>
         public void Update(float dt, Vector3 focusPoint, bool cinematic, float aperture = 2.8f)
         {
+            lastFocusPoint = focusPoint;
             hit = Mathf.MoveTowards(hit, 0, dt * 3.2f);
             flash = Mathf.MoveTowards(flash, 0, dt * 2.2f);
             finish = Mathf.MoveTowards(finish, finishTarget, dt * (finishTarget > finish ? 2.5f : .8f));
@@ -264,22 +289,7 @@ namespace TBC.Octagon
             if (blur.active) blur.intensity.Override(cutFrames > 0 || CaptureStills ? 0f : .3f + finish * .25f);
             if (flare.active) flare.intensity.Override(.42f + flash * .9f);
 
-            float focus = Mathf.Max(.5f, Vector3.Distance(cam.transform.position, focusPoint));
-            if (dof.active)
-            {
-                // Build 009: the broadcast shot, like the owner's reference picture: a long lens keeps the pair sharp and leaves the stands soft
-                // (it was sharp to 40 m, and the crowd over the far fence was a row of hard cut-outs)
-                if (dof.mode.value == DepthOfFieldMode.Bokeh)
-                {
-                    dof.focusDistance.Override(focus);
-                    dof.aperture.Override(Mathf.Lerp(BroadcastStop, aperture, cine));
-                }
-                else
-                {
-                    dof.gaussianStart.Override(Mathf.Lerp(focus + SoftFrom, focus + 1.2f, cine));
-                    dof.gaussianEnd.Override(Mathf.Lerp(focus + SoftFull, focus + 7f, cine));
-                }
-            }
+            FocusFrom(cam.transform.position, aperture);
 
             // back light: behind the fighters relative to the lens, at head height, aimed back toward the camera
             Vector3 away = CombatGeometry.Flat(focusPoint - cam.transform.position);

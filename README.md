@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **013 — Career 2.0** (current) | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 013)** |
+| **014 — Fight Night Broadcast** (current) | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 014)** |
+| 013 — Career 2.0 | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 013) |
 | 012 — Ground Game | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 012) |
 | 011 — Damage & Share | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 011) |
 | 010 — Knockouts & Hands | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 010) |
@@ -17,6 +18,34 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 014 — Fight Night Broadcast
+The last of the three builds you approved for 012 to 014: a fight night that plays like a broadcast, with your ideas for the referee and the doctor in it. No APK or IPA was handed over: you'll decide whether the phone test comes before Phase 1 or after it. The full list is in `CHANGELOG.md`.
+- **The referee** is a character of his own: a black REFEREE shirt and black nitrile gloves with fingers, never a fighter. During a round he stays on the far side of the fighters, out of the camera's way, and steps in only for his moments: the face-off, the start, a doctor's check, a stoppage, and raising the winner's hand.
+- **The ringside doctor** comes in only for a deep cut over an eye or an eye swollen shut, a few times in a hundred fights. The referee calls TIME, or the doctor checks the cut in the corner between rounds, and then it is "FIGHT ON!" or "THE DOCTOR HAS SEEN ENOUGH!", a TKO by doctor stoppage.
+- **The face-off** before every fight: nose to nose in the middle of the cage, the referee between them, and three camera cuts. **"And the winner"** after it: the referee raises the winner's hand before the results come up.
+- **Highlights:** after a fight with moments worth seeing again (two or more), HIGHLIGHTS on the results plays the best of them, up to 30 seconds, with the finish last. A career fight's reel is kept and plays again from the record book.
+- **SHARE on iPhone and Android:** after a KO, TKO or submission the finish is filmed upright as a vertical clip (720 x 1280) with the titles on it (KNOCKOUT, the blow, the round, the winner, the Motor City MMA badge), plus a **KO poster** (1080 x 1920). The phone's share sheet offers both. iOS no longer asks to record the screen.
+- **The announcer:** every line the announcer and the referee can say is in `Docs/Announcer-Script.md`, with how to record it. Drop a recording into `Assets/TBC/Octagon/Resources/Octagon/Voice/` as `<ID>.wav` and the game plays it at its moment. Until then the text shows as before.
+- **The five create-a-fighter stance pictures** were rendered again with the Build 010 fists. Your photos of the roster are untouched.
+- **Version 0.14.0 (14).** Career saves from Build 013 still load.
+- **Phase 1 prep:** `Docs/Phase1-Prep.md` lists what only you can record or gather for Builds 015 to 017: your voice, a motion capture shot list (hit reactions and knockout falls first), and walkout music.
+
+### First run (Build 014)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-014/fight-night`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 014)**, then Play. In **FIGHT NIGHT**, pick two fighters, watch the walkout and the face-off, and win by knockout to see the referee raise your hand. On the results, try **HIGHLIGHTS**. (SHARE only shows on a phone: the PC has no video writer for it.)
+4. To hear your own voice: record a line from `Docs/Announcer-Script.md` (for example `ANN_KO.wav`), put it in `Assets/TBC/Octagon/Resources/Octagon/Voice/`, and Play again.
+
+Phone builds are made as for Build 005 below, with the `build-014/fight-night` branch and `Builds/Build014/`.
+
+Verified for this commit:
+- the whole CI suite in batch mode on Unity 6000.7.0f1: 367 + 191 checks pass on the final code, and with the iPhone 14 Pro Max notch on the code before the last two fixes, which change nothing in the screen's layout (two older checks now expect the face-off after the walkout and "and the winner" after the replay);
+- this build's labs on the final code, drawn with the phone's render profile and the notch: the referee, the face-off, the doctor, the stoppage, a minute of the referee keeping out of the way, the highlights and Build 011's face lab, 142 checks; SHARE (30 checks: the clip, the poster, the share sheet and every way it can fail) and the announcer (15) again after their last fixes;
+- a test APK built in a project copy (IL2CPP, 113.8 MB): the SHARE library for Android compiled with Gradle, and its three Java classes and its file provider are in the APK. It was not handed over or installed on a phone;
+- the robot playing the finished game by touch in a project copy: 262 checks, no errors, through the walkout and the face-off, a fight to the finish with the referee raising the winner's hand and HIGHLIGHTS, a title fight with a round break, a watched fight, training, a career's first fight and five fights in a row. Its pictures showed the last two fixes (the face-off's side and the highlights' clock), made after its run and checked by the labs and the suite. The frame rate was not judged: a compile ran beside it.
+
+Not verified: interactive Play on your machine, and anything on a phone. The iPhone's half of SHARE (`Plugins/iOS/OctagonShare.mm`) only compiles on a Mac, so it has not been compiled yet; the iOS cloud build would be its first test. No voice recordings exist yet, so the announcer was tested with stand-in sounds.
 
 ## Build 013 — Career 2.0
 The second of the three builds you approved for 012 to 014: the career remembers what happened to your fighter. As agreed, no APK or IPA this time: the phone test comes after Build 014. The full list is in `CHANGELOG.md`.

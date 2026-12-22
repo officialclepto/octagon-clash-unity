@@ -1,0 +1,42 @@
+// Octagon Clash (Build 014): SHARE on Android - the vertical clip's encoder, the share sheet and the provider that hands the clip and
+// the poster to the app the player picks. Unity adds this folder to its Gradle project as a library of unityLibrary; the settings come
+// from the properties Unity writes (the same way as Unity's own accessibility library in this editor version).
+apply plugin: 'com.android.library'
+
+dependencies {
+    // Unity's classes (UnityPlayer: the activity and UnitySendMessage), compiled against, not packed (unityLibrary has them)
+    def unityJar = project.findProperty("unity.classesJar")
+    if (unityJar != null && unityJar.toString().trim()) {
+        compileOnly files(unityJar)
+    } else {
+        compileOnly fileTree(
+            dir: project(':unityLibrary').projectDir.toString() + '/libs',
+            include: ['*.jar']
+        )
+    }
+}
+
+android {
+    namespace "com.tbc.octagon.share"
+    compileSdk {
+        version release(getProperty("unity.compileSdkVersionMajor") as int) {
+            if ((getProperty("unity.compileSdkVersionMinor") as int) > 0) {
+                minorApiLevel getProperty("unity.compileSdkVersionMinor") as int
+            }
+        }
+    }
+    buildToolsVersion getProperty("unity.buildToolsVersion")
+
+    compileOptions {
+        sourceCompatibility JavaVersion.valueOf(getProperty("unity.javaCompatibilityVersion"))
+        targetCompatibility JavaVersion.valueOf(getProperty("unity.javaCompatibilityVersion"))
+    }
+
+    defaultConfig {
+        minSdk getProperty("unity.minSdkVersion") as int
+        targetSdk getProperty("unity.targetSdkVersion") as int
+
+        // the game calls these classes by name (AndroidJavaObject): a minified build must keep them
+        consumerProguardFiles 'proguard-rules.pro'
+    }
+}

@@ -50,6 +50,7 @@ namespace TBC.Octagon
             walkPart++;
             partT = 0;
             for (int i = 0; i < 2; i++) walking[i] = walkPart == i;
+            if (walkPart < 2) VoiceIntro(walkPart); // Build 014: the announcer calls each corner out
             // the blue corner waits backstage while the red corner walks; the cage is empty behind the tale of the tape, which has
             // its own pictures of both
             views[1].SetHidden(walkPart != 1);
@@ -66,7 +67,7 @@ namespace TBC.Octagon
             var touch = hud.Touch;
             bool skipAll = partT > .25f && (input.PausePressed || input.BackPressed || touch.skipAll);
             bool next = !skipAll && partT > .45f && (input.ConfirmPressed || input.Any || touch.tap);
-            if (skipAll) { EndRampWalkout(); return; }
+            if (skipAll) { EndRampWalkout(true); return; } // Build 014: SKIP goes past the face-off too
             float partLen = walkPart < 2 ? WalkPart : TapePart;
             if (next || partT >= partLen)
             {
@@ -126,7 +127,8 @@ namespace TBC.Octagon
             return act;
         }
 
-        void EndRampWalkout()
+        /// <param name="all">SKIP: straight into the fight, without the face-off.</param>
+        void EndRampWalkout(bool all = false)
         {
             rampWalk = false;
             walking[0] = walking[1] = false;
@@ -134,7 +136,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++) { views[i].Override(null, 0); views[i].SetHidden(false); }
             if (arena?.followSpot != null) arena.followSpot.enabled = false;
             fightFx.CutShow();
-            BeginFight();
+            if (all) BeginFight(); else BeginFaceOff(); // Build 014
         }
 
         /// <summary>RenderWorld hook: a walking fighter is drawn on their ramp, not at the corner.</summary>

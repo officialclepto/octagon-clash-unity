@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace TBC.Octagon
 {
-    public enum FightPhase { Intro, Fighting, RoundBreak, Over }
+    public enum FightPhase { Intro, Fighting, RoundBreak, Over, Doctor } // Build 014: Doctor, the clock stopped for the ringside doctor
     public enum FightMethod { None, KO, TKO, Decision, Draw, Submission }
     public enum TrainingDrill { None, Sparring, Defense, Pads, Grappling, Submissions } // Build 008: Grappling = the jiu-jitsu roll of the career camp; Build 009: Submissions = the class (FightSim.Lesson)
     public enum Difficulty { Easy, Normal, Hard }
@@ -35,6 +35,8 @@ namespace TBC.Octagon
         // Build 010: the knockout came out of nowhere (a flash knockout), and the name of the finishing blow for the screen ("FLYING KNEE KO")
         public bool flash;
         public string finish = "";
+        /// <summary>Build 014: stopped by the ringside doctor (a TKO).</summary>
+        public bool doctor;
     }
 
     public sealed class ClinchState
@@ -182,6 +184,7 @@ namespace TBC.Octagon
             phase = FightPhase.Intro;
             phaseTimer = n == 1 ? 1.8f : 1.4f;
             clinch = null; ground = null;
+            doctorFor = -1; doctorBetween = false; doctorWaiting = false; // Build 014
             for (int i = 0; i < 2; i++)
             {
                 var s = f[i];
@@ -208,6 +211,7 @@ namespace TBC.Octagon
             phase = FightPhase.RoundBreak; phaseTimer = data.rules.breakSeconds;
             var g = ground; clinch = null; ground = null; hold = null;
             for (int i = 0; i < 2; i++) StandDown(f[i], g);
+            if (!Training) DoctorAtTheBell(); // Build 014: the doctor looks at a bad cut before the cutman works on it
             if (!Training) for (int i = 0; i < 2; i++) f[i].face?.Treat(); // Build 011: the cutman
         }
 
@@ -403,9 +407,12 @@ namespace TBC.Octagon
             {
                 phaseTimer -= Dt;
                 for (int i = 0; i < 2; i++) WalkOff(f[i]);
-                if (phaseTimer <= 0) StartRound(round + 1);
+                DoctorBreakTick(); // Build 014: the doctor in the corner
+                if (phase == FightPhase.Over) return;
+                if (phaseTimer <= 0 && !DoctorHoldsBreak) StartRound(round + 1);
                 return;
             }
+            if (phase == FightPhase.Doctor) { DoctorTick(); return; } // Build 014: time out for the doctor
 
             if (!Training)
             {
@@ -437,6 +444,7 @@ namespace TBC.Octagon
             if (!Training) FaceTick(); // Build 011: cuts bleed, the flush of the last shots fades
 
             CheckFinish();
+            DoctorWatch(); // Build 014: a bad cut or a shut eye: the referee calls time at the next break in the action
             blockPrev[0] = ca.block; blockPrev[1] = cb.block;
             lowGuardPrev[0] = ca.block && ca.level; lowGuardPrev[1] = cb.block && cb.level;
         }

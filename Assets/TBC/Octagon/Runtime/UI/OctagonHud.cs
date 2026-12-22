@@ -99,6 +99,7 @@ namespace TBC.Octagon
         // results / break (the pause screen is OctagonHudPause.cs)
         readonly Text resultTitle, resultDetail, resultCards, resultStats, breakTitle, breakBody;
         Btn resultA, resultB, resultShare; // Build 011: SHARE after a finish (iPhone)
+        Btn resultReel; // Build 014: HIGHLIGHTS
         Text resultNote;
 
         public const float RefHeight = 760f;
@@ -276,6 +277,10 @@ namespace TBC.Octagon
             resultShare.click = () => OnAction?.Invoke("share");
             resultShare.idle = new Color(.62f, .07f, .09f, .92f); resultShare.bg.color = resultShare.idle;
             resultShare.visible = false; resultShare.rt.gameObject.SetActive(false);
+            resultReel = MakeButton(resultRoot.transform, "HIGHLIGHTS", new Vector2(.5f, 0), new Vector2(-420, 60), new Vector2(360, 78), false, false, 26, menuButtons);
+            resultReel.click = () => OnAction?.Invoke("highlights");
+            resultReel.idle = new Color(.55f, .4f, .08f, .92f); resultReel.bg.color = resultReel.idle;
+            resultReel.visible = false; resultReel.rt.gameObject.SetActive(false);
             resultNote = Label(resultRoot.transform, "", 18, TextAnchor.MiddleCenter, new Color(1f, .8f, .55f), FontStyle.Bold);
             Place(resultNote.rectTransform, new Vector2(.5f, 0), new Vector2(0, 113), new Vector2(1300, 28)); // between the stats and the buttons
 

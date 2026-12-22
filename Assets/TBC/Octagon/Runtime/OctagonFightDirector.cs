@@ -12,7 +12,7 @@ namespace TBC.Octagon
     [DisallowMultipleComponent]
     public sealed partial class OctagonFightDirector : MonoBehaviour
     {
-        enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results, Sharing } // Build 011: Sharing, waiting for the recording of a finish to start
+        enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results } // (Build 011's Sharing, waiting for iOS to record, went with Build 014's own clip)
 
         static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU", "MODE: TRAINING · SUBMISSIONS" };
         const int ClassMode = 5; // Build 009: the submission class
@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "013";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.13.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "014";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.14.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -39,6 +39,7 @@ namespace TBC.Octagon
         FightAudio sfx;
         CrowdAudio crowd; // Build 008: real crowd recordings
         MenuMusic music;
+        Announcer voice; // Build 014: the announcer's recordings, where there are some
         ImpactFx fx;
         BroadcastLook look;
         FightFx fightFx;
@@ -137,6 +138,7 @@ namespace TBC.Octagon
             sfx = new FightAudio(transform) { Muted = muted };
             crowd = new CrowdAudio(transform) { Muted = muted };
             music = new MenuMusic(transform) { Muted = muted };
+            voice = new Announcer(transform) { Muted = muted };
             fx = new ImpactFx(transform, mats);
             fightFx = new FightFx(transform, mats, quality) { Blood = PlayerPrefs.GetInt("octagon.blood", 1) == 1, Crowd = arena.crowd, Bodies = views, Key = arena.key };
             hud = new OctagonHud(transform) { ShowTouchControls = Application.isMobilePlatform };
@@ -181,6 +183,7 @@ namespace TBC.Octagon
             fightFx?.ClearCanvas();
             look?.SetFinish(0);
             finishShot = replayDue = false; hud?.ClearWipe(); fightFx?.CutShow();
+            faceOff = false; ResetOfficials(); voice?.Stop(); // Build 014
             Sim = new FightSim(Data, config);
             for (int i = 0; i < 2; i++)
             {
@@ -199,6 +202,9 @@ namespace TBC.Octagon
             ringGround = new GroundState[RingTicks];
             for (int t = 0; t < RingTicks; t++) { ring[t, 0] = new FighterState(); ring[t, 1] = new FighterState(); }
             ringHead = ringCount = 0; finishAt = -1; haveBlow = false;
+            BeginReel(); // Build 014
+            ForgetShare(); // Build 014: a clip of the last fight still being finished is dropped
+            ResetVoice(); // Build 014: nobody has been called hurt yet
             fcam.Snap();
             foreach (var v in views) v.poser.Snap();
             undrawn = true;
@@ -218,7 +224,7 @@ namespace TBC.Octagon
         void FirstPicture()
         {
             if (!undrawn) return;
-            if (state == AppState.Walkout) { if (rampWalk) UpdateRampWalkout(0); else UpdateWalkout(0); }
+            if (state == AppState.Walkout) { if (faceOff) UpdateFaceOff(0); else if (rampWalk) UpdateRampWalkout(0); else UpdateWalkout(0); }
             else if (state == AppState.Fight) ShowFight(0);
         }
 
@@ -241,11 +247,12 @@ namespace TBC.Octagon
             bool sameClass = SameClass(a, b);
             string bout = careerFight ? career.S.fight.billing : titleFight ? TitleBout(a, b) : sameClass ? a.weightClass.ToUpperInvariant() + " MAIN EVENT" : modeIdx == 4 ? "EXHIBITION" : "OPEN WEIGHT MAIN EVENT";
             string billing = bout + "  ·  " + Sim.config.rounds + " ROUND" + (Sim.config.rounds > 1 ? "S" : "");
+            voiceBout = bout;
             hud.SetTale(a, b, careerFight ? CareerEventLine() : "MOTOR CITY MMA  ·  FIGHT NIGHT  ·  McMORRAN ARENA, PORT HURON", billing);
             hud.ShowScreen("tale");
             sfx.Boom(.8f);
             fightFx.Excite(.6f);
-            BeginRampWalkout(); // Build 007: ramp walkouts when the owner's arena is in the build
+            if (!BeginRampWalkout()) VoiceIntro(0); // Build 007: ramp walkouts when the owner's arena is in the build (Build 014: the announcer introduces each corner)
         }
 
         /// <summary>A title fight is for the fighters' own division, or the open weight belt when they come from different ones.</summary>
@@ -258,6 +265,7 @@ namespace TBC.Octagon
         void UpdateWalkout(float dt)
         {
             walkT += dt;
+            if (walkT >= WalkoutSplit && walkT - dt < WalkoutSplit) VoiceIntro(1); // Build 014: the blue corner's turn
             bool skip = walkT > .35f && (input.ConfirmPressed || input.Any || input.PausePressed || hud.Touch.active && walkT > .6f);
             float end = WalkoutSplit * 2f + .9f;
             views[0].Override(walkT < WalkoutSplit ? "Taunt" : null, walkT);
@@ -267,7 +275,7 @@ namespace TBC.Octagon
             var shot = walkT < WalkoutSplit ? FightCamera.Shot.WalkoutA : walkT < WalkoutSplit * 2f ? FightCamera.Shot.WalkoutB : FightCamera.Shot.Intro;
             float shotTime = walkT < WalkoutSplit ? walkT : walkT < WalkoutSplit * 2f ? walkT - WalkoutSplit : 0f; // the fight intro continues the crane from here
             RenderWorld(dt, shot, shotTime);
-            if (skip || walkT >= end) { views[0].Override(null, 0); views[1].Override(null, 0); BeginFight(); }
+            if (skip || walkT >= end) { views[0].Override(null, 0); views[1].Override(null, 0); BeginFaceOff(); } // Build 014: the face-off first
         }
 
         void BeginFight()
@@ -292,6 +300,7 @@ namespace TBC.Octagon
             if (InCareerBout) titleFight = false;
             careerFight = careerDrill = false;
             state = AppState.Menu;
+            HideOfficials(); // Build 014: no referee on the stage
             fe = screen;
             feTimer = 0;
             settingsOpen = false;
@@ -465,7 +474,7 @@ namespace TBC.Octagon
                     quality = (QualityPreset)(((int)quality + 1) % 3);
                     qualityPicked = true; PlayerPrefs.SetInt(QualityKey, (int)quality);
                     ApplyQuality(); RefreshMenu(); RefreshPause(); break;
-                case "mute": muted = !muted; sfx.Muted = music.Muted = crowd.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); RefreshPause(); RefreshMenu(); break;
+                case "mute": muted = !muted; sfx.Muted = music.Muted = crowd.Muted = voice.Muted = muted; PlayerPrefs.SetInt("octagon.muted", muted ? 1 : 0); RefreshPause(); RefreshMenu(); break;
                 case "start":
                     if (state == AppState.Menu && fe != "vs") { EnterFrontEnd("vs"); }
                     else StartFightFromMenu();
@@ -476,6 +485,7 @@ namespace TBC.Octagon
                     StartFightFromMenu(); break;
                 case "select": EnterFrontEnd("select"); break;
                 case "share": BeginShare(); break; // Build 011
+                case "highlights": StartReel(); break; // Build 014
                 default:
                     if (id.StartsWith("career-")) { OnCareerAction(id); break; }
                     if (id.StartsWith("pick-") && int.TryParse(id.Substring(5), out int k) && roster.Contains(k)) Pick(k);
@@ -674,7 +684,7 @@ namespace TBC.Octagon
                     // she comes on behind the broadcast wipe, a moment after the bell (she used to appear between the fighters)
                     if (!cardGirlDue)
                     {
-                        if (Sim.phaseTimer > Data.rules.breakSeconds - CardGirlAfter) return;
+                        if (Sim.phaseTimer > Data.rules.breakSeconds - CardGirlAfter || DoctorInCorner) return; // Build 014: after the doctor
                         cardGirlDue = true; hud.Wipe();
                     }
                     if (!hud.WipeHalf) return;
@@ -750,7 +760,7 @@ namespace TBC.Octagon
                     else if (StageOn) RenderStage(dt);
                     break;
                 case AppState.Walkout:
-                    if (rampWalk) UpdateRampWalkout(dt); else UpdateWalkout(dt);
+                    if (faceOff) UpdateFaceOff(dt); else if (rampWalk) UpdateRampWalkout(dt); else UpdateWalkout(dt);
                     break;
                 case AppState.Fight:
                     if (input.PausePressed) { PauseFight(); break; }
@@ -771,11 +781,16 @@ namespace TBC.Octagon
                 case AppState.Replay:
                     UpdateReplay(dt);
                     break;
-                case AppState.Sharing:
-                    UpdateShare(dt);
-                    break;
                 case AppState.Results:
-                    ShareNews();
+                    if (verdictT >= 0f)
+                    {
+                        // Build 014: "and the winner" first, the panel after it
+                        UpdateVerdict(dt);
+                        StepSim(dt, false); UpdateBelt(); UpdateCorners(dt);
+                        RenderWorld(dt, verdictT >= 0f ? FightCamera.Shot.Verdict : FightCamera.Shot.Broadcast, Mathf.Max(0f, verdictT));
+                        break;
+                    }
+                    ShareNews(dt); // Build 014: the share sheet once the clip is written
                     if (input.ConfirmPressed) OnHudAction(careerFight ? "career-continue" : "rematch");
                     else if (input.ResetPressed && !careerFight) OnHudAction("rematch");
                     if (state != AppState.Results) break;
@@ -788,6 +803,7 @@ namespace TBC.Octagon
             FirstPicture();
             if (state == AppState.Menu || state == AppState.Results || state == AppState.Paused) hud.UpdateBroadcastOnly(dt); // letterbox / flash settle
             music.Update(state == AppState.Menu, dt);
+            voice.Update();
             UpdateCrowd(dt);
             fx.Update(dt, cam.transform);
             fightFx.Update(dt * (state == AppState.Replay ? replaySpeed : fxScale), cam);
@@ -841,7 +857,8 @@ namespace TBC.Octagon
         void ShowFinish(float dt)
         {
             postTimer += dt;
-            bool finish = Sim.result != null && (Sim.result.method == FightMethod.KO || Sim.result.method == FightMethod.TKO || Sim.result.method == FightMethod.Submission);
+            bool doctorStop = Sim.result != null && Sim.result.doctor; // Build 014: no blow to see again: the cut close up, then the broadcast
+            bool finish = !doctorStop && Sim.result != null && (Sim.result.method == FightMethod.KO || Sim.result.method == FightMethod.TKO || Sim.result.method == FightMethod.Submission);
             // the whole fall plays in slow motion; a stoppage on the mat has no fall: the winner gets up and celebrates within the shot.
             // Build 008: a tap-out plays the taps in slow motion, then the hold comes apart at full speed
             bool tapOut = finish && Sim.result.method == FightMethod.Submission;
@@ -853,9 +870,10 @@ namespace TBC.Octagon
             // finishes: slow motion, low orbiting camera, black bars and a desaturated grade
             if (finish) FinishLook();
             UpdateCorners(dt * slow);
-            RenderWorld(dt, finish ? FightCamera.Shot.Finish : FightCamera.Shot.Broadcast, finish ? postTimer : 0, slow);
+            bool docShot = doctorStop && postTimer < 1.7f;
+            RenderWorld(dt, finish ? FightCamera.Shot.Finish : docShot ? FightCamera.Shot.Doctor : FightCamera.Shot.Broadcast, finish ? postTimer : docShot ? DoctorShotTime() + postTimer : 0, slow);
             hud.UpdateFight(Sim, dt, false, "");
-            bool done = postTimer > (tapOut ? 3.9f : finish ? 3.4f : 1.6f) || postTimer > .8f && input.ConfirmPressed; // not by the punch that ended it
+            bool done = postTimer > (tapOut ? 3.9f : finish ? 3.4f : doctorStop ? 3.8f : 1.6f) || postTimer > .8f && input.ConfirmPressed; // not by the punch that ended it
             if (finish && ringCount > 90)
             {
                 // into the replay behind the broadcast wipe
@@ -886,13 +904,15 @@ namespace TBC.Octagon
         /// <summary>What a frame of the fight shows once the simulation has moved on.</summary>
         void ShowFight(float dt)
         {
-            bool panel = Sim.phase == FightPhase.RoundBreak && Sim.phaseTimer < Data.rules.breakSeconds - BreakPanelAfter;
+            // Build 014: a doctor's check in the corner has the screen before the stats
+            bool doctorCorner = DoctorInCorner;
+            bool panel = Sim.phase == FightPhase.RoundBreak && Sim.phaseTimer < Data.rules.breakSeconds - BreakPanelAfter && !doctorCorner;
             hud.Resting = Sim.phase == FightPhase.RoundBreak;
             hud.ShowScreenIfChanged(panel ? "break" : "fight");
             if (panel) UpdateBreak();
             UpdateCorners(dt);
-            bool intro = Sim.phase == FightPhase.Intro;
-            RenderWorld(dt, intro ? FightCamera.Shot.Intro : FightCamera.Shot.Broadcast, intro ? 1.8f - Sim.phaseTimer : 0);
+            bool intro = Sim.phase == FightPhase.Intro, docShot = DoctorShotOn();
+            RenderWorld(dt, intro ? FightCamera.Shot.Intro : docShot ? FightCamera.Shot.Doctor : FightCamera.Shot.Broadcast, intro ? 1.8f - Sim.phaseTimer : docShot ? DoctorShotTime() : 0);
             hud.UpdateFight(Sim, dt, Sim.config.training, Sim.config.training ? TrainingTextThrottled(dt) : "");
             UpdateCardGirl(dt);
         }
@@ -926,13 +946,15 @@ namespace TBC.Octagon
             if (Sim.Frozen) return; // in slow motion an impact freeze would look like a stall
             // Build 011: two seconds after the finish the clip is complete; the ring keeps it for SHARE on the results screen (it used to
             // run on under the celebrations and lose the finish six seconds later)
-            if (finishAt >= 0 && (ringHead - finishAt + RingTicks) % RingTicks >= KeepAfterFinish) return;
+            if (finishAt >= 0 && (ringHead - finishAt + RingTicks) % RingTicks >= KeepAfterFinish) { if (reelPending.Count > 0) CaptureMoments(true); return; }
             for (int i = 0; i < 2; i++) ring[ringHead, i].CopyFrom(Sim.f[i]);
             if (Sim.phase == FightPhase.Over && finishAt < 0) finishAt = ringHead; // (the result already exists from the first score card on)
             var g = Sim.ground;
             ringGround[ringHead] = g?.Copy(); // all of it: the poses also use the timers and the effort (bridges, escapes, the pass)
             ringHead = (ringHead + 1) % RingTicks;
             ringCount = Mathf.Min(ringCount + 1, RingTicks);
+            recordTicks++; // Build 014: the highlights' moments are taken from the ring once it holds their last tick
+            if (reelPending.Count > 0) CaptureMoments(false);
         }
 
         /// <param name="pace">How fast the fighters move in this shot: in slow motion their blends and springs slow down with them.</param>
@@ -948,13 +970,16 @@ namespace TBC.Octagon
                 view[i].yaw = Mathf.LerpAngle(prev[i].yaw * Mathf.Rad2Deg, Sim.f[i].yaw * Mathf.Rad2Deg, alpha) * Mathf.Deg2Rad;
                 Clocks(view[i], prev[i], Sim.f[i], alpha);
             }
-            if (state == AppState.Walkout) ApplyWalkers();
+            if (state == AppState.Walkout) { ApplyWalkers(); ApplyFaceOff(); }
             RenderFighters(Sim.ground, dt * pace);
+            if (shot == FightCamera.Shot.Doctor) AimDoctorShot(); // Build 014
+            if (shot == FightCamera.Shot.Verdict) AimVerdictShot();
             if (shot == FightCamera.Shot.Finish && Sim.result != null && Sim.result.winner >= 0) fcam.winnerGoes = Sim.StepsTo(Sim.result.winner);
             fcam.finishWinner = Sim.result != null ? Sim.result.winner : -1;
             if (shot == FightCamera.Shot.Menu) fcam.stageArea = hud.MenuStageArea(cam.aspect);
             fcam.Update(view[0], view[1], Sim.ground, dt, shot, shotTime);
             if (fcam.JustCut) look.CameraCut();
+            UpdateOfficials(dt * pace, shot); // Build 014: the referee and the doctor, now that the camera is where it is
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
             // Build 010: a player who is rocked sees it (a human in the red corner, in a fight that is on)
             look.Rocked(brainA == null && state == AppState.Fight && Sim.phase == FightPhase.Fighting && Sim.f[0].Alive ? Mathf.InverseLerp(55f, 100f, Sim.f[0].daze) : 0f);
@@ -1018,6 +1043,7 @@ namespace TBC.Octagon
         void StartReplay()
         {
             state = AppState.Replay;
+            HideOfficials(); // Build 014: the replay is the fighters alone
             int since = finishAt >= 0 ? (ringHead - finishAt + RingTicks) % RingTicks : 100; // ticks since the finish
             bool tapped = Sim.result != null && Sim.result.method == FightMethod.Submission; // Build 008: the end of the grip battle, the tap, the slaps and the release
             int from = Mathf.Min(ringCount, since + (tapped ? 110 : 48)), to = Mathf.Clamp(since - (tapped ? 70 : 84), 1, from - 2);
@@ -1031,82 +1057,13 @@ namespace TBC.Octagon
             if (belt != null) belt.SetActive(false); // the winner wasn't wearing it yet
             fightFx.CutShow();
             hud.ShowScreen("replay"); hud.ClearCallouts();
+            hud.SetReplayTag("REPLAY", "");
         }
 
-        // ------------------------------------------------------------ Build 011: SHARE (iPhone)
-        bool sharing, shareOpen;
-        float shareWait;
-
-        /// <summary>SHARE's label after a finish the device can record (KO, TKO or submission), or null.</summary>
-        string ShareLabel()
-        {
-            var r = Sim != null ? Sim.result : null;
-            if (r == null || Sim.config.training || finishAt < 0 || !KoShare.Supported) return null;
-            return r.method == FightMethod.KO ? "SHARE KO" : r.method == FightMethod.TKO ? "SHARE TKO" : r.method == FightMethod.Submission ? "SHARE SUB" : null;
-        }
-
-        /// <summary>SHARE: the screen empties and the recording starts (iOS asks the first time); the replay of the finish runs once it has.</summary>
-        void BeginShare()
-        {
-            if (state != AppState.Results || ShareLabel() == null || KoShare.State != KoShare.Phase.Idle) return; // not while the last clip is still being written
-            sharing = true; shareOpen = false; shareWait = 0f;
-            state = AppState.Sharing;
-            hud.SetResultNote("");
-            hud.ShowScreen("share"); // nothing on the screen: the clip is the fight alone
-            KoShare.Begin();
-        }
-
-        void UpdateShare(float dt)
-        {
-            shareWait += dt;
-            StepSim(dt, false); UpdateBelt(); UpdateCorners(dt); RenderWorld(dt, FightCamera.Shot.Broadcast, 0); // as on the results screen, under iOS's question
-            if (KoShare.State == KoShare.Phase.Recording) { StartReplay(); hud.ShowScreen("share"); return; }
-            if (KoShare.State == KoShare.Phase.Failed) { string note = FailNote(); KoShare.Acknowledge(); EndShare(note); return; }
-            if (shareWait > 30f || shareWait > .5f && input.PausePressed) { KoShare.Abort(); EndShare(""); }
-        }
-
-        /// <summary>Back to the results. A null note: the clip was kept, and the share sheet comes up over them.</summary>
-        void EndShare(string note)
-        {
-            sharing = false;
-            shareOpen = note == null;
-            state = AppState.Results;
-            if (arena?.followSpot != null) arena.followSpot.enabled = false;
-            if (belt != null) belt.SetActive(true);
-            hud.ShowScreen("results");
-            hud.SetResultNote(note ?? "");
-        }
-
-        /// <summary>On the results screen: how the share sheet went, or why the clip couldn't be made.</summary>
-        void ShareNews()
-        {
-            if (KoShare.State == KoShare.Phase.Failed) { hud.SetResultNote(FailNote()); KoShare.Acknowledge(); shareOpen = false; }
-            else if (shareOpen && KoShare.State == KoShare.Phase.Idle) { shareOpen = false; hud.SetResultNote(KoShare.Shared ? "CLIP SHARED" : ""); }
-        }
-
-        static string FailNote()
-        {
-            string why = KoShare.Error ?? "";
-            if (why.IndexOf("declin", System.StringComparison.OrdinalIgnoreCase) >= 0 || why.IndexOf("denied", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                return "SCREEN RECORDING WAS NOT ALLOWED  ·  ALLOW IT WHEN iOS ASKS TO SHARE A CLIP";
-            return "COULDN'T MAKE THE CLIP" + (why.Length > 0 && why.Length <= 70 ? "  ·  " + why.ToUpperInvariant() : "");
-        }
-
+        // ------------------------------------------------------------ SHARE: OctagonFightDirector.Share.cs (Build 014: the clip and the poster)
         /// <summary>CI: one tick of the fight with these commands, recorded for the replay, its events played.</summary>
         public void DebugTickRecord(FighterCommand a, FighterCommand b) { Sim.Tick(a, b); Record(); ProcessEvents(false); Sim.events.Clear(); }
-
-        /// <summary>CI: SHARE and the steps after it, as the frame loop runs them.</summary>
-        public void DebugShare() => OnHudAction("share");
-        public void DebugShareStep(float dt)
-        {
-            if (state == AppState.Sharing) UpdateShare(dt);
-            else if (state == AppState.Replay) UpdateReplay(dt);
-            else if (state == AppState.Results) ShareNews();
-        }
-        public bool DebugSharing => sharing;
-        public string DebugShareLabel => ShareLabel();
         public string DebugStateName => state.ToString();
-
         readonly ReplayScout scout = new ReplayScout();
         bool secondCamera;
         int replayWinner;
@@ -1130,22 +1087,20 @@ namespace TBC.Octagon
 
         void UpdateReplay(float dt)
         {
+            if (reelOn) { UpdateReel(dt); return; } // Build 014: the highlights
+            if (clipOn) dt = 1f / KoClip.Fps; // Build 014: SHARE makes the clip one of its frames a frame, whatever the screen's own rate
             // Build 010: a knockout is seen three times: low, over the winner's shoulder, and from up high
             int passes = Sim.result != null && Sim.result.method != FightMethod.Submission ? 3 : 2;
             float at = replayCursor % Mathf.Max(1, replayLength);
-            replaySpeed = Mathf.Lerp(.24f, .72f, Mathf.SmoothStep(0, 1, (Mathf.Abs(at - replayHit) - 5f) / 20f));
+            replaySpeed = ReplaySpeedAt(at);
             replayCursor += dt * replaySpeed / FightSim.Dt;
             replayClock += dt;
             // any button or a tap; not in the first moment, when the player may still be punching
-            bool skip = !sharing && replayClock > .6f && (input.ConfirmPressed || input.PausePressed || input.Any || hud.Touch.tap);
-            if (sharing && (input.PausePressed || KoShare.State != KoShare.Phase.Recording))
-            {
-                string note = KoShare.State == KoShare.Phase.Failed ? FailNote() : "SHARING STOPPED";
-                KoShare.Abort(); EndShare(note); return;
-            }
+            bool skip = !clipOn && replayClock > .6f && (input.ConfirmPressed || input.PausePressed || input.Any || hud.Touch.tap);
+            if (clipOn && (input.PausePressed || replayClock > .6f && hud.Touch.tap)) { StopClip("SHARING STOPPED"); return; } // a tap stops the clip
             if (replayCursor >= replayLength * passes || skip)
             {
-                if (sharing) { KoShare.Keep(); EndShare(null); } // the clip ends with the replay: the share sheet comes up over the results
+                if (clipOn) FinishClip(); // the clip ends with the replay: the share sheet comes up over the results
                 else ShowResults();
                 return;
             }
@@ -1172,6 +1127,7 @@ namespace TBC.Octagon
                 fcam.replayCrown = crown != null ? crown.position + Vector3.up * (.17f * view[up].Scale) : Vector3.zero;
             }
             fcam.Update(view[0], view[1], g, dt, pass == 0 ? FightCamera.Shot.ReplayLow : pass == 1 ? FightCamera.Shot.ReplayShoulder : FightCamera.Shot.ReplayHigh, tick * FightSim.Dt);
+            replayCut = fcam.JustCut;
             if (fcam.JustCut) look.CameraCut();
             if (!replayStruck && tick >= replayHit)
             {
@@ -1192,6 +1148,7 @@ namespace TBC.Octagon
             look.SetFinish(.45f);
             look.Update(dt, fcam.Focus, true);
             hud.UpdateFight(Sim, dt, false, "");
+            if (clipOn) ClipFrame(pass, tick); // Build 014: this moment, filmed upright for the clip
         }
 
         /// <summary>Build 008: the crowd under the walkout and the fight (not the menus), chanting while a hold is on.</summary>
@@ -1210,9 +1167,10 @@ namespace TBC.Octagon
         void ProcessEvents(bool attract)
         {
             bool feel = !attract && brainA == null && state != AppState.Replay;
+            VoiceTick(attract); // Build 014: ten seconds left, a fighter badly hurt
             foreach (var e in Sim.events)
             {
-                if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); }
+                if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); NoteMoment(e); VoiceEvent(e); } // Build 014: the announcer
                 if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter, 0, e.move));
                 bool player = e.attacker == 0;
                 switch (e.type)
@@ -1360,6 +1318,28 @@ namespace TBC.Octagon
                     case FightEventType.FightEnd:
                         if (!attract) hud.Announce(e.attacker >= 0 ? Sim.f[e.attacker].def.name + " wins · " + e.text : e.text);
                         break;
+                    case FightEventType.DoctorCheck: // Build 014: time out for the ringside doctor
+                        if (!attract && e.defender >= 0)
+                        {
+                            hud.Callout(Sim.doctorBetween ? "DOCTOR CHECK" : "TIME!", new Color(1f, .82f, .3f));
+                            hud.Announce("DOCTOR CHECK  ·  " + Sim.f[e.defender].def.name.ToUpperInvariant() + "  ·  " + Sim.DoctorWhat);
+                            voice?.Say(Sim.doctorBetween ? Announcer.DoctorCheck : Announcer.RefTime);
+                        }
+                        arena.crowd.Excite(.5f);
+                        break;
+                    case FightEventType.DoctorVerdict:
+                    {
+                        bool stops = Sim.result != null && Sim.result.doctor;
+                        if (!attract && e.defender >= 0)
+                        {
+                            hud.Callout(e.text, stops ? new Color(1f, .3f, .22f) : new Color(.55f, 1f, .62f));
+                            if (stops) { fcam.Shake(.04f); hud.Flash(.35f); look.Flash(.4f); }
+                            voice?.Say(stops ? Announcer.DoctorStoppage : Announcer.FightOn);
+                        }
+                        arena.crowd.Excite(stops ? 1.3f : .8f);
+                        if (stops) fightFx.Excite(1f);
+                        break;
+                    }
                 }
             }
             Sim.events.Clear();
@@ -1655,9 +1635,13 @@ namespace TBC.Octagon
             var cutRow = new OctagonHud.Stat("CUTS OPENED", cutA.ToString(), cutB.ToString(), cutA, cutB);
             hud.SetResults(title, detail, cards.ToString(), st.ToString());
             var winner = r != null && r.winner >= 0 ? Sim.f[r.winner].def : null;
+            verdictChampion = winner != null && winner.champion; // Build 014: before the career moves the belt
             if (careerFight) { ApplyCareerFight(); hud.SetResultButtons("CONTINUE", "career-continue", null, null); }
             else hud.SetResultButtons("REMATCH", "rematch", "FIGHTER SELECT", "select");
             hud.SetResultShare(ShareLabel()); hud.SetResultNote(""); // Build 011
+            CaptureMoments(true); // Build 014: the highlights
+            hud.SetResultReel(ReelReady);
+            if (careerFight) KeepCareerReel();
             hud.SetResultsRich(winner, titleFight && winner != null && !Sim.config.training ? BeltCall(r.winner) : null, title, detail, a.def.name, b.def.name, new[]
             {
                 new OctagonHud.Stat("STRIKES LANDED", $"{a.stats.landed}/{a.stats.thrown}", $"{b.stats.landed}/{b.stats.thrown}", a.stats.landed, b.stats.landed),
@@ -1673,6 +1657,7 @@ namespace TBC.Octagon
                     : cuts && control ? cutRow
                     : new OctagonHud.Stat("BEST COMBO", a.stats.bestCombo.ToString(), b.stats.bestCombo.ToString(), a.stats.bestCombo, b.stats.bestCombo),
             }, cards.ToString().TrimEnd());
+            BeginVerdict(); // Build 014: the hand raised before the panel
         }
 
         // ------------------------------------------------------------ capture / CI hooks (editor batch mode)
@@ -1695,7 +1680,8 @@ namespace TBC.Octagon
 
         /// <summary>Routes the HUD through the given camera so editor captures include it.</summary>
         public void DebugAttachHud() => hud.AttachToCamera(cam);
-        public void DebugShowResults() { state = AppState.Results; ShowResults(); }
+        /// <summary>CI: the results panel itself (no verdict before it).</summary>
+        public void DebugShowResults() { state = AppState.Results; bool was = DebugNoVerdict; DebugNoVerdict = true; ShowResults(); DebugNoVerdict = was; }
         public void DebugPause() { state = AppState.Paused; RefreshPause(); hud.ShowScreen("pause"); }
         public void DebugSetQuality(QualityPreset q) { quality = q; ApplyQuality(); }
         public QualityPreset DebugQuality => quality;
@@ -1734,7 +1720,7 @@ namespace TBC.Octagon
             modeIdx = mode; pIdx = player; cIdx = cpu;
             StartFightFromMenu();
             if (walkout) return;
-            if (state == AppState.Walkout) { if (rampWalk) { EndRampWalkout(); } else { views[0].Override(null, 0); views[1].Override(null, 0); BeginFight(); } }
+            if (state == AppState.Walkout) { if (rampWalk) { EndRampWalkout(); } else { views[0].Override(null, 0); views[1].Override(null, 0); BeginFight(); } if (faceOff) EndFaceOff(); }
             Sim.phase = FightPhase.Fighting;
         }
 
@@ -1801,6 +1787,34 @@ namespace TBC.Octagon
             while (state == AppState.Replay && t < 60f) { UpdateReplay(1f / 30); t += 1f / 30; }
             return t;
         }
+        /// <summary>CI (Build 014): one frame as Update plays it, from the walkout to the results, without reading the input (a fight started as
+        /// CPU vs CPU has the CPU on both sides).</summary>
+        public void DebugPlayFrame(float dt)
+        {
+            switch (state)
+            {
+                case AppState.Walkout: if (faceOff) UpdateFaceOff(dt); else if (rampWalk) UpdateRampWalkout(dt); else UpdateWalkout(dt); break;
+                case AppState.Fight:
+                    StepSim(dt, false);
+                    if (state != AppState.Fight) break;
+                    ShowFight(dt);
+                    if (Sim.phase == FightPhase.Over) { state = AppState.PostFight; postTimer = 0; UpdateCardGirl(0); }
+                    break;
+                case AppState.PostFight: ShowFinish(dt); break;
+                case AppState.Replay: UpdateReplay(dt); break;
+                case AppState.Results:
+                    if (verdictT >= 0f) UpdateVerdict(dt);
+                    StepSim(dt, false); UpdateBelt(); UpdateCorners(dt);
+                    RenderWorld(dt, verdictT >= 0f ? FightCamera.Shot.Verdict : FightCamera.Shot.Broadcast, Mathf.Max(0f, verdictT));
+                    break;
+            }
+            voice.Update();
+            if (state == AppState.Results) hud.UpdateBroadcastOnly(dt);
+            fx.Update(dt, cam.transform); fightFx.Update(dt * (state == AppState.Replay ? replaySpeed : fxScale), cam);
+            arena.crowd.Render(dt, Sim != null ? (float)Sim.time : 0f);
+        }
+        public Announcer DebugVoice => voice;
+
         /// <summary>CI: some ticks of the fight without input, then one frame as the game draws it (round breaks included).</summary>
         public void DebugFightFrame(int ticks, float dt)
         {
@@ -1861,6 +1875,7 @@ namespace TBC.Octagon
             ahead.Clear();
             for (int i = 0; i < 2; i++) views[i]?.Destroy();
             ClearCeremony();
+            DropOfficials(); // Build 014
             hud?.Dispose();
             look?.Dispose();
             fightFx?.Dispose();

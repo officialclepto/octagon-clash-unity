@@ -19,6 +19,8 @@ namespace TBC.Octagon
         GameObject taleRoot, replayBug, breakPanel, resultPanel;
         RectTransform letterTop, letterBottom, replaySkip;
         Image flashImg, replayDot;
+        Text replayTagText, replayLine; // Build 014: REPLAY or HIGHLIGHTS, and which moment it is
+        RectTransform replayTagRt;
         Sprite ringSprite;
         float flashA, letterK, letterTarget, replayT;
         // tale of the tape
@@ -91,6 +93,9 @@ namespace TBC.Octagon
             var rb = Img(tag, "Plate", new Color(.02f, .02f, .03f, .85f), rounded); Stretch(rb.rectTransform, 0, 0, 0, 0);
             replayDot = Img(tag, "Rec", CornerRed, circle); Place(replayDot.rectTransform, new Vector2(0, .5f), new Vector2(30, 0), new Vector2(18, 18));
             var rt = Big(tag, "REPLAY", 34, TextAnchor.MiddleLeft, Color.white); Stretch(rt.rectTransform, 50, 0, 8, 0);
+            replayTagText = rt; replayTagRt = tag;
+            replayLine = Label(replayBug.transform, "", 20, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, .92f), FontStyle.Bold);
+            Place(replayLine.rectTransform, new Vector2(.5f, 1), new Vector2(0, -37), new Vector2(1500, 30)); // in the upper black bar
             replaySkip = Label(replayBug.transform, "TAP OR PRESS ANY BUTTON TO SKIP", 15, TextAnchor.MiddleRight, new Color(1, 1, 1, .6f), FontStyle.Normal).rectTransform;
             Place(replaySkip, new Vector2(1, 0), new Vector2(-230, 37), new Vector2(420, 22));
 
@@ -253,6 +258,20 @@ namespace TBC.Octagon
             tex.SetPixels32(px); tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 100);
         }
+
+        /// <summary>Build 014: the replay's tag (REPLAY, HIGHLIGHTS) and a line in the upper black bar (which moment it is).</summary>
+        public void SetReplayTag(string tag, string line)
+        {
+            if (replayTagText == null) return;
+            replayTagText.text = tag ?? "REPLAY";
+            float w = replayTagText.text.Length > 7 ? 300f : 230f;
+            replayTagRt.sizeDelta = new Vector2(w, 54f); replayTagRt.anchoredPosition = new Vector2(31f + w * .5f, 122f);
+            replayLine.text = line ?? "";
+            var hint = replaySkip.GetComponent<Text>();
+            if (hint != null) hint.text = replayTagText.text == "HIGHLIGHTS" ? "TAP FOR THE NEXT ONE" : replayTagText.text == "SHARE" ? "TAP TO STOP" : "TAP OR PRESS ANY BUTTON TO SKIP";
+        }
+        public string ReplayTag => replayTagText != null ? replayTagText.text : "";
+        public string ReplayLine => replayLine != null ? replayLine.text : "";
 
         // ------------------------------------------------------------------ runtime
         void ShowBroadcast(string s)
@@ -441,6 +460,7 @@ namespace TBC.Octagon
         /// <summary>t: seconds into the walkout. Red corner card first, blue second, then both with VS.</summary>
         public void UpdateTale(float t, float split)
         {
+            if (faceOffLine != null) SetAlpha(faceOffLine, 0); // Build 014
             tapeRoot.SetActive(false);
             SetAlpha(skipHint, 0);
             for (int i = 0; i < 2; i++)

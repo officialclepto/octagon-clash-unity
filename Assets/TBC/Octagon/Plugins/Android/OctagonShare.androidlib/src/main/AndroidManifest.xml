@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Octagon Clash (Build 014): the clip and the poster of a finish are offered to other apps through this provider, read-only and
+     only for the moment the player shares them (the share sheet grants it). Nothing else of the game's is reachable through it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="com.tbc.octagon.OctagonShareProvider"
+            android:authorities="${applicationId}.octagonshare"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

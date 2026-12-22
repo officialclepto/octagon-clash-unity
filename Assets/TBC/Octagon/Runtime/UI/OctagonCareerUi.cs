@@ -635,19 +635,31 @@ namespace TBC.Octagon
             LayoutResultButtons();
         }
 
+        /// <summary>Build 014: HIGHLIGHTS beside the results' buttons when the fight has a reel.</summary>
+        public void SetResultReel(bool on)
+        {
+            if (resultReel == null) return;
+            resultReel.visible = on; resultReel.rt.gameObject.SetActive(on);
+            LayoutResultButtons();
+        }
+        public bool ResultReelShown => resultReel != null && resultReel.visible;
+
         /// <summary>Build 011: a line over the results' buttons (how the sharing went).</summary>
         public void SetResultNote(string text) { if (resultNote != null) resultNote.text = text ?? ""; }
         public string ResultNote => resultNote != null ? resultNote.text : "";
         public bool ResultShareShown => resultShare != null && resultShare.visible;
 
-        /// <summary>The results' buttons side by side, centred: one, two or three of them.</summary>
+        /// <summary>The results' buttons side by side, centred: one to four of them (Build 014: HIGHLIGHTS before SHARE).</summary>
         void LayoutResultButtons()
         {
-            bool b = resultB.visible, s = resultShare != null && resultShare.visible;
-            int n = 1 + (b ? 1 : 0) + (s ? 1 : 0);
-            float step = n == 3 ? 420f : 440f, x = -(n - 1) * step * .5f;
+            bool b = resultB.visible, s = resultShare != null && resultShare.visible, h = resultReel != null && resultReel.visible;
+            int n = 1 + (b ? 1 : 0) + (s ? 1 : 0) + (h ? 1 : 0);
+            float step = n == 4 ? 390f : n == 3 ? 420f : 440f, width = n == 4 ? 360f : 380f, x = -(n - 1) * step * .5f;
+            foreach (var btn in new[] { resultA, resultB, resultReel, resultShare })
+                if (btn != null) btn.rt.sizeDelta = new Vector2(width, btn.rt.sizeDelta.y);
             resultA.rt.anchoredPosition = new Vector2(x, 60); x += step;
             if (b) { resultB.rt.anchoredPosition = new Vector2(x, 60); x += step; }
+            if (h) { resultReel.rt.anchoredPosition = new Vector2(x, 60); x += step; }
             if (s) resultShare.rt.anchoredPosition = new Vector2(x, 60);
         }
 

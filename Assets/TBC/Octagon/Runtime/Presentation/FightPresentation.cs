@@ -11,7 +11,17 @@ namespace TBC.Octagon
         float side = 1, shake, fovKick;
         bool init;
 
-        public enum Shot { Broadcast, ReplayLow, ReplayHigh, ReplayShoulder, Intro, Menu, WalkoutA, WalkoutB, Finish, WalkWide, WalkTrack, Stage }
+        public enum Shot { Broadcast, ReplayLow, ReplayHigh, ReplayShoulder, Intro, Menu, WalkoutA, WalkoutB, Finish, WalkWide, WalkTrack, Stage, FaceOff, Doctor, Verdict }
+        /// <summary>Build 014, "and the winner": between the winner's chest and the referee's, as the hand goes up.</summary>
+        public Vector3 verdictAt;
+        /// <summary>Build 014, the face-off: 0 a low profile two-shot creeping in, 1 over B's shoulder onto A's face, 2 over A's onto B's.</summary>
+        public int faceOffBeat;
+        /// <summary>Build 014, the doctor's look: the head being looked at, the way the fighter faces, and the side of the cut on their own
+        /// face (-1 left, +1 right, 0 the nose).</summary>
+        public Vector3 doctorHead, doctorFacing = Vector3.forward;
+        public int doctorSide;
+        /// <summary>The side of the fighter's face the close-up is on (their own right +1, left -1): the cut's, or the broadcast's for the nose.</summary>
+        public float DoctorShotSide => doctorSide == 0 ? side : doctorSide;
         float sway;
         /// <summary>Build 007 ramp walkouts: which fighter walks (0 = a, 1 = b) and where their ramp meets the cage stage.</summary>
         public int walker;
@@ -226,6 +236,58 @@ namespace TBC.Octagon
                     finishFocus = Vector3.Lerp(targetLook, won.pos + Vector3.up * 1.3f, CombatGeometry.Smooth((shotTime - 1.5f) / .9f)); // the focus goes to the winner
                     break;
                 }
+                case Shot.FaceOff:
+                {
+                    // Build 014: nose to nose. The two-shot from the side the broadcast works from, low enough to look a little up at them
+                    float ha = 1.66f * a.Scale, hb = 1.66f * b.Scale;
+                    if (faceOffBeat == 0)
+                    {
+                        float k = CombatGeometry.Smooth(shotTime / 2.6f);
+                        target = mid + perp * (side * Mathf.Lerp(2.05f, 1.7f, k)) + Vector3.up * 1.42f;
+                        targetLook = mid + Vector3.up * ((ha + hb) * .5f - .06f);
+                        fov = Mathf.Lerp(36f, 32f, k);
+                    }
+                    else
+                    {
+                        bool onA = faceOffBeat == 1;
+                        Vector3 me = onA ? pb : pa, them = onA ? pa : pb;
+                        float hMe = onA ? hb : ha, hThem = onA ? ha : hb;
+                        Vector3 back = CombatGeometry.Flat(me - them);
+                        back = back.sqrMagnitude > 1e-4f ? back.normalized : (onA ? axis : -axis);
+                        // wide of the near head (it fills the edge of the picture, out of focus), so the face across is clear of it: 18 degrees
+                        // between them from here, 6 between the edges at a gap of .32 (at .5 back and .55 out the near head and shoulder of a
+                        // heavyweight hid a flyweight's face). Nearer the height of the face across than of the near head.
+                        float k = CombatGeometry.Smooth(shotTime / 1.6f);
+                        target = me + back * .35f + perp * (side * .75f) + Vector3.up * (Mathf.Lerp(hThem, hMe, .3f) - .02f);
+                        targetLook = them + Vector3.up * (hThem - .02f);
+                        fov = Mathf.Lerp(27f, 25f, k);
+                    }
+                    break;
+                }
+                case Shot.Verdict:
+                {
+                    // Build 014: the referee raising the winner's hand, from where the broadcast was, close and a little low, creeping in
+                    Vector3 from = CombatGeometry.Flat(pos - verdictAt);
+                    from = from.sqrMagnitude > .01f ? from.normalized : -axis;
+                    float k = CombatGeometry.Smooth(shotTime / 3.4f);
+                    target = KeepInside(verdictAt + from * Mathf.Lerp(3.1f, 2.6f, k) + Vector3.up * .08f);
+                    targetLook = verdictAt + Vector3.up * .12f;
+                    fov = Mathf.Lerp(36f, 32f, k);
+                    break;
+                }
+                case Shot.Doctor:
+                {
+                    // Build 014: close on the cut, from its side and a little in front, while the doctor (in front of the fighter) looks
+                    Vector3 face = CombatGeometry.Flat(doctorFacing);
+                    face = face.sqrMagnitude > 1e-4f ? face.normalized : Vector3.forward;
+                    Vector3 own = CombatGeometry.RightOf(face);
+                    float sd = DoctorShotSide, k = CombatGeometry.Smooth(shotTime / 3.5f);
+                    Vector3 dir = (face * Mathf.Cos(55f * Mathf.Deg2Rad) + own * (sd * Mathf.Sin(55f * Mathf.Deg2Rad))).normalized;
+                    target = doctorHead + dir * Mathf.Lerp(1.05f, .86f, k) + Vector3.up * .04f;
+                    targetLook = doctorHead + own * (sd * .03f) + Vector3.up * .02f;
+                    fov = Mathf.Lerp(31f, 27f, k);
+                    break;
+                }
                 case Shot.ReplayLow:
                     target = KeepInside(mid + perp * (side * 2.6f) + axis * .7f + Vector3.up * .55f);
                 {
@@ -269,7 +331,8 @@ namespace TBC.Octagon
             // a shot can already be 0.03 s in at 30 fps); the broadcast and menu cameras glide back instead
             bool restarted = shot == lastShot && (shotTime + 1e-4f < lastShotTime || walkShot && walker != lastWalker);
             lastWalker = walker;
-            bool cut = shot != Shot.Broadcast && shot != Shot.Menu && (shot != lastShot || restarted);
+            bool cut = shot != Shot.Broadcast && shot != Shot.Menu && (shot != lastShot || restarted)
+                       || shot == Shot.Broadcast && (lastShot == Shot.Doctor || lastShot == Shot.FaceOff); // Build 014: out of a close-up, a cut
             lastShot = shot; lastShotTime = shotTime;
             JustCut = !init || cut;
             if (!init || cut) { pos = target; look = targetLook; fovS = fov; init = true; if (cut) Cuts++; }

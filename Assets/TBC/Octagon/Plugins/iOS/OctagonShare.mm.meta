@@ -45,7 +45,7 @@ PluginImporter:
         AddToEmbeddedBinaries: false
         CPU: AnyCPU
         CompileFlags: 
-        FrameworkDependencies: ReplayKit;
+        FrameworkDependencies: AVFoundation;CoreMedia;CoreVideo;
   userData: 
   assetBundleName: 
   assetBundleVariant: 

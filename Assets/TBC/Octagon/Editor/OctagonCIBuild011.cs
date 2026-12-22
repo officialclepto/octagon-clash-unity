@@ -415,12 +415,18 @@ namespace TBC.Octagon.Editor
                     return (right / (float)Mathf.Max(1, all), left / (float)Mathf.Max(1, all), all);
                 }
                 float baseR = 0, baseL = 0, huntR = 0, huntL = 0; int n0 = 0, n1 = 0, n2 = 0;
-                for (int seed = 1; seed <= 3; seed++)
+                // Build 014: an eye held shut calls the ringside doctor, who would stop these fights early; this measures the CPU's aim
+                bool noDoctor = FightSim.DebugNoDoctor; FightSim.DebugNoDoctor = true;
+                try
                 {
-                    var b = Sides(0, 300 + seed); baseR += b.right / 3f; baseL += b.left / 3f; n0 += b.all;
-                    var r = Sides(1, 300 + seed); huntR += r.right / 3f; n1 += r.all;
-                    var l = Sides(-1, 300 + seed); huntL += l.left / 3f; n2 += l.all;
+                    for (int seed = 1; seed <= 3; seed++)
+                    {
+                        var b = Sides(0, 300 + seed); baseR += b.right / 3f; baseL += b.left / 3f; n0 += b.all;
+                        var r = Sides(1, 300 + seed); huntR += r.right / 3f; n1 += r.all;
+                        var l = Sides(-1, 300 + seed); huntL += l.left / 3f; n2 += l.all;
+                    }
                 }
+                finally { FightSim.DebugNoDoctor = noDoctor; }
                 Info($"rules011: the CPU's head shots on the right side of the face: {baseR:P0} of {n0}, {huntR:P0} of {n1} with that eye shut; on the left {baseL:P0}, {huntL:P0} of {n2} with that eye shut");
                 Check(huntR > baseR + .06f && huntL > baseL + .06f, $"rules011: the CPU goes after the closing eye (right {baseR:P0} to {huntR:P0}, left {baseL:P0} to {huntL:P0})");
             }
@@ -543,17 +549,6 @@ namespace TBC.Octagon.Editor
             Info($"rules011: {watch.Elapsed.TotalSeconds:0} s");
         }
 
-        /// <summary>The tests' screen recorder: it does what it is asked and the test answers for the phone.</summary>
-        sealed class FakeRecorder011 : KoShare.IRecorder
-        {
-            public bool available = true;
-            public int starts, stops, cancels;
-            public bool Available => available;
-            public void Start(string answerTo) => starts++;
-            public void Stop() => stops++;
-            public void Cancel() => cancels++;
-        }
-
         /// <summary>How many pixels of the HUD are on the screen.</summary>
         /// <summary>What of the HUD draws now (for a test that finds some of it on the screen).</summary>
         static string VisibleHud()
@@ -582,142 +577,6 @@ namespace TBC.Octagon.Editor
             return n;
         }
 
-        /// <summary>"-labMoves share011": SHARE after a finish (with the tests' recorder in place of ReplayKit): offered after a KO, a TKO or a
-        /// submission where the device can record, not after a decision or in training; the screen empties, the finish replays without the HUD,
-        /// the share sheet comes up over the results, the results are not put up twice; a refusal or a failure goes back with a line saying so.</summary>
-        static void ShareLab011(OctagonFightDirector dir, Camera cam, RenderTexture rt)
-        {
-            var fake = new FakeRecorder011();
-            KoShare.Test = null;
-            Check(!KoShare.Supported, "share011: the editor has no screen recorder of its own (SHARE is the iPhone's)");
-            {
-                // the plugin is for the iPhone's Xcode project alone, and brings ReplayKit with it
-                var pi = AssetImporter.GetAtPath("Assets/TBC/Octagon/Plugins/iOS/OctagonShare.mm") as PluginImporter;
-                string frameworks = pi != null ? pi.GetPlatformData(BuildTarget.iOS, "FrameworkDependencies") ?? "" : "";
-                Check(pi != null && pi.GetCompatibleWithPlatform(BuildTarget.iOS) && !pi.GetCompatibleWithPlatform(BuildTarget.Android) && !pi.GetCompatibleWithEditor()
-                      && !pi.GetCompatibleWithAnyPlatform() && !pi.GetCompatibleWithPlatform(BuildTarget.StandaloneWindows64) && frameworks.Contains("ReplayKit"),
-                      $"share011: the share plugin is for the iPhone alone and links ReplayKit (frameworks \"{frameworks}\")");
-            }
-            {
-                // the iPhone build's Info.plist gets the line iOS needs before Save Video (once, and only for an iPhone build)
-                const string plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
-                                     "<plist version=\"1.0\">\n<dict>\n\t<key>CFBundleName</key>\n\t<string>Octagon Clash</string>\n\t<key>UIApplicationSceneManifest</key>\n\t<dict>\n\t\t<key>UIApplicationSupportsMultipleScenes</key>\n\t\t<false/>\n\t</dict>\n</dict>\n</plist>\n";
-                string export = "Temp/OctagonPlist", path = Path.Combine(export, "Info.plist");
-                Directory.CreateDirectory(export);
-                File.WriteAllText(path, plist);
-                OctagonIosBuild.OnPostprocessBuild(BuildTarget.Android, export);
-                bool androidLeft = File.ReadAllText(path) == plist;
-                OctagonIosBuild.OnPostprocessBuild(BuildTarget.iOS, export);
-                string once = File.ReadAllText(path);
-                OctagonIosBuild.OnPostprocessBuild(BuildTarget.iOS, export);
-                bool twiceSame = File.ReadAllText(path) == once;
-                string read = null;
-                try
-                {
-                    var doc = new System.Xml.XmlDocument { XmlResolver = null };
-                    using (var sr = new StringReader(once))
-                    using (var xr = System.Xml.XmlReader.Create(sr, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null }))
-                        doc.Load(xr);
-                    var root = doc.SelectSingleNode("/plist/dict");
-                    for (var n = root?.FirstChild; n != null; n = n.NextSibling)
-                        if (n.Name == "key" && n.InnerText == OctagonIosBuild.PhotosKey) { read = n.NextSibling?.InnerText; break; }
-                }
-                catch (Exception e) { Info("share011: the plist doesn't read back: " + e.Message); }
-                Check(androidLeft && twiceSame && read == OctagonIosBuild.PhotosWhy,
-                      $"share011: an iPhone build's Info.plist gets the line for Save Video, once (\"{read}\"; another platform's left alone: {androidLeft})");
-            }
-            try
-            {
-                KoShare.Test = fake;
-                dir.DebugStartFight(0, 0, 1);
-                dir.DebugAttachHud(); hudRef = dir.DebugHud;
-                var sim = dir.Sim;
-                Settle(dir, 1f);
-                for (int k = 0; k < 130; k++) dir.DebugTickRecord(default, default);
-                // a cut or two first, for the results' CUTS OPENED row
-                for (int k = 0; k < 40 && sim.f[1].face.cutsOpened == 0; k++) sim.DebugMarkFace(0, "clinch_elbow", 12f, 1f);
-                sim.f[1].hp = 1;
-                var punch = new FighterCommand { cross = true };
-                for (int k = 0; k < 200 && sim.result == null; k++) { dir.DebugTickRecord(k == 0 ? punch : default, default); dir.DebugRender(FightSim.Dt); }
-                if (sim.result == null) { Fail("share011: no knockout"); return; }
-                for (int k = 0; k < 900 && dir.DebugPostFight(1f / 30); k++) { }
-                for (int k = 0; k < 3000 && dir.DebugStepReplay(1f / 30); k++) { }
-                for (int k = 0; k < 30; k++) dir.DebugShareStep(1f / 30);
-                var hud = dir.DebugHud;
-                Check(dir.DebugStateName == "Results" && hud.ResultShareShown && dir.DebugShareLabel == "SHARE KO",
-                      $"share011: after a knockout the results offer SHARE KO (state {dir.DebugStateName}, label {dir.DebugShareLabel ?? "none"})");
-                Shot(cam, rt, "share011_results");
-                int shown = dir.DebugResultsShown;
-
-                // what is offered when
-                var method = sim.result.method;
-                sim.result.method = FightMethod.Submission; string sub = dir.DebugShareLabel;
-                sim.result.method = FightMethod.TKO; string tko = dir.DebugShareLabel;
-                sim.result.method = FightMethod.Decision; string dec = dir.DebugShareLabel;
-                sim.result.method = method;
-                KoShare.Test = null; string none = dir.DebugShareLabel; KoShare.Test = fake;
-                Check(sub == "SHARE SUB" && tko == "SHARE TKO" && dec == null && none == null,
-                      $"share011: SHARE SUB after a tap-out, SHARE TKO after a stoppage, nothing after a decision ({dec ?? "none"}) or where the device can't record ({none ?? "none"})");
-
-                // the flow: the screen empties while iOS asks, the replay of the finish runs once the recording has started, then the sheet
-                dir.DebugShare();
-                Check(dir.DebugStateName == "Sharing" && fake.starts == 1 && KoShare.State == KoShare.Phase.Asking, $"share011: SHARE starts the recording (state {dir.DebugStateName}, recorder {KoShare.State})");
-                dir.DebugShareStep(1f / 30);
-                int asking = HudPixels(cam, rt);
-                if (asking > 0) Info("share011: on the screen while iOS asks: " + VisibleHud());
-                Check(asking == 0, $"share011: nothing of the HUD on the screen while iOS asks ({asking} pixels)");
-                Check(dir.DebugStateName == "Sharing", "share011: the replay waits for the recording to start");
-                KoShare.Answer("OnShareRecording", "");
-                dir.DebugShareStep(1f / 30);
-                Check(dir.DebugStateName == "Replay" && dir.DebugSharing, $"share011: the recording on, the finish replays (state {dir.DebugStateName})");
-                for (int k = 0; k < 45; k++) dir.DebugShareStep(1f / 30);
-                int clip = HudPixels(cam, rt);
-                Check(clip == 0, $"share011: the clip is the fight alone, no HUD ({clip} pixels)");
-                Shot(cam, rt, "share011_clip");
-                int steps = 0;
-                while (dir.DebugStateName == "Replay" && steps++ < 3000) dir.DebugShareStep(1f / 30);
-                Info($"share011: the shared clip is {steps / 30f + 1.5f:0.0} s long");
-                Check(dir.DebugStateName == "Results" && fake.stops == 1 && KoShare.State == KoShare.Phase.Saving,
-                      $"share011: at the end of the replay the clip is kept and the results come back (state {dir.DebugStateName}, recorder {KoShare.State}, stops {fake.stops})");
-                Check(dir.DebugResultsShown == shown, $"share011: the results are not put up again, so a career fight counts once ({dir.DebugResultsShown - shown} more)");
-                KoShare.Answer("OnShareSheet", "");
-                Check(KoShare.State == KoShare.Phase.Sheet, "share011: the share sheet is up");
-                KoShare.Answer("OnShareClosed", "shared");
-                dir.DebugShareStep(1f / 30);
-                Check(KoShare.State == KoShare.Phase.Idle && KoShare.Shared && hud.ResultNote == "CLIP SHARED", $"share011: shared, the results say so (\"{hud.ResultNote}\")");
-                Check(hud.ResultShareShown, "share011: SHARE stays for another go");
-
-                // iOS said no: back to the results with a line saying why
-                dir.DebugShare();
-                KoShare.Answer("OnShareFailed", "The user declined application recording");
-                dir.DebugShareStep(1f / 30);
-                Check(dir.DebugStateName == "Results" && hud.ResultNote.Contains("NOT ALLOWED") && KoShare.State == KoShare.Phase.Idle,
-                      $"share011: a refusal goes back to the results with a line (state {dir.DebugStateName}, \"{hud.ResultNote}\")");
-                Shot(cam, rt, "share011_refused");
-                // the recording breaks off halfway
-                dir.DebugShare(); KoShare.Answer("OnShareRecording", ""); dir.DebugShareStep(1f / 30);
-                for (int k = 0; k < 20; k++) dir.DebugShareStep(1f / 30);
-                KoShare.Answer("OnShareFailed", "Disk full");
-                dir.DebugShareStep(1f / 30);
-                Check(dir.DebugStateName == "Results" && hud.ResultNote.StartsWith("COULDN'T MAKE THE CLIP") && KoShare.State == KoShare.Phase.Idle && !dir.DebugSharing,
-                      $"share011: a recording that breaks off goes back to the results (state {dir.DebugStateName}, \"{hud.ResultNote}\")");
-                // no answer at all: after half a minute it gives up
-                int cancels = fake.cancels;
-                dir.DebugShare();
-                for (int k = 0; k < 30 * 31 && dir.DebugStateName == "Sharing"; k++) dir.DebugShareStep(1f / 30);
-                Check(dir.DebugStateName == "Results" && fake.cancels == cancels + 1 && KoShare.State == KoShare.Phase.Idle, $"share011: no answer from iOS: it gives up (state {dir.DebugStateName})");
-                Check(dir.DebugResultsShown == shown, "share011: and never puts the results up again");
-
-                // training: no SHARE
-                dir.DebugStartFight(1, 0, 1);
-                sim = dir.Sim;
-                Check(sim.config.training, "share011: mode 1 is training");
-                sim.result = new FightResult { method = FightMethod.KO, winner = 0 };
-                sim.phase = FightPhase.Over;
-                dir.DebugTickRecord(default, default);
-                Check(dir.DebugShareLabel == null, "share011: no SHARE in training");
-            }
-            finally { KoShare.Test = null; KoShare.Abort(); }
-        }
+        // (share011, SHARE with ReplayKit, became Build 014's share014: OctagonCIBuild014.cs)
     }
 }

@@ -13,7 +13,7 @@ namespace TBC.Octagon.Editor
     public static class OctagonIosBuild
     {
         public const string PhotosKey = "NSPhotoLibraryAddUsageDescription";
-        public const string PhotosWhy = "Octagon Clash saves the clips of your finishes to Photos when you choose Save Video.";
+        public const string PhotosWhy = "Octagon Clash saves the clips and posters of your finishes to Photos when you choose to save them."; // Build 014: the poster too
 
         [PostProcessBuild(100)]
         public static void OnPostprocessBuild(BuildTarget target, string path)

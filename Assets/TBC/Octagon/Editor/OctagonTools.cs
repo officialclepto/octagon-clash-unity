@@ -25,11 +25,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.13.0";
-        public const int BuildNumber = 13;
-        public const string OutDir = "Builds/Build013";
+        public const string Version = "0.14.0";
+        public const int BuildNumber = 14;
+        public const string OutDir = "Builds/Build014";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 013)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 014)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -335,7 +335,7 @@ namespace TBC.Octagon.Editor
             PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
             string suffix = development ? "-dev" : "";
             string output = target == BuildTarget.Android
-                ? $"{OutDir}/OctagonClash-Build013-{Version}{suffix}.apk"
+                ? $"{OutDir}/OctagonClash-Build{BuildNumber:000}-{Version}{suffix}.apk"
                 : $"{OutDir}/iOS-Xcode{suffix}";
             Directory.CreateDirectory(OutDir);
             if (target == BuildTarget.Android) EditorUserBuildSettings.buildAppBundle = false;

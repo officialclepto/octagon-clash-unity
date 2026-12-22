@@ -1,4 +1,84 @@
 # Changes
+## Build 014 — Fight Night Broadcast 0.14.0 (preview branch `build-014/fight-night`, from Build 013 `a512767`)
+The last of the three builds in the plan the owner approved: a fight night that plays like a broadcast. The referee and a ringside doctor are characters of their own, every fight has a face-off and an "and the winner" with the hand raised, the highlights of every fight are kept, SHARE makes a vertical clip and a KO poster on iPhone and on Android, and the announcer's lines are ready for the owner's voice. As agreed, no APK or IPA was handed over: the owner decides on the phone test next.
+
+### The referee (`Presentation/Official.cs`, `Presentation/OfficialOutfit.cs`, `OctagonFightDirector.Officials.cs`)
+- A character of his own, never a fighter and never selectable: the heavy create-a-fighter body in a black shirt with REFEREE across the back, dark trousers and shoes, and black nitrile gloves with real fingers on the Build 010 hand rig.
+- He keeps out of the way. During a round he stays on the far side of the fighters from the camera, about two metres off, and walks only when they have moved well away. At a camera cut he takes the new far side at once, unseen.
+- He steps in for his moments: the face-off (his hands between them), the start (his hand between them, then away), a doctor's check (his arm up for the doctor), a stoppage (in between, waving it off) and the winner's hand raised.
+- Not in the replays, the highlights or the clips.
+
+### The ringside doctor (`Combat/FightSim.Doctor.cs`, `OctagonFightDirector.Officials.cs`)
+- Only a deep cut (worst over an eye, with the blood running into it) or an eye swollen shut brings the doctor in: a few times in a hundred fights.
+- **In a round:** the referee waits for a break in the action (both fighters standing and apart, nobody throwing), calls TIME and the clock stops. The doctor comes in from the fence, both gloved hands on the face, and then it is "FIGHT ON!" or "THE DOCTOR HAS SEEN ENOUGH!", a TKO by doctor stoppage (TKO · DOCTOR STOPPAGE).
+- **Between rounds:** the doctor looks at a bad cut in the corner before the cutman works on it. The check waits until the fighter is in the corner facing the middle (at most 5 seconds), so the close-up sees the face, and the next round waits for the doctor. A stoppage there ends the fight at the end of the round just fought.
+- A fighter is looked at again only when it has got worse. The verdict has dice of its own, so a fight without a check plays out as it did before.
+- The doctor is the lean create-a-fighter body in navy with DOCTOR on the back and the same gloves, and is on screen only for the check.
+
+### The face-off (`OctagonFightDirector.FaceOff.cs`)
+- After the walkout of every fight (not in training) the two fighters stand nose to nose in the middle of the cage, upright and square, with the referee between them and his hands out. The broadcast cuts three times: a low two-shot that creeps in, then over each one's shoulder onto the other's face. Both lower thirds, the billing and the referee's words are on the screen.
+- About five seconds. A tap goes to the fight, and SKIP in the walkout skips the face-off too.
+
+### "And the winner" (`OctagonFightDirector.Verdict.cs`)
+- Before the results panel covers the cage: a few seconds of the referee raising the winner's hand, close from the broadcast side, with the winner's lower third, how and when it was won, and the announcer's winner line. A tap or SKIP goes on. Not in training or for a draw. (Until now the hand was raised behind the results panel, where nobody saw it.)
+
+### Highlights (`Presentation/HighlightReel.cs`, `OctagonFightDirector.Highlights.cs`)
+- As the fight goes, the moments worth seeing again are kept from the replay: the finish, knockdowns, big counters, big shots and long combinations, takedowns, submission attempts and escapes, sweeps and cuts. Each is about four seconds, and overlapping moments are kept as one.
+- **HIGHLIGHTS** on the results plays the best of them (when there are two or more): up to 30 seconds (20 to 30 in a fight with plenty) in the order they happened, with the finish last. Each moment has its own camera and goes slow on the moment itself, under a tag like "HIGHLIGHTS · 1 / 5 · ROUND 1 · 0:40 · KNOCKDOWN · LIVER HOOK", the time counted as the result's is (gone in the round). A tap goes to the next one, and BACK ends it.
+- A career fight's reel is kept on the device (about 80 KB a fight) and plays again from the record book ("▶ press for the highlights").
+
+### SHARE: a vertical clip and a KO poster, on iPhone and Android (`Presentation/KoClip.cs`, `Presentation/ShareArt.cs`, `OctagonFightDirector.Share.cs`, `Plugins/iOS/OctagonShare.mm`, `Plugins/Android/OctagonShare.androidlib`)
+- After a KO, a TKO or a submission (not a decision, a doctor stoppage or training) the results offer **SHARE KO**, **SHARE TKO** or **SHARE SUB**. The replay of the finish runs again while a lens of its own films it upright (720 x 1280, 30 frames a second, about 12 seconds). It shoots from the broadcast camera's angle and stands back far enough that both fighters stay in the frame between the titles:
+  - at the top, KNOCKOUT (or FLASH KO, TKO or SUBMISSION), then the blow, the round and the time;
+  - at the bottom, the winner, "DEF." and the loser, and the Motor City MMA badge with OCTAGON CLASH.
+  - "MAKING YOUR CLIP · 40%" shows how far it has got, and a tap stops it.
+- **The KO poster** (1080 x 1920 PNG) is taken a moment after the blow lands: the badge, OCTAGON CLASH, the two fighters, the method in giant letters, the winner in gold, "DEF." and the details.
+- Then the phone's own share sheet offers the clip and the poster together (Messages, Instagram, TikTok, Save Video and the rest). The results say "CLIP SHARED" on iPhone; Android only says when the sheet has opened.
+- The phone writes the video itself: AVAssetWriter (H.264) on iPhone, MediaCodec and MediaMuxer on Android. On Android a private provider lends the two files only to the app the player picks, only for that share.
+- This replaces Build 011's screen recording (ReplayKit, iPhone only): iOS no longer asks to record the screen, the HUD is never in the clip, and Android has SHARE too.
+- If something fails, the results say why ("COULDN'T MAKE THE CLIP · ..."), and a half-made file is deleted. A new fight drops a clip still being finished, so its share sheet never comes up over the next fight.
+
+### The announcer (`Presentation/Announcer.cs`, `OctagonFightDirector.Voice.cs`, `Docs/Announcer-Script.md`)
+- Every line the announcer and the referee can say has an ID, listed with its words and how to say it in `Docs/Announcer-Script.md`, with each fighter's name. A recording dropped into `Resources/Octagon/Voice/` as `<ID>.wav` plays at its moment, and more takes (`_2`, `_3` and so on) are used in turn. Until a line is recorded the game shows its text, as before.
+- The moments are:
+  - the walkout: the main event or the title fight, each corner and their name;
+  - the referee: his instructions at the face-off, and "FIGHT!" at every bell;
+  - the rounds: each round, the final round, ten seconds left, the bell and the final bell;
+  - the action: knockdowns, a fighter badly hurt, takedowns, holds and their escapes;
+  - every kind of finish, the doctor's check and verdict, the verdict ("and new" or "and still" in a title fight, and a draw), and the highlights.
+- The calls over the action never talk over another line. Nothing is said in training or behind the menu, and the mute button silences it all.
+
+### Pictures
+- The five create-a-fighter stance pictures (`cf_ath`, `cf_fem`, `cf_heavy`, `cf_lean`, `cf_mid`) were rendered again with the Build 010 fists and gloves, since they still had the old block hands. The roster's pictures are the owner's photos and are untouched.
+
+### Version
+- 0.14.0 (14). Career saves from Build 013 still load.
+
+### Phase 1 prep
+- `Docs/Phase1-Prep.md`: what only the owner can record or gather for Builds 015 to 017 (the voice, a motion capture shot list led by hit reactions and knockout falls, walkout music), and the checks before anything goes public.
+
+### Not in this build
+- No APK or IPA handed over: the owner decides whether the phone test comes before or after Phase 1.
+- The iPhone's clip writer (`Plugins/iOS/OctagonShare.mm`) compiles only on a Mac, so its first compile is the next iOS build. Nothing in SHARE has run on a phone yet.
+- No recordings: the announcer and the referee show their lines as text until the owner's recordings are dropped in.
+
+### Tests
+- **New labs** (`Editor/OctagonCIBuild014.cs`):
+  - `officials014`: both officials made and dressed (shirt, trousers and shoes cut from the body, the REFEREE and DOCTOR lettering, black nitrile gloves with fingers); in a round the referee keeps 2 to 3 m from the fighters, beyond them from the camera.
+  - `faceoff014`: nose to nose (heads 0.36 m apart, still 10 cm between them), the referee's hands out between them at the end and not between their faces in the two-shot, then the fight starts, with the referee's instructions asked for.
+  - `doctor014`: TIME in a round (the clock stops, the doctor's hand 0.15 m from the face, then FIGHT ON and the round goes on); a check that stops it (a TKO by doctor stoppage for the other fighter, no knockout replay, the winner's hand raised); a check in the corner between rounds that waits for the fighter to turn round.
+  - `stop014`: after a knockout the referee comes in and waves it off; on the verdict and behind the results he raises the winner's hand.
+  - `refwatch014`: a minute of CPU against CPU with the referee drawn in every frame and never in the way (nearest a fighter 0.74 m).
+  - `reel014`: a whole CPU fight's moments, a reel of 20 to 30 seconds with the finish last, played by HIGHLIGHTS (a tap goes on to the next moment) and back to the results, kept in about 80 KB and read back the same.
+  - `share014`: SHARE after a KO, a TKO or a submission and not after a decision, a doctor stoppage or in training; the whole replay filmed upright (377 of 377 frames) with both fighters in the frame (0 points out in 62 looks) and the titles on every frame; the poster; the share sheet with both files; the failures (no encoder, a clip that breaks off, a phone that takes too long, a file the phone can't finish, a late answer about a clip given up on); the plugin settings, the Android manifest and Gradle file, the iPhone's Photos line.
+  - `voice014`: every line and every roster name in the script; the walkout, the face-off, the bell, a knockout and the verdict asked for in order; each event of the fight; ten seconds; a hurt fighter called once; nothing in training; stand-in recordings played, takes in turn, names after their line, the calls over the action never over another line, and silence when muted.
+  - `doctorodds014` and `faceprobe014` measure (how often the doctor comes, how close the face-off can be) without checks.
+- **Older labs changed:** `rules011` measures the CPU going after a closing eye with the doctor kept out (an eye held shut now brings him in, and he ended those fights before the CPU had thrown much: 14 head shots instead of 209). `-labMoves nodoctor` turns the doctor off for a run.
+- **Found and fixed by them:** the clip's lens saw the HUD; the overhead pass cut a shoulder; the Android library was imported only once (its folder needs its own `.meta`); a retired career's fighter was looked up as a recorded name; the referee's "Fight!" could cut the round call short; the results came back after SHARE with the camera still overhead; a late answer from the iPhone about a clip given up on could fail the next one. The robot found two more: the face-off kept the walkout camera's side, so the red corner could stand under the blue corner's card (it now starts with red on the left), and a highlight gave the time left on the clock while the result gives the time gone in the round.
+
+- **Verified on the final code:** the whole suite in batch mode on Unity 6000.7.0f1, 367 + 191 checks on the final code, and with the iPhone notch before the last two fixes (as many as in Build 013: this build's tests are labs); this build's labs on the final code, drawn with the phone's render profile and the notch, 142 checks (`officials014`, `faceoff014`, `doctor014`, `stop014`, `refwatch014`, `reel014` and Build 011's `face011`), and `share014` (30), `voice014` (15) and `rules011` again after their last fixes; a test APK built in a project copy, with the SHARE library compiled by Gradle and its classes and file provider in the APK (not handed over); the robot played the finished game by touch in a project copy, 262 checks and no errors (before the face-off and highlight-clock fixes its pictures showed); the frame rate is not judged, as a compile ran beside the robot (158 frames over 70 ms, the longest 3.5 s in a round break).
+- **An older lab that now asks too much:** Build 010's `flash` lab compares the rules with Build 009's and asks that fights still end in a submission at least half as often: 23 of 144 against the 25 it asks for. It is the same with the doctor off (his dice are his own), so it comes from an earlier build: the lab had not been run since Build 010. The balance is left as it is in this build.
+
 ## Build 013 — Career 2.0 0.13.0 (preview branch `build-013/career-2`, from Build 012 `778b11f`)
 The second of the three builds in the plan the owner approved: the career remembers. The face heals over weeks, the flashy moves are learned in camp, a loss makes a rival, big fights get a press conference and a weigh-in, and every fight goes into a record book, with a Hall of Fame at the end. As agreed, no APK or IPA this time: the phone test comes after Build 014.
 

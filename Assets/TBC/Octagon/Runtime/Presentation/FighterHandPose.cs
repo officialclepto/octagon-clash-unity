@@ -75,6 +75,42 @@ namespace TBC.Octagon
         static Mesh hand, handMirrored, cuff, cuffMirrored;
         static bool failed;
 
+        /// <summary>Build 014: one hand file's meshes (the rig, its bones and poses, is the gloved file's and shared).</summary>
+        public sealed class HandSet
+        {
+            public Mesh hand, handMirrored, cuff, cuffMirrored;
+            public string[] handParts = new string[0], cuffParts = new string[0];
+            public Mesh Hand(bool mirrored) => mirrored ? handMirrored : hand;
+            public Mesh Cuff(bool mirrored) => mirrored ? cuffMirrored : cuff;
+            public bool Ready => hand != null && handMirrored != null && cuff != null && cuffMirrored != null;
+        }
+
+        /// <summary>Build 014: the officials' hands (Tools/hands/bare_hand.py): the same fingers, bones and poses on a whole hand, with no MMA
+        /// glove, and a thin cuff on the forearm. The referee and the doctor wear them in black nitrile.</summary>
+        public const string BareFile = "bare_hands";
+        static HandSet bare;
+        static bool bareFailed;
+
+        /// <summary>Build 014: the officials' hands, read once (null when the file or the gloved rig is missing).</summary>
+        public static HandSet Bare()
+        {
+            if (bare != null && bare.Ready) return bare;
+            if (bareFailed || !Load()) return null;
+            bareFailed = true; // until it is read
+            var asset = Resources.Load<TextAsset>(Folder + BareFile);
+            if (asset == null) return null;
+            try
+            {
+                var set = new HandSet();
+                Read(asset.bytes, set, false);
+                if (set.Ready) bare = set;
+            }
+            catch (Exception e) { Debug.LogWarning("[Octagon] the officials' hands could not be read: " + e.Message); }
+            finally { Resources.UnloadAsset(asset); }
+            bareFailed = bare == null;
+            return bare;
+        }
+
         public static Mesh Hand(bool mirrored) => mirrored ? handMirrored : hand;
         public static Mesh Cuff(bool mirrored) => mirrored ? cuffMirrored : cuff;
         public static Vector3 Mirror(Vector3 p, bool m) => m ? new Vector3(-p.x, p.y, p.z) : p;
@@ -92,7 +128,13 @@ namespace TBC.Octagon
             MetalSmooth = Resources.Load<Texture2D>(Folder + File + "_metal_smooth");
             var asset = Resources.Load<TextAsset>(Folder + File);
             if (asset == null || Albedo == null || Normal == null || MetalSmooth == null) return false;
-            try { Read(asset.bytes); }
+            try
+            {
+                var set = new HandSet();
+                Read(asset.bytes, set, true);
+                hand = set.hand; handMirrored = set.handMirrored; cuff = set.cuff; cuffMirrored = set.cuffMirrored;
+                HandParts = set.handParts; CuffParts = set.cuffParts;
+            }
             catch (Exception e)
             {
                 Debug.LogWarning("[Octagon] the fighter hands could not be read: " + e.Message);
@@ -106,7 +148,9 @@ namespace TBC.Octagon
         static string Text(System.IO.BinaryReader r) => System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32()));
         static Vector3 V3(System.IO.BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
-        static void Read(byte[] bytes)
+        /// <param name="rig">The gloved file: its bones, joints and poses become the rig. Otherwise (Build 014's bare hands) they must be the
+        /// same as the rig's, bone for bone.</param>
+        static void Read(byte[] bytes, HandSet into, bool rig)
         {
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes)))
             {
@@ -137,9 +181,9 @@ namespace TBC.Octagon
                     {
                         if (name == "cuff")
                         {
-                            CuffParts = names;
-                            cuff = Make("Glove cuff (hands)", v, nm, uv, tg, tris, false, null);
-                            cuffMirrored = Make("Glove cuff (hands, mirrored)", v, nm, uv, tg, tris, true, null);
+                            into.cuffParts = names;
+                            into.cuff = Make("Glove cuff (hands)", v, nm, uv, tg, tris, false, null);
+                            into.cuffMirrored = Make("Glove cuff (hands, mirrored)", v, nm, uv, tg, tris, true, null);
                         }
                         continue;
                     }
@@ -185,10 +229,15 @@ namespace TBC.Octagon
                     }
                     if (name != "hand") continue;
                     if (boneCount != BoneCount || jc != JointCount || pc != PoseCount) throw new Exception("unexpected hand layout");
-                    Bones = bones; Joints = joints; PoseNames = poseNames; Angles = angles; Rotations = rots; HandParts = names;
+                    if (rig) { Bones = bones; Joints = joints; PoseNames = poseNames; Angles = angles; Rotations = rots; }
+                    else
+                        for (int b = 0; b < boneCount; b++)
+                            if (Bones.Length != boneCount || bones[b].name != Bones[b].name || (bones[b].rest - Bones[b].rest).sqrMagnitude > 1e-6f)
+                                throw new Exception("its bones are not the gloved hand's (" + bones[b].name + ")");
+                    into.handParts = names;
                     var skin = (bw, bones, shapes, poseNames);
-                    hand = Make("Fighter hand", v, nm, uv, tg, tris, false, skin);
-                    handMirrored = Make("Fighter hand (mirrored)", v, nm, uv, tg, tris, true, skin);
+                    into.hand = Make(rig ? "Fighter hand" : "Official's hand", v, nm, uv, tg, tris, false, skin);
+                    into.handMirrored = Make(rig ? "Fighter hand (mirrored)" : "Official's hand (mirrored)", v, nm, uv, tg, tris, true, skin);
                 }
             }
         }

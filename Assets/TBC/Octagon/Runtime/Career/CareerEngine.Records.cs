@@ -105,6 +105,7 @@ namespace TBC.Octagon
             if (b.pay > 0) sb.Append("Paid ").Append(CareerData.Money(b.pay)).Append('\n');
             if (b.title) sb.Append("<color=#ffd27a>TITLE FIGHT</color>\n");
             if (b.rival) sb.Append("<color=#ff8070>AGAINST YOUR RIVAL</color>\n");
+            if (!string.IsNullOrEmpty(b.reel)) sb.Append("<color=#ffd27a>▶ HIGHLIGHTS: press to watch</color>\n"); // Build 014
             return sb.ToString();
         }
     }
