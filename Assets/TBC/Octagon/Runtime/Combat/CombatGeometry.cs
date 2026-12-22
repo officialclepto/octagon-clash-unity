@@ -46,6 +46,7 @@ namespace TBC.Octagon
                 case FighterMode.Neutral:
                     if (f.guard == GuardLevel.High) { p.dip += .03f; p.forward -= .015f; }
                     else if (f.guard == GuardLevel.Low) { p.dip += .07f; p.forward += .03f; }
+                    p.dip += .14f * f.crouch; p.forward += .05f * f.crouch; // Build 010: the level dip (the tell of a shot)
                     break;
                 case FighterMode.Shoot:
                 {
@@ -91,6 +92,7 @@ namespace TBC.Octagon
                     break;
             }
             p.dip *= s; p.lateral *= s; p.forward *= s;
+            p.dip -= f.air; // Build 010: a leap carries the head up with it
             return p;
         }
 
@@ -225,9 +227,23 @@ namespace TBC.Octagon
                 }
                 case StrikePath.Knee:
                 {
-                    Vector3 hip = Hip(f, side), foot = FootRest(f, lead);
-                    Vector3 kneeHigh = hip + F * (.40f * s) + up * (.22f * s);
+                    // Build 010: a knee to the head (the flying knee, the knee into a shot) drives the hips in and goes to the head it was aimed
+                    // at, as high as the leap carries it
+                    bool head = m.Level == StrikeLevel.Head && m.Context == MoveContext.Stand;
+                    Vector3 hip = Hip(f, side) + up * f.air, foot = FootRest(f, lead) + up * f.air;
+                    Vector3 kneeHigh = hip + F * ((head ? .52f : .40f) * s) + up * (.22f * s);
+                    if (head) kneeHigh.y = Mathf.Clamp(f.aimHeight, hip.y + .10f * s, hip.y + .75f * s);
                     return Vector3.Lerp(foot + up * (.48f * s), kneeHigh, e);
+                }
+                case StrikePath.Spin:
+                {
+                    // Build 010: the spinning back fist. The arm comes round straight with the turn of the body and whips in from the other
+                    // side than a hook from that hand would (the back of the fist leads)
+                    Vector3 o = Shoulder(f, side), g = GuardHand(f, lead);
+                    float start = -side * 100f, end = side * 14f;
+                    Vector3 arc = Flat(f.pos) + Rotate(F, Mathf.Lerp(start, end, Smooth(e))) * (reach + .20f * s);
+                    arc.y = Mathf.Lerp(o.y, f.aimHeight, Smooth(e));
+                    return Vector3.Lerp(g, arc, Mathf.Clamp01(e * 1.6f));
                 }
                 case StrikePath.GroundPunch:
                 case StrikePath.GroundElbow:

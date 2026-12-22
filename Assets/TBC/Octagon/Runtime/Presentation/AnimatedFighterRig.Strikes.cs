@@ -99,13 +99,41 @@ namespace TBC.Octagon
             palmGuard = PalmIn, palmHit = new Vector3(0, 0, -1), wide = .18f, ease = 1.3f
         };
 
+        // Build 010: the superman punch (the cross thrown out of a hop, the whole body laid out behind it) and the spinning back fist (the arm
+        // straight, the back of the fist leading, whipped round by the turn of the body: SpinBody)
+        static readonly PunchStyle Superman = new PunchStyle
+        {
+            name = "superman", path = ArmPath.Straight, hipYaw = 30, torsoYaw = 28, loadYaw = 8, shift = new Vector3(-.05f, .02f, .16f), lean = 15, bend = -4,
+            loadDrop = .04f, rearPivot = 30, heel = .08f, protract = 22, shrug = 12, pole = new Vector3(.22f, -.5f, .05f),
+            palmGuard = PalmIn, palmHit = PalmDown, ease = 1.75f
+        };
+        static readonly PunchStyle SpinFist = new PunchStyle
+        {
+            name = "spinning back fist", path = ArmPath.Hook, hipYaw = 18, torsoYaw = 26, shift = new Vector3(-.03f, -.02f, .04f), lean = 2, bend = -2,
+            protract = 10, shrug = 10, pole = new Vector3(.75f, .30f, -.05f), palmGuard = PalmIn, palmHit = new Vector3(0, 0, -1), wide = -.40f, ease = 1.2f
+        };
+
         /// <summary>True for the standing punches the procedural layer animates (kicks, knees and clinch strikes keep their clips).</summary>
         public static bool IsProceduralPunch(MoveDef m) =>
             m != null && m.Context == MoveContext.Stand && !m.IsKick &&
-            (m.Path == StrikePath.Straight || m.Path == StrikePath.Hook || m.Path == StrikePath.Uppercut);
+            (m.Path == StrikePath.Straight || m.Path == StrikePath.Hook || m.Path == StrikePath.Uppercut || m.Path == StrikePath.Spin);
+
+        /// <summary>Build 010: the spinning back fist turns the whole body once round on the spot (the way of the punching hand) during the
+        /// windup, and is facing the target again as the fist lands. The arm is the punch's only while the body faces the target: with the
+        /// back turned it is carried round as it is. Returns the weight the punch layer keeps (1 for every other punch).</summary>
+        float SpinBody()
+        {
+            if (strikeStyle != SpinFist || strikeW <= 0f || strikeT >= strikeSu) return 1f;
+            float u = Mathf.Clamp01(strikeT / Mathf.Max(.001f, strikeSu)), turn = CombatGeometry.Smooth(u);
+            hips.rotation = Quaternion.AngleAxis(strikeSide * 360f * turn * strikeW, Vector3.up) * hips.rotation;
+            float away = Mathf.Min(turn, 1f - turn); // 0 facing the target, .5 the back to it
+            return 1f - CombatGeometry.Smooth(away / .2f);
+        }
 
         static PunchStyle StyleFor(MoveDef m)
         {
+            if (m.id == "superman_punch") return Superman;
+            if (m.Path == StrikePath.Spin) return SpinFist;
             bool lead = CombatGeometry.IsLead(m.Limb), body = m.Level == StrikeLevel.Body;
             switch (m.Path)
             {
@@ -301,14 +329,15 @@ namespace TBC.Octagon
             float armLen = Vector3.Distance(ua.position, la.position) + Vector3.Distance(la.position, ha.position);
             float ahead = .05f * sc, ball = .045f * sc; // the fist: a ball in front of the wrist
             if (gloves != null && gloves.Attached) gloves.Ball(side < 0 ? 0 : 1, out ahead, out ball);
-            Vector3 hitDir = st.path == ArmPath.Hook ? -X : st.path == ArmPath.Uppercut ? (U * .8f + F * .2f).normalized : (strikeImpact - shoulder).normalized;
+            // a hook sweeps in from its own side; the spinning back fist from the other one (the arm comes round with the turn)
+            Vector3 hitDir = st == SpinFist ? X : st.path == ArmPath.Hook ? -X : st.path == ArmPath.Uppercut ? (U * .8f + F * .2f).normalized : (strikeImpact - shoulder).normalized;
             Vector3 way = st.path == ArmPath.Uppercut ? (F * .8f + U * .6f).normalized : hitDir; // an uppercut comes to rest in front of the throat, under the chin
             if (!strikeStuck)
             {
                 bool toHead = s.move == null || s.move.Level == StrikeLevel.Head;
                 strikeSpot = OnSkin(strikeImpact, way, ball, toHead,
                     st.path != ArmPath.Uppercut && o != null && (o.guard != GuardLevel.None || o.mode == FighterMode.Blockstun),
-                    st.path == ArmPath.Hook && !toHead ? .02f : 0f);
+                    st.path == ArmPath.Hook && !toHead ? .02f : 0f, st.path == ArmPath.Hook && toHead);
                 strikeStuck = strikeLive && s.moveContact;
             }
             Vector3 fist = strikeSpot - way * ball, wristHit = fist - hitDir * ahead;
@@ -419,7 +448,7 @@ namespace TBC.Octagon
 
         /// <summary>Build 007: the fist stops on the skin, or on the guard. A punch is aimed at the middle of the jaw or of the belly, and on a body shot the
         /// whole glove went in.</summary>
-        Vector3 OnSkin(Vector3 at, Vector3 way, float ball, bool high, bool guard, float deeper = 0f)
+        Vector3 OnSkin(Vector3 at, Vector3 way, float ball, bool high, bool guard, float deeper = 0f, bool shoulders = false)
         {
             if (Opponent == null || !Opponent.Valid) return at;
             const float Step = .02f;
@@ -428,7 +457,18 @@ namespace TBC.Octagon
             float press = guard ? .012f : high ? -.010f : deeper, far = .42f * bodyScale, back = 0f, inside = -1f, clear = -1f;
             Opponent.BuildTubes(guard);
             int first = high ? Opponent.headTube : 0;
-            bool In(float m) => Opponent.Depth(at - way * (m + ball), ball, first) > press;
+            // Build 010: a hook to the head comes in beside the neck, where a thick-necked fighter's trapezius rises almost to the jaw. With only
+            // the head and the guard counted it sank into the shoulder (sparring_mt's hook on sparring_wr; with the fist at its true size most of
+            // the glove went in). One that would land in the shoulder lands on the jaw above it (not against a guard: lifted, the blocked hook
+            // went over the arm and into the neck), and on the way in it may touch the shoulder, as far as the trunk's model stands off the skin,
+            // but not go into it.
+            if (shoulders && !guard)
+                for (int i = 0; i < 8 && Opponent.Depth(at - way * ball, ball, 0, Opponent.headTube) > 0f; i++) at.y += .01f;
+            bool In(float m)
+            {
+                Vector3 p = at - way * (m + ball);
+                return Opponent.Depth(p, ball, first) > press || shoulders && Opponent.Depth(p, ball, 0, Opponent.headTube) > .02f;
+            }
             // from the target out to the skin; against a guard from the outside in, because the first thing in the way is a glove or a forearm
             for (float m = guard ? far : 0f; m >= 0f && m <= far; m += guard ? -Step : Step)
             {

@@ -12,6 +12,9 @@ namespace TBC.Octagon
     {
         FighterCommand latched;
         bool padSlipPrev;
+        // Build 010: a key is always all the way, so on a keyboard W walks just under the rush and W tapped twice and held rushes in
+        float fwdTapTime = -9f; bool fwdRush;
+        public const float KeyWalk = .8f; // FightSim rushes past .82
         public bool UsingTouch { get; private set; }
         /// <summary>Last device the player touched, so on-screen prompts name the right buttons.</summary>
         public PromptDevice Device { get; private set; } = PromptDevice.Keyboard;
@@ -33,7 +36,11 @@ namespace TBC.Octagon
             if (k != null)
             {
                 local.x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
-                local.y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
+                bool fwdKey = k.wKey.isPressed || k.upArrowKey.isPressed;
+                if ((k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) && Time.unscaledTime > fwdTapTime)
+                { fwdRush = Time.unscaledTime - fwdTapTime < .3f; fwdTapTime = Time.unscaledTime; }
+                if (!fwdKey) fwdRush = false;
+                local.y = (fwdKey ? (fwdRush ? 1f : KeyWalk) : 0f) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
                 c.block = k.spaceKey.isPressed;
                 c.level = k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
                 c.jab = k.jKey.wasPressedThisFrame; c.cross = k.kKey.wasPressedThisFrame;

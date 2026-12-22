@@ -6,7 +6,8 @@ namespace TBC.Octagon
 {
     public enum Limb { LeadHand, RearHand, LeadLeg, RearLeg }
     public enum StrikeLevel { Head, Body, Leg }
-    public enum StrikePath { Straight, Hook, Uppercut, Roundhouse, LowKick, Knee, Elbow, ShortPunch, GroundPunch, GroundElbow }
+    public enum StrikePath { Straight, Hook, Uppercut, Roundhouse, LowKick, Knee, Elbow, ShortPunch, GroundPunch, GroundElbow,
+        Spin } // Build 010: the spinning back fist
     public enum MoveContext { Stand, Clinch, Ground }
     public enum Stance { Orthodox, Southpaw }
 
@@ -104,12 +105,18 @@ namespace TBC.Octagon
         public float groundRefStandUp = 9f;
         public float damageScale = .19f;     // health lost per point of move damage (daze/knockdowns are separate)
         public int groundUnansweredForTko = 10;
+        // Build 010 flash knockouts: the chance that a clean shot to the head timed to perfection (a counter into the very start of his
+        // strike or straight off a slip, parry or block) switches the lights off on the spot: a punch, a kick or knee, a leap or spin that
+        // lands, a knee into a takedown. A loaded punch has half. Fatigue, damage and earlier knockdowns raise it, never above flashCap;
+        // the same chance again drops him instead. A fight has many well-timed shots: at these odds about one fight in twenty ends in one
+        // (the plan: 3 to 8 %; at 4 % a punch and 8 % a kick it was every other fight).
+        public float flashPunch = .004f, flashKick = .008f, flashSpecial = .04f, flashShotKnee = .12f, flashCap = .20f;
     }
 
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 4; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions
+        public const int CurrentVersion = 5; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -212,7 +219,7 @@ namespace TBC.Octagon
             {
                 // Standing punches. Reach is from the shoulder; lunge is the step that carries the body in.
                 M("jab", "JAB", "LeadHand", "Head", "Straight", .09f, .05f, .18f, 3.5f, 3, .70f, .20f, .13f, .16f, 4,
-                    "jab", "cross", "hook", "body_cross", "low_kick", "body_kick"),
+                    "jab", "cross", "hook", "body_cross", "body_hook", "low_kick", "body_kick"), // Build 010: and the jab to the liver (Clepto's)
                 M("cross", "CROSS", "RearHand", "Head", "Straight", .12f, .05f, .23f, 7f, 5, .74f, .30f, .18f, .14f, 9,
                     "hook", "body_hook", "low_kick", "body_kick", "head_kick"),
                 M("hook", "LEAD HOOK", "LeadHand", "Head", "Hook", .15f, .06f, .29f, 8.5f, 7, .60f, .36f, .20f, .08f, 13,
@@ -240,11 +247,23 @@ namespace TBC.Octagon
                 // Ground strikes.
                 M("ground_punch", "GROUND PUNCH", "RearHand", "Head", "GroundPunch", .13f, .05f, .26f, 2.4f, 3, .62f, .20f, .12f, 0, 3),
                 M("ground_elbow", "GROUND ELBOW", "LeadHand", "Head", "GroundElbow", .20f, .06f, .34f, 4.2f, 6, .50f, .30f, .16f, 0, 7),
+                // Build 010. Rushing in (the stick held full forward): KICK leaps into a flying knee, CROSS into a superman punch. KICK as
+                // the other one shoots (or dips for it): a knee into the takedown. HOOK straight after a kick or hook missed: the spinning
+                // back fist. The leaps cover the ground themselves (the simulation carries them up to 1.7 m); a miss leaves him stumbling.
+                M("flying_knee", "FLYING KNEE", "LeadLeg", "Head", "Knee", .30f, .08f, .42f, 13f, 12, .62f, .55f, .30f, .95f, 34),
+                M("shot_knee", "KNEE", "RearLeg", "Head", "Knee", .13f, .07f, .30f, 11f, 8, .55f, .50f, .26f, .12f, 30),
+                M("superman_punch", "SUPERMAN PUNCH", "RearHand", "Head", "Straight", .24f, .06f, .32f, 10f, 10, .76f, .42f, .22f, .70f, 22,
+                    "hook", "low_kick"),
+                M("spinning_backfist", "SPINNING BACK FIST", "RearHand", "Head", "Spin", .30f, .06f, .32f, 9f, 9, .80f, .44f, .22f, .18f, 20),
+                // Build 010 clinch: the uppercut inside the tie (either fighter) and, with LEVEL, the knee to the head (the one in control)
+                M("clinch_uppercut", "CLINCH UPPERCUT", "RearHand", "Head", "Uppercut", .13f, .05f, .24f, 6f, 6, .42f, .30f, .18f, 0, 10),
+                M("clinch_head_knee", "KNEE TO THE HEAD", "RearLeg", "Head", "Knee", .24f, .06f, .34f, 10f, 10, .55f, .40f, .22f, 0, 20),
             };
             foreach (var m in moves)
             {
-                if (m.path == "Knee" || m.path == "Elbow" || m.path == "ShortPunch") m.context = "Clinch";
+                if (m.id.StartsWith("clinch_") || m.id == "short_punch") m.context = "Clinch";
                 if (m.path == "GroundPunch" || m.path == "GroundElbow") m.context = "Ground";
+                if (m.id == "flying_knee" || m.id == "shot_knee") m.radius = .08f; // the kneecap is a big striking surface
             }
 
             var styles = new[]

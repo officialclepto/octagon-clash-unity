@@ -29,6 +29,9 @@ namespace TBC.Octagon
         public bool jabHeld, crossHeld, hookHeld, uppercutHeld;
         // Build 007 sway: a flick that picks the slip's direction (-1, +1, 2 = pull back) after it started (one tick, like an edge)
         public int slipSteer;
+        // Build 010: the level change before a shot (the CPU's tell, which a knee can answer). A player's LEVEL doesn't dip: on a phone it
+        // is latched on for body shots
+        public bool dip;
 
         public bool AnyStrike => jab || cross || hook || uppercut || kick || lowKick;
 
@@ -54,6 +57,7 @@ namespace TBC.Octagon
         public int thrown, landed, blocked, evaded, counters, checks, knockdowns, takedowns, takedownAttempts, sprawls;
         public int bestCombo, combo, feints, clinchStrikes, groundStrikes, headLanded, bodyLanded, legLanded;
         public int subAttempts, subs, backTakes; // Build 008
+        public int specials, specialsLanded, flashDowns, signatures; // Build 010: flying knees, superman punches, spinning back fists, knees to the shot; flash knockdowns scored
         public float damage, controlTime;
         public float Accuracy => thrown > 0 ? (float)landed / thrown : 0f;
     }
@@ -129,6 +133,15 @@ namespace TBC.Octagon
         public float holdDepth, holdPeel, holdTap = -1f;
         public int holdSide = 1;
         public float subCooldown;
+        // Build 010: rushing in (seconds the stick has been held full forward), the height a jumping strike carries the body (m), the level
+        // dip (0..1, LEVEL held on its own: the tell before a shot, or a body shot coming), the moment after a kick or hook missed when HOOK
+        // spins into the back fist, when the last flying knee was thrown (one straight after it is slower and weaker) and what the current
+        // strike is worth for that, how worn down the guard is by shots that switch between head and body, and a leaping strike that missed
+        // (he stumbles out of it)
+        public float rush, air, crouch, spinWindow, lastKneeTime = -10f, repeatMult = 1f, guardWear;
+        /// <summary>Build 010: how much longer the rush holds once the stick comes back (a thumb lets go a frame before the other presses).</summary>
+        public float rushHold;
+        public bool stumbling;
         public bool InHold => mode == FighterMode.Submission && hold != SubHold.None;
         public bool HoldAttacker => hold != SubHold.None && holdBy == index;
 
@@ -169,6 +182,8 @@ namespace TBC.Octagon
             strikeHand = o.strikeHand; strikeBody = o.strikeBody; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
+            rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;
+            guardWear = o.guardWear; stumbling = o.stumbling;
             stats = o.stats; roundDamageDealt = o.roundDamageDealt; roundSigLanded = o.roundSigLanded;
             roundKnockdownsScored = o.roundKnockdownsScored; roundTakedowns = o.roundTakedowns; roundControl = o.roundControl;
         }

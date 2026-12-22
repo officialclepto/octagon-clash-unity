@@ -101,11 +101,12 @@ namespace TBC.Octagon
             }
         }
 
-        /// <summary>How deep a ball is in this body (below 0: how far it is from it). From headTube on, only the head and the guard count.</summary>
-        float Depth(Vector3 p, float r, int first = 0)
+        /// <summary>How deep a ball is in this body (below 0: how far it is from it). From headTube on, only the head and the guard count;
+        /// up to <paramref name="end"/> (headTube), only the trunk and the legs.</summary>
+        float Depth(Vector3 p, float r, int first = 0, int end = -1)
         {
             float most = -9f;
-            for (int i = first; i < tubeCount; i++)
+            for (int i = first, last = end < 0 ? tubeCount : end; i < last; i++)
             {
                 ref Tube t = ref tubes[i];
                 Vector3 ab = t.b - t.a; float len = ab.magnitude;

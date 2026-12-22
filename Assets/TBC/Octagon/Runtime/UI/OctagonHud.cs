@@ -650,18 +650,24 @@ namespace TBC.Octagon
             // Build 008: the KICK button is SUB wherever there is a hold to put on (it says which), and in a hold every button taps
             bool inHold = me.mode == FighterMode.Submission;
             var sub = inHold ? SubHold.None : sim.SubFor(me, LevelOn, true);
-            bKick.label.text = inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? "KNEE" : "—") : ground ? "—" : "KICK";
+            // Build 010: the buttons say what they throw now: rushing in KICK is the flying knee and CROSS the superman punch, KICK meets a
+            // shot (or the dip before it) with a knee, HOOK spins after a miss; in the clinch KICK with LEVEL is the knee to the head
+            var op = sim.f[1];
+            bool rushing = me.rush >= FightSim.RushMin && me.mode == FighterMode.Neutral && !LevelOn;
+            bool shotComing = sim.Distance < 1.6f && (op.mode == FighterMode.Shoot && op.modeTime < .45f || op.mode == FighterMode.Neutral && op.crouch > .55f);
+            bool spin = me.spinWindow > 0f && !LevelOn;
+            bKick.label.text = inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? (LevelOn ? "HEAD\nKNEE" : "KNEE") : "—") : ground ? "—" : shotComing && !LevelOn || rushing ? "KNEE" : "KICK";
             var icon = inHold || sub != SubHold.None ? subIcon : kickIcon;
             if (bKick.icon != null && icon != null && bKick.icon.sprite != icon) bKick.icon.sprite = icon;
             bLow.label.text = clinch || ground ? "—" : "LOW\nKICK";
             bool guardBottom = ground && !top && (g == null || g.position == GroundPosition.Guard);
-            bHook.label.text = clinch || top || guardBottom ? "ELBOW" : ground ? "—" : "HOOK";
-            bUpper.label.text = clinch || top || guardBottom ? "ELBOW" : ground ? "—" : "UPPER";
+            bHook.label.text = clinch || top || guardBottom ? "ELBOW" : ground ? "—" : spin ? "SPIN" : "HOOK";
+            bUpper.label.text = clinch ? "UPPER" : top || guardBottom ? "ELBOW" : ground ? "—" : "UPPER";
             bJab.label.text = ground ? (top || guardBottom ? "PUNCH" : "—") : clinch ? "SHORT" : "JAB";
-            bCross.label.text = ground ? (top || guardBottom ? "PUNCH" : "—") : clinch ? "SHORT" : "CROSS";
+            bCross.label.text = ground ? (top || guardBottom ? "PUNCH" : "—") : clinch ? "SHORT" : rushing ? "SUPER\nMAN" : "CROSS";
             bool mounted = ground && g != null && g.position == GroundPosition.Mount, back = ground && g != null && g.position == GroundPosition.Back;
             bool turned = mounted && top && g.turnAway >= 0f; // he turned away: the back is there
-            bGrab.label.text = clinch ? (dom ? "TRIP" : "PUMMEL") : ground ? (top ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : "SWEEP") : "GRAB";
+            bGrab.label.text = sim.config.standAndBang && !clinch && !ground ? "—" : clinch ? (dom ? "TRIP" : "PUMMEL") : ground ? (top ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : "SWEEP") : "GRAB";
             bSlip.label.text = clinch ? (dom ? "LET GO" : "BREAK") : ground ? (top ? "STAND" : "ESCAPE") : "SLIP";
             bBlock.label.text = ground && !top ? "COVER" : "BLOCK";
         }

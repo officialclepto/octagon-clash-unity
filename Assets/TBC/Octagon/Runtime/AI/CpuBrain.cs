@@ -24,13 +24,14 @@ namespace TBC.Octagon
         {
             public float reaction, guardReaction, decision, defense, combo, punish, feint, aggression, breakRate, escapeRate;
             public float tapAccuracy; // Build 008: how often a tap in the grip battle lands in the gold (for gold of the usual width)
+            public float tell;        // Build 010: how long he dips before he shoots (the tell a knee can answer)
         }
 
         static readonly Tuning[] Tunings =
         {
-            new Tuning { reaction = .42f, guardReaction = .26f, decision = .75f, defense = .22f, combo = .25f, punish = .30f, feint = .02f, aggression = .80f, breakRate = 3.5f, escapeRate = 2.5f, tapAccuracy = .55f },
-            new Tuning { reaction = .29f, guardReaction = .17f, decision = .55f, defense = .46f, combo = .42f, punish = .55f, feint = .08f, aggression = 1.00f, breakRate = 5.5f, escapeRate = 4.0f, tapAccuracy = .70f },
-            new Tuning { reaction = .20f, guardReaction = .11f, decision = .40f, defense = .68f, combo = .75f, punish = .80f, feint = .15f, aggression = 1.15f, breakRate = 7.5f, escapeRate = 5.5f, tapAccuracy = .82f },
+            new Tuning { reaction = .42f, guardReaction = .26f, decision = .75f, defense = .22f, combo = .25f, punish = .30f, feint = .02f, aggression = .80f, breakRate = 3.5f, escapeRate = 2.5f, tapAccuracy = .55f, tell = .40f },
+            new Tuning { reaction = .29f, guardReaction = .17f, decision = .55f, defense = .46f, combo = .42f, punish = .55f, feint = .08f, aggression = 1.00f, breakRate = 5.5f, escapeRate = 4.0f, tapAccuracy = .70f, tell = .30f },
+            new Tuning { reaction = .20f, guardReaction = .11f, decision = .40f, defense = .68f, combo = .75f, punish = .80f, feint = .15f, aggression = 1.15f, breakRate = 7.5f, escapeRate = 5.5f, tapAccuracy = .82f, tell = .22f },
         };
 
         readonly int self;
@@ -46,6 +47,11 @@ namespace TBC.Octagon
         float holdTimer, holdCharge; ActionRequest holdReq; int holdInstance, chargeSeen = -1;
         bool blockLevel, tapState;
         float slipCooldown;
+        // Build 010: a leap he has decided on (he rushes in, then throws it), the dip before a shot, and the miss he has already thought
+        // about spinning out of
+        float rushTimer, tellTimer;
+        ActionRequest rushReq;
+        int spinRolled = -1;
         public TrainingDrill drill;
         public string LastIntent { get; private set; } = "";
 
@@ -112,6 +118,38 @@ namespace TBC.Octagon
             var seen = Perceived();
             float dist = CombatGeometry.Flat(op.pos - me.pos).magnitude;
 
+            // Build 010: a leap he has decided on: he rushes in, and once he is rushing and close enough it goes
+            if (rushTimer > 0f)
+            {
+                rushTimer -= dt;
+                if (me.mode != FighterMode.Neutral) rushTimer = 0f;
+                else if (me.rush >= FightSim.RushMin && (dist < 2.0f || rushTimer <= 0f))
+                {
+                    cmd.move = new Vector2(0f, 1f); // still driving in as it goes
+                    Press(ref cmd, rushReq, false); rushTimer = 0f;
+                    LastIntent = rushReq == ActionRequest.Kick ? "flying knee" : "superman punch";
+                    return cmd;
+                }
+                else { cmd.move = new Vector2(0f, 1f); return cmd; }
+            }
+            // from the edge of range now and then he rushes in for a leap, more of them on a hurt man (about one a round, against one who is
+            // fresh: it was only thought of at a decision, and at a decision he was nearly always closer)
+            if (!Off(NewMoves.Rush) && tellTimer <= 0f && me.mode == FighterMode.Neutral && blockTimer <= 0f && dist > 1.7f && dist < 2.8f && me.stamina > 35f &&
+                drill == TrainingDrill.None && Rand < dt * .30f * t.aggression * me.style.aggression * 2f * (op.daze > 40f ? 2.5f : 1f))
+            {
+                rushTimer = 1.0f; rushReq = Rand < .25f + .7f * me.style.kickBias ? ActionRequest.Kick : ActionRequest.Cross;
+                LastIntent = "rushes in"; cmd.move = new Vector2(0f, 1f);
+                return cmd;
+            }
+            // the dip before he shoots: the level drops for a moment (a knee can meet it), then he goes
+            if (tellTimer > 0f)
+            {
+                tellTimer -= dt;
+                if (me.mode != FighterMode.Neutral) tellTimer = 0f;
+                else if (tellTimer <= 0f) { Press(ref cmd, ActionRequest.Grapple, true); LastIntent = "shoot"; return cmd; }
+                else { cmd.dip = true; cmd.move = new Vector2(0f, .3f); return cmd; }
+            }
+
             // --- defence: a trained fighter reads a windup faster than they make plans (guardReaction < reaction).
             // Jabs (0.09 s) stay faster than any CPU reaction, so they can only be slipped on a read; kicks and hooks are readable.
             var threat = Perceived(t.guardReaction);
@@ -124,7 +162,9 @@ namespace TBC.Octagon
             if (seen.mode == FighterMode.Shoot && !reactedShoot)
             {
                 reactedShoot = true;
-                if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f)) { cmd.grapple = true; LastIntent = "sprawl"; }
+                // Build 010: a striker meets the shot with a knee now and then (more of them the more he kicks)
+                if (!Off(NewMoves.ShotKnee) && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
+                else if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f)) { cmd.grapple = true; LastIntent = "sprawl"; }
             }
             if (seen.mode != FighterMode.Shoot) reactedShoot = false;
 
@@ -146,6 +186,14 @@ namespace TBC.Octagon
             // --- pounce on a knockdown
             if (op.mode == FighterMode.Knockdown && dist < FightSim.PounceRange - .15f && me.mode == FighterMode.Neutral && Rand < .02f + me.style.grappleBias * .05f)
             { cmd.grapple = true; LastIntent = "pounce"; }
+
+            // --- Build 010: a kick or hook that missed: now and then he spins on into the back fist
+            if (!Off(NewMoves.Spin) && me.spinWindow > 0f && me.mode == FighterMode.Attack && me.InRecovery && !me.moveContact && spinRolled != me.moveInstance)
+            {
+                spinRolled = me.moveInstance;
+                // rare, as in a real fight (2.8 a fight at first, and they knocked nearly everybody out)
+                if (dist < 1.8f && Rand < .035f * t.combo + .015f) { plan.Clear(); Press(ref cmd, ActionRequest.Hook, false); LastIntent = "spinning back fist"; }
+            }
 
             // --- combo continuation on contact
             if (me.mode == FighterMode.Attack && me.InRecovery && plan.Count > 0 && (me.moveContact || Rand < .05f))
@@ -242,6 +290,27 @@ namespace TBC.Octagon
             var st = me.style;
             float agg = st.aggression * t.aggression * StaminaFactor(me);
             if (me.stamina < 18) agg *= .35f;
+            // Build 010: now and then he rushes in for a leap: a flying knee (the kickers) or a superman punch (the punchers), more of them on a hurt man
+            if (!Off(NewMoves.Rush) && dist > 1.5f && dist < 3.0f && me.stamina > 35f && Rand < .035f * agg * (op.daze > 40f ? 2f : 1f))
+            {
+                rushTimer = .9f; rushReq = Rand < .25f + .7f * st.kickBias ? ActionRequest.Kick : ActionRequest.Cross;
+                LastIntent = "rushes in"; decisionTimer += 1.2f;
+                return;
+            }
+            // Build 010: his own combo now and then, the first shot to the last (the follow-ups go in on contact, like any combo)
+            var sig = FightSim.Signature(me);
+            if (!Off(NewMoves.Signature) && sig.seq != null && dist < 1.3f && me.stamina > 25f && Rand < .01f + .025f * t.combo) // about once a fight (twice as often, it cost the fights their submissions)
+            {
+                var first = SigReq(sig.seq[0]);
+                if (first.r != ActionRequest.None)
+                {
+                    Press(ref cmd, first.r, first.lvl);
+                    plan.Clear();
+                    for (int k = 1; k < sig.seq.Length; k++) { var q = SigReq(sig.seq[k]); if (q.r == ActionRequest.None) break; plan.Add((q.r, q.lvl)); }
+                    LastIntent = "his combo"; decisionTimer += 1.4f + Rand; guardAfterExchange = true;
+                    return;
+                }
+            }
             bool opHigh = seen.guard == GuardLevel.High, opLow = seen.guard == GuardLevel.Low;
             bool opRecover = seen.mode == FighterMode.Attack && seen.moveTime >= seen.activeEnd || seen.mode == FighterMode.Stuffed;
 
@@ -264,8 +333,11 @@ namespace TBC.Octagon
             Opt(ActionRequest.LowKick, false, .40f * st.kickBias * (op.legDamage > 30 ? 1.4f : 1f), "low kick");
             Opt(ActionRequest.Kick, false, .45f * st.kickBias * (opHigh ? 1.6f : 1f), "body kick");
             Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f), "head kick");
-            Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f), "clinch");
-            Opt(ActionRequest.Grapple, true, .60f * st.grappleBias * (opRecover ? 2.2f : 1f) * (dist > .95f && dist < 2.0f ? 1f : 0f) * (me.stamina > 30 ? 1 : 0), "shoot");
+            if (!sim.config.standAndBang) // Build 010: STAND & BANG has no clinch and no takedowns
+            {
+                Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f), "clinch");
+                Opt(ActionRequest.Grapple, true, .60f * st.grappleBias * (opRecover ? 2.2f : 1f) * (dist > .95f && dist < 2.0f ? 1f : 0f) * (me.stamina > 30 ? 1 : 0), "shoot");
+            }
 
             // anticipation: humans cannot react to a jab, they keep a guard up in range
             float threat = dist < 1.5f ? .35f * t.defense * (1.2f - agg * .5f) : 0f;
@@ -295,6 +367,8 @@ namespace TBC.Octagon
                     plan.Clear(); feintPending = true;
                     return;
                 }
+                // Build 010: a shot is told by a dip of the level first (the knee's moment)
+                if (o.r == ActionRequest.Grapple && o.lvl && !Off(NewMoves.Tell)) { tellTimer = t.tell * (.8f + Rand * .4f); LastIntent = "dips"; plan.Clear(); decisionTimer += 1.1f; return; }
                 Press(ref cmd, o.r, o.lvl);
                 LastIntent = o.why;
                 plan.Clear();
@@ -334,6 +408,22 @@ namespace TBC.Octagon
         }
 
         bool feintPending, guardAfterExchange;
+
+        /// <summary>Tests: Build 010's CPU moves, each of which can be left out to measure what it does to how fights end.</summary>
+        [System.Flags] public enum NewMoves { None = 0, Rush = 1, ShotKnee = 2, Spin = 4, Signature = 8, Clinch = 16, Tell = 32, All = 63 }
+        public static NewMoves DebugMovesOff;
+        /// <summary>Tests: a CPU without Build 010's moves (no rush, no own combo, no spin, no knee into the shot, no dip, no clinch
+        /// uppercut or head knee), to measure what they do to how fights end.</summary>
+        public static bool DebugNoNewMoves { get => DebugMovesOff == NewMoves.All; set => DebugMovesOff = value ? NewMoves.All : NewMoves.None; }
+        static bool Off(NewMoves m) => (DebugMovesOff & m) != 0;
+
+        /// <summary>Build 010: a letter of a signature combo (FightSim.Signature) as the button that throws it.</summary>
+        static (ActionRequest r, bool lvl) SigReq(char c) => c switch
+        {
+            '1' => (ActionRequest.Jab, false), '2' => (ActionRequest.Cross, false), '3' => (ActionRequest.Hook, false), '6' => (ActionRequest.Uppercut, false),
+            'B' => (ActionRequest.Hook, true), 'b' => (ActionRequest.Cross, true), 'L' => (ActionRequest.LowKick, false), 'K' => (ActionRequest.Kick, false),
+            'H' => (ActionRequest.Kick, true), _ => (ActionRequest.None, false)
+        };
 
         public void PostTick(FightSim sim)
         {
@@ -438,8 +528,20 @@ namespace TBC.Octagon
                     float r = Rand;
                     float trip = .12f + me.style.grappleBias * .35f;
                     if (r < trip) { cmd.grapple = true; LastIntent = "clinch trip"; }
-                    else if (r < trip + .45f) { cmd.kick = true; LastIntent = "knee"; }
-                    else if (r < trip + .70f) { cmd.hook = true; LastIntent = "elbow"; }
+                    else if (Off(NewMoves.Clinch)) // Build 009's clinch, for the tests
+                    {
+                        if (r < trip + .45f) { cmd.kick = true; LastIntent = "knee"; }
+                        else if (r < trip + .70f) { cmd.hook = true; LastIntent = "elbow"; }
+                        else cmd.jab = true;
+                    }
+                    else if (r < trip + .42f)
+                    {
+                        // Build 010: the knee to the head when he can pull it down (more often on a hurt man)
+                        cmd.kick = true; cmd.level = Rand < (op.daze > 30f ? .45f : .22f);
+                        LastIntent = cmd.level ? "knee to the head" : "knee";
+                    }
+                    else if (r < trip + .60f) { cmd.hook = true; LastIntent = "elbow"; }
+                    else if (r < trip + .78f) { cmd.uppercut = true; LastIntent = "clinch uppercut"; }
                     else cmd.jab = true;
                 }
                 cmd.block = op.move != null && Rand < t.defense;
@@ -458,6 +560,7 @@ namespace TBC.Octagon
                     if (Rand < neck && sim.SubFor(me, false) == SubHold.Guillotine) { cmd.kick = true; LastIntent = "guillotine"; return cmd; }
                     if (r < .22f) { cmd.grapple = true; LastIntent = "pummel"; }
                     else if (r < .45f) { cmd.jab = true; LastIntent = "short punch"; }
+                    else if (r < .53f && !Off(NewMoves.Clinch)) { cmd.uppercut = true; LastIntent = "clinch uppercut"; } // Build 010
                 }
             }
             return cmd;

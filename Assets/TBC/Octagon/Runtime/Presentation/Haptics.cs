@@ -35,16 +35,28 @@ namespace TBC.Octagon
         }
 
         /// <summary>What a fight event feels like for the player (index 0). Pure: the CI checks this table.</summary>
-        public static HapticKind ForEvent(FightEventType type, int attacker, int defender, float damage, bool counter, int player = 0)
+        public static HapticKind ForEvent(FightEventType type, int attacker, int defender, float damage, bool counter, int player = 0, MoveDef move = null)
         {
             bool mine = attacker == player, onMe = defender == player;
             switch (type)
             {
                 case FightEventType.Hit:
                 case FightEventType.Counter:
-                    if (onMe) return damage >= 10f || counter ? HapticKind.Heavy : HapticKind.Medium;
-                    if (mine) return damage >= 12f ? HapticKind.Heavy : damage >= 7f || counter ? HapticKind.Medium : HapticKind.Light;
+                {
+                    // Build 010: every strike its own weight: a jab taps, a kick or a knee thumps, a flying knee, a superman punch or a
+                    // spinning back fist lands as hard as there is
+                    bool leg = move != null && move.IsKick, big = FightSim.IsSpecial(move);
+                    bool jab = move != null && !leg && move.Path == StrikePath.Straight && CombatGeometry.IsLead(move.Limb);
+                    if (onMe) return damage >= 10f || counter || big || leg && damage >= 6f ? HapticKind.Heavy : HapticKind.Medium;
+                    if (mine)
+                    {
+                        if (big) return HapticKind.Heavy;
+                        if (leg) return damage >= 7f ? HapticKind.Heavy : HapticKind.Medium;
+                        if (jab && !counter) return HapticKind.Light;
+                        return damage >= 12f ? HapticKind.Heavy : damage >= 7f || counter ? HapticKind.Medium : HapticKind.Light;
+                    }
                     return HapticKind.None;
+                }
                 case FightEventType.Blocked: return onMe ? HapticKind.Tick : HapticKind.None;
                 case FightEventType.Checked: return mine || onMe ? HapticKind.Medium : HapticKind.None;
                 case FightEventType.Evaded: return onMe ? HapticKind.Tick : HapticKind.None;

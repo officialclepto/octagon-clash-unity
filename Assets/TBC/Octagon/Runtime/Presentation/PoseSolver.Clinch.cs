@@ -65,6 +65,19 @@ namespace TBC.Octagon
                 // (It used to go to where his belly is when he stands: bent over, that is his spine, and the knee came out of his back.)
                 float ds = dom.Scale, limb = CombatGeometry.LimbSide(dom, dom.move.Limb), deep = KneeCap(dom.def) * ds + (Belly(ctl.def) - Sink) * sc;
                 Vector3 tip = dom.pos + f.axis * (.53f * ds) + Vector3.up * Mathf.Min(.96f * ds, 1.08f * sc - .147f);
+                if (dom.move.Level == StrikeLevel.Head)
+                {
+                    // Build 010: the knee to the head. Both hands drag the head down onto the knee, which comes up as high as the hip: he is bent
+                    // nearly flat at the hips (the spine 20 degrees over the horizontal), his face on the kneecap, his hips well back
+                    tip = dom.pos + f.axis * (.50f * ds) + Vector3.up * (1.0f * ds);
+                    f.knee = tip + f.side * (limb * .05f * ds);
+                    Vector3 face = tip + f.axis * ((KneeCap(dom.def) + .05f) * ds) + Vector3.up * (.05f * sc);
+                    float bow = Mathf.Lerp(30f, 20f, f.drive) * Mathf.Deg2Rad;
+                    f.back = Vector3.up * Mathf.Sin(bow) - f.axis * Mathf.Cos(bow);
+                    f.belly = face - f.back * (.45f * held.spine) - FoldedNeck(f.axis) * (held.neck + .10f);
+                    f.ctlHead = Vector3.Lerp(f.ctlHead, face, f.pull);
+                    return f;
+                }
                 f.knee = tip + f.side * (limb * .05f * ds);
                 // he folds over it as far as his legs allow: a knee that is high for them leaves him more upright, on his toes
                 float lean = 33f, most = 62f;
@@ -277,11 +290,13 @@ namespace TBC.Octagon
                 }
                 else
                 {
-                    // short punches: compact uppercuts and hooks inside the tie
+                    // short punches and (Build 010) the uppercut inside the tie: the fist dips to the hip and drives up under the chin
                     Vector3 tip = CombatGeometry.StrikeTip(s, s.moveTime);
                     if (dom) tip += (cf.ctlHead - CombatGeometry.HeadCenter(o)) * e; // up into the bowed face, not over it
                     if (side < 0) handL = tip; else handR = tip;
-                    twist += -side * 18f * e;
+                    bool upper = s.move.Path == StrikePath.Uppercut;
+                    if (upper) { if (side < 0) poleL = -up * .9f - R * .35f; else poleR = -up * .9f + R * .35f; } // the elbow under the fist
+                    twist += -side * (upper ? 26f : 18f) * e;
                 }
             }
         }

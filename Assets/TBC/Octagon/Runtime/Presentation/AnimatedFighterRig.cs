@@ -427,7 +427,7 @@ namespace TBC.Octagon
                 case StrikePath.Uppercut: return "Uppercut";
                 case StrikePath.LowKick: return "Mma_Kick";
                 case StrikePath.Roundhouse: return m.Level == StrikeLevel.Head ? "Roundhouse_Kick" : "Mma_Kick_2";
-                case StrikePath.Knee: return "Clinch_Knee";
+                case StrikePath.Knee: return m.Context == MoveContext.Stand ? "Knee_Kick_Lead" : "Clinch_Knee"; // Build 010: the flying knee, the knee into a shot
                 case StrikePath.Elbow: return "Clinch_Elbow";
                 case StrikePath.ShortPunch: return "Elbow_Punch";
                 default: return null; // ground strikes are posed procedurally
@@ -715,6 +715,8 @@ namespace TBC.Octagon
             // ---- Build 007: the stance stands on the mat, not in it (the hips come up here, so that everything after this aims from the right height)
             float raised = StanceSink * Upright();
             if (raised > 0f) hips.position += Vector3.up * raised;
+            // Build 010: a leap (the flying knee, the superman punch) lifts the whole body as high as the simulation carries it
+            if (s.air > 0f) hips.position += Vector3.up * s.air;
 
             // ---- procedural blend (clinch, ground, sprawl)
             procW = Mathf.MoveTowards(procW, wantProc, dt / .18f);
@@ -739,7 +741,7 @@ namespace TBC.Octagon
             if (clipW > .01f && Standing(s))
             {
                 if (strikeW < 1 && !walkingNow && !standingNow) AimHead(s, clipW * (1 - strikeW)); // a walker's head rides the walk
-                if (strikeW > 0) ApplyStrike(s, other, strikeW * clipW);
+                if (strikeW > 0) ApplyStrike(s, other, strikeW * clipW * SpinBody());
                 StrikeIk(s, other, clipW);
                 KickIk(s, other, clipW, dt);
                 LiftShin(s, clipW, dt);
@@ -749,7 +751,9 @@ namespace TBC.Octagon
             ApplyReactions(dt);
             if (Standing(s)) KeepChinDown(s, dt, clipW);
             ApplyInertialization(dt);
-            GroundFeet(s, raised * clipW, dt);
+            if (s.air < .01f) GroundFeet(s, raised * clipW, dt); // Build 010: in a leap the feet are off the mat
+            // Build 010: last of all, the hands' own finger bones (never the Animator's)
+            hands?.Drive(s, dt, walkingNow, Act.fistL, Act.fistR, Act.tap);
         }
 
         // ------------------------------------------------------------------ Build 004: reactions and condition
@@ -922,7 +926,7 @@ namespace TBC.Octagon
             Vector3 want = CombatGeometry.HeadCenter(s);
             var posture = CombatGeometry.GetPosture(s);
             // the vertical part comes from the hips so the legs bend instead of the back folding
-            float dip = Mathf.Clamp(posture.dip, -.1f, .5f);
+            float dip = Mathf.Clamp(posture.dip + s.air, -.1f, .5f); // Build 010: a leap has lifted the hips already (Render)
             hips.position += Vector3.down * dip * .55f * weight;
             Vector3 headNow = head.position;
             Vector3 pivot = spine.position;
@@ -1117,9 +1121,28 @@ namespace TBC.Octagon
         public Transform Bone(HumanBodyBones b) => animator != null ? animator.GetBoneTransform(b) : null;
 
         FighterGloves gloves;
+        FighterHandPose hands;
 
-        /// <summary>Build 006: folds the open hands into gloved fists (leather and strap colours from the roster).</summary>
-        public void PutOnGloves(Color leather, Color strap) => gloves?.Attach(leather, strap);
+        /// <summary>Build 006: folds the open hands into gloved fists (leather and strap colours from the roster). Build 010: the
+        /// gloves have hands with finger bones, posed by <see cref="Hands"/>.</summary>
+        public void PutOnGloves(Color leather, Color strap)
+        {
+            if (gloves == null || gloves.Attached) return;
+            gloves.Attach(leather, strap);
+            hands = gloves.Skinned ? new FighterHandPose(gloves, charKey) : null;
+        }
+
+        /// <summary>Build 010: the hand poses (null with Build 009's rigid gloves).</summary>
+        public FighterHandPose Hands => hands;
+        public FighterGloves Gloves => gloves;
+
+        /// <summary>Build 010: a parry knocks the punch away with an open hand: the hand on the side the punch came in on.</summary>
+        public void Parried(MoveDef m, FighterState puncher)
+        {
+            if (hands == null || m == null || puncher == null) return;
+            float theirSide = m.Limb == Limb.LeadHand ? puncher.LeadSide : -puncher.LeadSide; // their left comes in on my right
+            hands.Flash(theirSide < 0 ? 1 : 0, HandPose.Parry, .32f);
+        }
         public void StrapColour(Color c) => gloves?.Strap(c);
 
         // ---- Build 007 created-fighter look
@@ -1152,12 +1175,15 @@ namespace TBC.Octagon
             if (!Valid || def == null) { ready?.Drop(); return; }
             if (bareSkin == null)
                 foreach (var r in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (r.name.StartsWith("Glove ")) continue; // Build 010: the gloves are skinned too; their leather is not the body's skin
                     foreach (var m in r.materials)
                     {
                         if (m == null || !m.HasProperty("_BaseMap") || m.GetTexture("_BaseMap") == null) continue;
                         if (bareSkin == null) { bareSkin = m.GetTexture("_BaseMap"); skinMat = m; }
                         if (m.GetTexture("_BaseMap") == bareSkin) skinWears.Add(m);
                     }
+                }
             if (ready == null) { ready = FighterLook.Begin(bareSkin, charKey, def); ready?.Work(); }
             if (Hair != null) { Hair.SetActive(false); OctagonUtil.Kill(Hair); Hair = null; }
             foreach (var m in skinWears) m.SetTexture("_BaseMap", bareSkin);
@@ -1180,6 +1206,7 @@ namespace TBC.Octagon
         {
             if (graph.IsValid()) graph.Destroy();
             gloves?.Destroy();
+            hands = null;
             foreach (var o in lookOwned) OctagonUtil.Kill(o);
             lookOwned.Clear();
             foreach (var m in skinMats) OctagonUtil.Kill(m);

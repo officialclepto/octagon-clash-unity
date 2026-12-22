@@ -17,6 +17,8 @@ namespace TBC.Octagon
         public float roundSeconds = 90f;
         public bool training;
         public TrainingDrill drill = TrainingDrill.None;
+        // Build 010 presets: KO MODE (every shot hurts more and flash knockouts come twice as easily) and STAND & BANG (no clinch, no takedowns)
+        public bool koMode, standAndBang;
         public Difficulty difficulty = Difficulty.Normal;
         public int seed = 20261217;
     }
@@ -30,6 +32,9 @@ namespace TBC.Octagon
         public float time;
         public readonly List<int[]> roundCards = new List<int[]>(); // per round: judge0 A,B, judge1 A,B, judge2 A,B
         public int[] totals = new int[6];
+        // Build 010: the knockout came out of nowhere (a flash knockout), and the name of the finishing blow for the screen ("FLYING KNEE KO")
+        public bool flash;
+        public string finish = "";
     }
 
     public sealed class ClinchState
@@ -111,6 +116,11 @@ namespace TBC.Octagon
         readonly bool[] parryArmed = new bool[2];
         readonly float[] retreatHeld = new float[2];
         readonly string[] comboSeq = { "", "" };
+        // Build 010: where the last strike at each fighter went (head or body) and when: shots that switch between them wear the guard down
+        readonly StrikeLevel[] lastAtLevel = { StrikeLevel.Leg, StrikeLevel.Leg };
+        readonly float[] lastAtTime = { -10f, -10f };
+        /// <summary>Build 010: how long the stick has to be held full forward before KICK and CROSS leap (the flying knee, the superman punch).</summary>
+        public const float RushMin = .20f;
         readonly float[] judgeBias = new float[3];
 
         public FightSim(CombatData data, FightConfig config)
@@ -417,6 +427,7 @@ namespace TBC.Octagon
 
         void Step(FighterState s, FighterCommand c, FighterState o)
         {
+            if (config.standAndBang) c.grapple = false; // Build 010: STAND & BANG, no clinch and no takedowns
             LessonCommand(s, ref c);
             s.modeTime += Dt;
             s.blockHeld = c.block;
@@ -441,6 +452,19 @@ namespace TBC.Octagon
             }
 
             if (c.move.y < -.5f) retreatHeld[s.index] += Dt; else retreatHeld[s.index] = 0;
+            // Build 010: rushing in (the stick full forward), the level dip (LEVEL held on its own, in range), the moment after a miss
+            // when HOOK spins, the guard worn down by shots that switch levels, and the body coming down from a leap that was cut short
+            bool rushing = c.move.y > .82f && Mathf.Abs(c.move.x) < .55f && s.mode == FighterMode.Neutral && !c.block;
+            // the rush holds for .15 s once the stick comes back, so KICK or CROSS pressed as it is let go still leaps (the CPU let go in the
+            // same tick it pressed, and the rush had run out before the button was read: no CPU ever leapt), then runs out quickly
+            if (rushing) { s.rush += Dt; s.rushHold = .15f; }
+            else if (s.rushHold > 0f && s.mode == FighterMode.Neutral) s.rushHold -= Dt;
+            else { s.rush = Mathf.Max(0f, s.rush - 3f * Dt); s.rushHold = 0f; }
+            bool dipping = c.dip && !c.block && s.mode == FighterMode.Neutral && Distance < 2.4f;
+            s.crouch = Mathf.MoveTowards(s.crouch, dipping ? 1f : 0f, Dt / .12f);
+            s.spinWindow = Mathf.Max(0f, s.spinWindow - Dt);
+            s.guardWear = Mathf.Max(0f, s.guardWear - .45f * Dt);
+            if (s.mode != FighterMode.Attack) s.air = Mathf.MoveTowards(s.air, 0f, 2.5f * Dt);
 
             UpdateMode(s, o);
             if (hold != null && s.mode == FighterMode.Submission) { HoldInput(s, c, o); return; }
@@ -609,6 +633,9 @@ namespace TBC.Octagon
                     return StartGrapple(s, o, level);
             }
 
+            // Build 010: the leaps, the knee into the shot and the spin come before the ordinary strike the button means
+            var special = Special(s, o, req, level, neutral);
+            if (special != null) { s.moveButton = req; return StartMove(s, o, special); }
             var move = ResolveMove(req, level);
             if (move == null) return false;
             if (neutral) { s.moveButton = req; return StartMove(s, o, move); }
@@ -616,9 +643,96 @@ namespace TBC.Octagon
             if (s.mode == FighterMode.Attack && s.move != null && s.InRecovery && Array.IndexOf(s.move.chainsTo, move.id) >= 0)
             {
                 float recT = (s.moveTime - s.ActiveEnd) / Mathf.Max(.001f, s.TotalTime - s.ActiveEnd);
-                if (s.moveContact || recT > .7f) { s.moveButton = req; return StartMove(s, o, move); }
+                bool landed = s.moveContact;
+                if (landed || recT > .7f)
+                {
+                    s.moveButton = req;
+                    if (!StartMove(s, o, move)) return false;
+                    if (landed && !Off(Debug010.FastFollow)) s.moveScale *= .88f; // Build 010: a follow-up off a punch that landed comes faster
+                    return true;
+                }
             }
             return false;
+        }
+
+        /// <summary>Build 010: the strikes that are not on a button of their own (null = none of them now). Rushing in (the stick held full forward
+        /// for RushMin): KICK is the flying knee, CROSS the superman punch. KICK as the other one shoots, or dips for it, in range: a knee into it.
+        /// HOOK straight after a kick or a hook missed, even out of the recovery: the spinning back fist.</summary>
+        MoveDef Special(FighterState s, FighterState o, ActionRequest req, bool level, bool neutral)
+        {
+            float d = Distance;
+            if (req == ActionRequest.Kick && !level && neutral)
+            {
+                bool shot = o.mode == FighterMode.Shoot && o.modeTime < .45f || o.mode == FighterMode.Neutral && o.crouch > .55f;
+                if (shot && d < 1.6f) return data.Move("shot_knee");
+                if (s.rush >= RushMin && d > .95f && d < 2.6f) return data.Move("flying_knee");
+            }
+            if (req == ActionRequest.Cross && !level && neutral && s.rush >= RushMin && d > 1.0f && d < 2.4f) return data.Move("superman_punch");
+            if (req == ActionRequest.Hook && !level && s.spinWindow > 0f && d < 1.9f &&
+                (neutral || s.mode == FighterMode.Attack && s.move != null && s.InRecovery && !s.moveContact && s.move.Path != StrikePath.Spin))
+                return data.Move("spinning_backfist");
+            return null;
+        }
+
+        /// <summary>Tests: scales every flash roll (0 = none happen, while their odds are still added up in <see cref="DebugFlashOdds"/>).</summary>
+        public static float DebugFlashScale = 1f;
+        /// <summary>Tests: the odds of all flash rolls so far, added up (the expected number of flash knockouts), and by kind of shot:
+        /// 0 timed to perfection (a knee into the shot, a perfect counter, a leap or spin), 1 a loaded punch, 2 (not used since the plain
+        /// counters stopped rolling), 3 the knee to the head in the clinch.</summary>
+        public float DebugFlashOdds;
+        public readonly float[] DebugFlashOddsBy = new float[4];
+
+        /// <summary>Build 010: the flash roll of a clean head shot (tier: how well timed it was, 0 = not at all). True if it ended the
+        /// exchange: knocked out, or a flash knockdown at the same odds.</summary>
+        bool FlashRoll(FighterState s, FighterState o, MoveDef m, float tier, bool intoShot, int kind)
+        {
+            float p = tier > 0f ? FlashChance(o, m, true, intoShot, tier) : 0f;
+            if (p <= 0f) return false;
+            DebugFlashOdds += p; DebugFlashOddsBy[kind] += p;
+            p *= DebugFlashScale;
+            float roll = Rand;
+            if (roll < p) { KnockOut(s, o, FightMethod.KO, true); return true; }
+            if (roll < 2f * p) { s.stats.flashDowns++; Knockdown(s, o, "FLASH KNOCKDOWN!"); return true; }
+            return false;
+        }
+
+        /// <summary>Build 010: the strikes Special throws.</summary>
+        public static bool IsSpecial(MoveDef m) =>
+            m != null && (m.id == "flying_knee" || m.id == "superman_punch" || m.id == "spinning_backfist" || m.id == "shot_knee");
+
+        /// <summary>Build 010: how close a leap carries the one who throws it (m at scale 1; 0 = not a leap).</summary>
+        static float LeapStop(MoveDef m) => m == null ? 0f : m.id == "flying_knee" ? .62f : m.id == "superman_punch" ? .80f : 0f;
+
+        /// <summary>Build 010: the chin, weaker after every knockdown (down to 55% of what it was).</summary>
+        float Chin(FighterState o) => (o.def != null ? o.def.chin : 1f) * (Off(Debug010.Chin) ? 1f : Mathf.Max(.6f, 1f - .10f * o.knockdownsTotal));
+
+        /// <summary>Tests: parts of Build 010's harder hitting that can be switched off, to measure what each one does to how fights end.</summary>
+        [System.Flags] public enum Debug010 { None = 0, ComboDaze = 1, Chin = 2, GuardWear = 4, Bonuses = 8, FastFollow = 16, All = 31 }
+        public static Debug010 DebugOff;
+        static bool Off(Debug010 part) => (DebugOff & part) != 0;
+
+        /// <summary>Build 010: KO MODE makes every shot hurt more.</summary>
+        float KoBoost => config.koMode ? 1.35f : 1f;
+
+        /// <summary>Build 010: what a clean head shot does to the daze for its place in a run of clean hits: the third finishes the combo
+        /// (+40%), after the fourth they run out of steam.</summary>
+        static float ComboDaze(int n) => n == 2 ? 1.05f : n == 3 ? 1.3f : n == 4 ? 1.1f : n == 5 ? .85f : n >= 6 ? .70f : 1f;
+
+        /// <summary>Build 010 flash knockout: the chance this clean shot to the head ends the fight on the spot (0 if it was not well timed).
+        /// The same chance again is a flash knockdown.</summary>
+        public float FlashChance(FighterState o, MoveDef m, bool timed, bool intoShot, float scale = 1f)
+        {
+            if (Training || m == null || m.Level != StrikeLevel.Head || !timed) return 0f;
+            var r = data.rules;
+            bool knee = m.Path == StrikePath.Knee;
+            float p = intoShot && knee ? r.flashShotKnee : IsSpecial(m) ? r.flashSpecial : m.IsKick || knee ? r.flashKick : r.flashPunch;
+            if (m.id == "jab" || m.id == "short_punch") p *= .35f; // a jab hardly ever switches the lights off
+            p *= scale;
+            p *= 1f + .8f * (1f - o.stamina / Mathf.Max(1f, o.maxStamina)); // tired fighters go out easier
+            p *= 1f + .5f * Mathf.Clamp01(o.daze / 100f);                   // and hurt ones
+            p *= 1f + .35f * o.knockdownsTotal;                             // and those who have been down
+            if (config.koMode) p *= 1.6f;
+            return Mathf.Min(p, r.flashCap * (config.koMode ? 1.4f : 1f));
         }
 
         float SpeedMult(FighterState s, bool kick)
@@ -639,6 +753,17 @@ namespace TBC.Octagon
             s.mode = FighterMode.Attack; s.modeTime = 0; s.modeDuration = s.TotalTime; s.guard = GuardLevel.None;
             s.power = 0; s.chargeLag = 0;
             s.chargeHold = m.Context == MoveContext.Stand && !m.IsKick ? 0f : -1f;
+            s.repeatMult = 1f; s.stumbling = false;
+            if (IsSpecial(m))
+            {
+                s.chargeHold = -1f; // Build 010: leaps and spins are thrown, not loaded
+                s.stats.specials++;
+                if (m.id == "flying_knee")
+                {
+                    if (time - s.lastKneeTime < 2.5f) { s.moveScale *= 1.3f; s.repeatMult = .7f; } // a second one straight after: slower and weaker
+                    s.lastKneeTime = time;
+                }
+            }
             if (m.Context == MoveContext.Stand) AimAt(s, o, 1f);
             s.stats.thrown++;
             return true;
@@ -652,7 +777,7 @@ namespace TBC.Octagon
             float side = CombatGeometry.LimbSide(s, m.Limb);
             Vector3 origin = m.IsKick ? CombatGeometry.Hip(s, side) : CombatGeometry.Shoulder(s, side);
             Vector3 dir = CombatGeometry.Flat(target - origin);
-            if (m.Path == StrikePath.Hook || m.Path == StrikePath.Roundhouse || m.Path == StrikePath.LowKick) // arcs aim from the hips; straights and uppercuts from the shoulder
+            if (m.Path == StrikePath.Hook || m.Path == StrikePath.Roundhouse || m.Path == StrikePath.LowKick || m.Path == StrikePath.Spin) // arcs aim from the hips; straights and uppercuts from the shoulder
                 dir = CombatGeometry.Flat(target - s.pos);
             if (dir.sqrMagnitude < 1e-4f) dir = s.Forward;
             dir.Normalize();
@@ -676,6 +801,14 @@ namespace TBC.Octagon
             if (s.move == null) { SetMode(s, FighterMode.Neutral); return; }
             float prev = s.moveTime;
             s.moveTime += ChargeStep(s, o);
+            // Build 010: a leap leaves the mat a third of the way into the windup, is highest as it lands and comes down early in the recovery
+            float jump = s.move.id == "flying_knee" ? .40f : s.move.id == "superman_punch" ? .14f : 0f;
+            if (jump > 0f)
+            {
+                float su = Mathf.Max(.02f, s.Startup), t0 = .30f * su, t1 = 1.75f * su;
+                s.air = jump * s.Scale * Mathf.Sin(Mathf.Clamp01((s.moveTime - t0) / (t1 - t0)) * Mathf.PI);
+            }
+            else s.air = Mathf.MoveTowards(s.air, 0f, 2.5f * Dt);
             if (s.move.Context == MoveContext.Stand && s.moveTime < s.Startup)
                 AimAt(s, o, 40f * Mathf.Deg2Rad * Dt); // limited tracking: slipping during windup still makes it miss
             if (prev < s.ActiveEnd && s.moveTime >= s.ActiveEnd && !s.hitConsumed && s.move.Context == MoveContext.Stand)
@@ -688,6 +821,9 @@ namespace TBC.Octagon
                 }
                 else Emit(FightEventType.Whiff, s.index, o.index, s.move);
                 s.stats.combo = 0; comboSeq[s.index] = "";
+                // Build 010: a leap that misses leaves him stumbling, open; a kick or hook that misses can spin on into the back fist
+                if (LeapStop(s.move) > 0f) { s.chargeLag = -(s.TotalTime - s.ActiveEnd) * .7f; s.stumbling = true; }
+                if (s.move.IsKick && s.move.Path != StrikePath.Knee || s.move.Path == StrikePath.Hook) s.spinWindow = .6f;
             }
             if (s.moveTime >= s.TotalTime)
             {
@@ -749,6 +885,7 @@ namespace TBC.Octagon
             {
                 Vector2 mv = Vector2.ClampMagnitude(c.move, 1);
                 float fwd = mv.y >= 0 ? 1.95f : 1.55f;
+                if (s.rush > .08f && mv.y > .82f && s.mode == FighterMode.Neutral) { fwd = 2.6f; s.stamina = Mathf.Max(0f, s.stamina - 2f * Dt); } // Build 010: rushing in
                 desired = (toward * (mv.y * fwd) + side * (mv.x * 1.75f)) * foot;
                 if (s.mode == FighterMode.Neutral && s.guard != GuardLevel.None) desired *= .62f;
                 if (s.mode == FighterMode.Attack) desired *= .28f;
@@ -759,8 +896,14 @@ namespace TBC.Octagon
             // strike lunge
             if (s.mode == FighterMode.Attack && s.move != null && s.moveTime < s.Startup && s.move.Context == MoveContext.Stand)
             {
-                float d = CombatGeometry.Flat(o.pos - s.pos).magnitude;
-                if (d > .70f) s.pos += s.aimDir * (s.move.lunge / Mathf.Max(.02f, s.Startup)) * Dt;
+                float d = CombatGeometry.Flat(o.pos - s.pos).magnitude, stop = LeapStop(s.move) * s.Scale;
+                if (stop > 0f)
+                {
+                    // Build 010: a leap closes the distance itself, arriving with the strike (at most 5.5 m/s: about 1.7 m in a flying knee)
+                    float left = Mathf.Max(Dt, s.Startup - s.moveTime), go = Mathf.Min((d - stop) * Dt / left, 5.5f * s.Scale * Dt);
+                    if (go > 0f) s.pos += s.aimDir * go;
+                }
+                else if (d > .70f) s.pos += s.aimDir * (s.move.lunge / Mathf.Max(.02f, s.Startup)) * Dt;
             }
 
             float turn;
@@ -897,12 +1040,18 @@ namespace TBC.Octagon
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;
             float facing = Vector3.Dot(o.Forward, toAtt);
             bool squared = facing > .42f;
-            bool counter = IsCounterState(o) || s.counterWindow > 0;
+            bool counter = IsCounterState(o) || s.counterWindow > 0 || o.mode == FighterMode.Shoot && m.Path == StrikePath.Knee; // Build 010: a knee meets the whole drive
+            // Build 010: caught spinning (his back turned), and a counter timed into the very start of his strike or straight off a slip, a
+            // parry or a block (perfect)
+            bool turned = o.mode == FighterMode.Attack && o.move != null && o.move.Path == StrikePath.Spin && o.InStartup && o.moveTime > o.Startup * .25f;
+            bool perfect = counter && (o.mode == FighterMode.Attack && o.move != null && o.InStartup && o.moveTime < o.Startup * .6f || s.counterWindow > .25f);
+            bool special = IsSpecial(m);
             float pw = s.power; // Build 007: a loaded punch (hold the button) hits harder, rocks more and drives him back
-            float dmg = m.damage * PowerMult(s, m) * (1f + .75f * pw);
+            float dmg = m.damage * PowerMult(s, m) * (1f + .75f * pw) * s.repeatMult * KoBoost;
             if (counter) dmg *= m.counterMult;
+            if (turned) dmg *= 1.25f;
             if (!squared) dmg *= 1.15f;
-            if (m.Level == StrikeLevel.Head && o.def != null) dmg /= o.def.chin;
+            if (m.Level == StrikeLevel.Head) dmg /= Chin(o);
             o.hitReactYaw = Mathf.Atan2(-toAtt.x, -toAtt.z);
             o.lastHitTime = time; o.lastHitLevel = m.Level;
 
@@ -930,6 +1079,17 @@ namespace TBC.Octagon
             }
             else if (o.mode == FighterMode.Check && m.Level == StrikeLevel.Body && m.IsKick && squared) blockMult = .35f;
 
+            // Build 010: shots that switch between head and body wear the guard down; worn through, a punch to the head gets in
+            bool switched = m.Level != StrikeLevel.Leg && lastAtLevel[o.index] != StrikeLevel.Leg && lastAtLevel[o.index] != m.Level && time - lastAtTime[o.index] < .9f;
+            lastAtLevel[o.index] = m.Level; lastAtTime[o.index] = time;
+            if (Off(Debug010.GuardWear)) switched = false;
+            if (blockMult > 0 && switched) o.guardWear = Mathf.Min(1f, o.guardWear + .4f);
+            if (blockMult > 0 && m.Level == StrikeLevel.Head && !m.IsKick && o.guardWear >= .75f)
+            {
+                blockMult = 0; o.guardWear = 0;
+                Emit(FightEventType.Callout, i, text: "THROUGH THE GUARD!");
+            }
+
             if (blockMult > 0)
             {
                 // Build 007 parry: the guard came up just before the punch landed (not held all along). The punch is knocked
@@ -948,12 +1108,12 @@ namespace TBC.Octagon
                     Emit(FightEventType.Parry, o.index, i, m, 0, point, text: "PARRY!");
                     return;
                 }
-                float chip = dmg * blockMult * (1f + pw);
+                float chip = dmg * blockMult * (1f + pw) * (1f + o.guardWear);
                 o.hp = Mathf.Max(Training ? 1 : 0, o.hp - chip * data.rules.damageScale);
                 o.stamina = Mathf.Max(0, o.stamina - m.stamina * .65f * (counter ? 1.3f : 1f) * (1f + .8f * pw));
                 o.lastHitBlocked = true;
                 o.stats.blocked++;
-                bool perfect = time - guardStart[o.index] < .32f;
+                bool perfectBlock = time - guardStart[o.index] < .32f;
                 if (o.stamina <= 0)
                 {
                     SetMode(o, FighterMode.Hitstun, m.hitstun);
@@ -962,7 +1122,7 @@ namespace TBC.Octagon
                 else
                 {
                     SetMode(o, FighterMode.Blockstun, m.blockstun);
-                    if (perfect) { o.counterWindow = .45f; Emit(FightEventType.Callout, o.index, text: "PERFECT BLOCK"); }
+                    if (perfectBlock) { o.counterWindow = .45f; Emit(FightEventType.Callout, o.index, text: "PERFECT BLOCK"); }
                 }
                 o.vel += -toAtt * m.push * 2.2f;
                 hitstopTicks = Mathf.Max(hitstopTicks, 2);
@@ -972,12 +1132,20 @@ namespace TBC.Octagon
             }
 
             // clean hit
+            int n = s.stats.combo + 1; // Build 010: its place in a run of clean hits (1 = the first)
+            var sig = Signature(s);
+            bool signature = sig.seq != null && n >= sig.seq.Length && SeqWith(s, m).EndsWith(sig.seq);
+            dmg *= n >= 6 ? .70f : n == 5 ? .85f : 1f; // Build 010: a flurry runs out of steam after the fourth
             o.lastHitBlocked = false;
             o.hp = Mathf.Max(0, o.hp - dmg * data.rules.damageScale);
             bool rocked = o.daze >= data.rules.lightsOutDaze;
             switch (m.Level)
             {
-                case StrikeLevel.Head: o.daze += m.daze * (counter ? 1.55f : 1f) * (1f + 1.2f * pw) / (o.def != null ? o.def.chin : 1f); s.stats.headLanded++; break;
+                case StrikeLevel.Head:
+                    bool bonus = !Off(Debug010.Bonuses);
+                    o.daze += m.daze * (counter ? 1.55f : 1f) * (1f + 1.2f * pw) / Chin(o) * (Off(Debug010.ComboDaze) ? 1f : ComboDaze(n)) *
+                              (perfect && bonus ? 1.25f : 1f) * (switched ? 1.2f : 1f) * (signature && bonus ? 1.3f : 1f) * (turned && bonus ? 1.4f : 1f) * s.repeatMult * KoBoost;
+                    s.stats.headLanded++; break;
                 case StrikeLevel.Body:
                     o.bodyDamage += dmg; o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f);
                     o.stamina = Mathf.Max(0, o.stamina - dmg * 1.25f); s.stats.bodyLanded++; break;
@@ -991,12 +1159,22 @@ namespace TBC.Octagon
             if (counter) s.stats.counters++;
             s.stats.combo++; s.stats.bestCombo = Mathf.Max(s.stats.bestCombo, s.stats.combo);
             s.comboWindow = .9f;
-            hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0) + (pw > .5f ? 2 : 0));
-            Emit(counter ? FightEventType.Counter : FightEventType.Hit, i, o.index, m, dmg, point, counter,
-                counter ? (wasShooting ? "KNEE COUNTER!" : "COUNTER " + m.name + "!") : pw >= .6f ? "POWER " + m.name + "!" : null);
-            ComboCallout(s, m);
+            if (special) s.stats.specialsLanded++;
+            hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0) + (pw > .5f ? 2 : 0) + (special ? 2 : 0));
+            string said = turned ? "CAUGHT SPINNING!"
+                : counter ? (wasShooting ? (m.Path == StrikePath.Knee ? "KNEE INTO THE SHOT!" : "COUNTER " + m.name + "!") : perfect ? "PERFECT COUNTER!" : "COUNTER " + m.name + "!")
+                : special ? m.name + "!" : pw >= .6f ? "POWER " + m.name + "!" : null;
+            Emit(counter ? FightEventType.Counter : FightEventType.Hit, i, o.index, m, dmg, point, counter, said);
+            ComboCallout(s, m, signature ? sig.name : null);
 
             if (o.hp <= 0) { KnockOut(s, o, FightMethod.KO); return; }
+            // Build 010: a shot timed to perfection can switch the lights off on the spot, or drop him: a knee into the shot, a counter into
+            // the very start of his strike (or straight off a slip, parry or block), a leap or spin that lands; a loaded punch at half the
+            // odds. Other counters and the third shot of a combo daze more instead (they were most of the rolls, and every other fight
+            // ended in a flash knockout).
+            bool intoShot = wasShooting || m.id == "shot_knee";
+            float tier = intoShot || perfect || special ? 1f : pw >= .6f ? .5f : 0f;
+            if (FlashRoll(s, o, m, tier, intoShot, tier >= 1f ? 0 : 1)) return;
             bool liver = m.Level == StrikeLevel.Body && dmg >= 8 && o.stamina < 8 && o.bodyDamage > 35;
             if (m.Level == StrikeLevel.Head && o.daze >= 100 && o.hp < 22 && !Training) { KnockOut(s, o, FightMethod.KO); return; } // hurt and out on their feet
             // Build 007: lights out. The right shot on a rocked fighter ends it in any round: a hard counter, a loaded punch or a head kick
@@ -1005,18 +1183,54 @@ namespace TBC.Octagon
             if ((m.Level == StrikeLevel.Head && o.daze >= 100) || liver) Knockdown(s, o, liver ? "BODY SHOT DOWN!" : "KNOCKDOWN!");
         }
 
-        void ComboCallout(FighterState s, MoveDef m)
+        static string Letter(MoveDef m) => m.id switch
         {
-            string letter = m.id switch
+            "jab" => "1", "cross" => "2", "hook" => "3", "uppercut" => "6", "body_hook" => "B", "rear_body_hook" => "B",
+            "body_jab" => "b", "body_cross" => "b", "low_kick" => "L", "body_kick" => "K", "head_kick" => "H",
+            "superman_punch" => "S", "spinning_backfist" => "F", "flying_knee" => "N", "shot_knee" => "N", _ => "x" // Build 010
+        };
+
+        /// <summary>The last four strikes of this run with m added (1 jab, 2 cross, 3 hook, 6 uppercut, B body hook, b body punch, L low kick,
+        /// K body kick, H head kick, S superman punch, F spinning back fist, N knee).</summary>
+        string SeqWith(FighterState s, MoveDef m)
+        {
+            var seq = comboSeq[s.index] + Letter(m);
+            return seq.Length > 4 ? seq.Substring(seq.Length - 4) : seq;
+        }
+
+        /// <summary>Build 010: every fighter's own combo, landed clean from first to last: the last shot rocks 30% more. (Training partners have none;
+        /// a career fighter has the one of his style.)</summary>
+        public static (string seq, string name) Signature(FighterState s)
+        {
+            if (s.def == null || s.def.trainingPartner) return (null, null);
+            switch (s.def.id)
             {
-                "jab" => "1", "cross" => "2", "hook" => "3", "uppercut" => "6", "body_hook" => "B", "rear_body_hook" => "B",
-                "body_jab" => "b", "body_cross" => "b", "low_kick" => "L", "body_kick" => "K", "head_kick" => "H", _ => "x"
-            };
-            var seq = (comboSeq[s.index] + letter);
-            if (seq.Length > 4) seq = seq.Substring(seq.Length - 4);
+                case "clepto": return ("1B3", "JAB · LIVER · HOOK");
+                case "tp": return ("236", "CROSS · HOOK · UPPERCUT");
+                case "ben": return ("12K", "ONE-TWO · BODY KICK");
+                case "shane": return ("12H", "ONE-TWO · HEAD KICK");
+                case "hayden": return ("1232", "ONE-TWO-THREE-TWO");
+                case "joseph": return ("B36", "BODY · HOOK · UPPERCUT");
+                case "blake": return ("362", "HOOK · UPPERCUT · CROSS");
+                case "james": return ("323", "HOOK · CROSS · HOOK");
+                case "justus": return ("623", "UPPERCUT · CROSS · HOOK");
+            }
+            switch (s.style != null ? s.style.id : "")
+            {
+                case "boxer": return ("2B3", "CROSS · BODY · HOOK");
+                case "muaythai": return ("1L2", "JAB · LOW KICK · CROSS");
+                case "wrestler": return ("136", "JAB · HOOK · UPPERCUT");
+                default: return ("12K", "ONE-TWO · BODY KICK");
+            }
+        }
+
+        void ComboCallout(FighterState s, MoveDef m, string signature = null)
+        {
+            var seq = SeqWith(s, m);
             comboSeq[s.index] = seq;
-            string name = null;
-            if (seq.EndsWith("123")) name = "ONE-TWO-THREE";
+            string name = signature != null ? "SIGNATURE · " + signature : null; // Build 010: his own combo
+            if (signature != null) s.stats.signatures++;
+            else if (seq.EndsWith("123")) name = "ONE-TWO-THREE";
             else if (seq.EndsWith("12L")) name = "ONE-TWO-LOW KICK";
             else if (seq.EndsWith("2H")) name = "CROSS TO HEAD KICK";
             else if (seq.EndsWith("B3")) name = "BODY-HEAD HOOK";
@@ -1030,6 +1244,7 @@ namespace TBC.Octagon
         {
             if (Training && config.drill != TrainingDrill.Sparring) { o.daze = 30; return; }
             clinch = null;
+            if (att.mode == FighterMode.Clinch) SetMode(att, FighterMode.Neutral); // Build 010: dropped in the clinch, the other one lets go (he stayed in the clinch with nobody)
             SetMode(o, FighterMode.Knockdown, data.rules.knockdownSeconds);
             o.daze = 55;
             o.knockdownsThisRound++; o.knockdownsTotal++;
@@ -1086,17 +1301,20 @@ namespace TBC.Octagon
             return at;
         }
 
-        void KnockOut(FighterState att, FighterState o, FightMethod method)
+        /// <param name="flash">Build 010: a flash knockout (the roll in ApplyStrike), not one that was coming.</param>
+        void KnockOut(FighterState att, FighterState o, FightMethod method, bool flash = false)
         {
             if (Training) { o.hp = 25; o.daze = 0; if (o.mode == FighterMode.Hitstun) o.modeDuration = .6f; return; }
             string finisher = att.move != null ? att.move.name : "STRIKES";
             if (method == FightMethod.KO)
             {
                 SetMode(o, FighterMode.KO);
-                hitstopTicks = Mathf.Max(hitstopTicks, 12);
+                hitstopTicks = Mathf.Max(hitstopTicks, flash || IsSpecial(att.move) ? 22 : 12); // Build 010: a flash or a flying finish freezes longer
                 bool legs = att.move != null && att.move.Level == StrikeLevel.Leg; // nobody is knocked out by a low kick
-                Emit(FightEventType.KO, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: legs ? "LEG KICKS! IT'S OVER!" : "KNOCKOUT!");
+                Emit(FightEventType.KO, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: legs ? "LEG KICKS! IT'S OVER!" : flash ? "FLASH KNOCKOUT!" : "KNOCKOUT!");
                 Finish(att.index, legs ? FightMethod.TKO : FightMethod.KO, legs ? "TKO · LEG KICKS" : "KO · " + finisher);
+                result.flash = flash && !legs;
+                result.finish = legs ? "" : finisher + " KO"; // Build 010: the finish named on the screen ("FLYING KNEE KO")
             }
             else
             {
@@ -1204,9 +1422,11 @@ namespace TBC.Octagon
             }
             // Build 008: the controlled fighter's SUB (the kick) wraps the head: a guillotine, tight if the other one just ducked for a trip
             if (!dom && (c.kick || c.lowKick) && SubFor(s, c.level) == SubHold.Guillotine) { StartHold(s, o, SubHold.Guillotine, neckWindow[s.index] > 0); return; }
+            // Build 010: KICK is the knee (with LEVEL, to the head: both hands pull it down onto the knee), UPPER the uppercut inside the tie
             MoveDef m = null;
-            if (c.kick || c.lowKick) m = dom ? data.Move("clinch_knee") : null;
-            else if (c.hook || c.uppercut) m = data.Move("clinch_elbow");
+            if (c.kick || c.lowKick) m = dom ? data.Move(c.level ? "clinch_head_knee" : "clinch_knee") : null;
+            else if (c.uppercut) m = data.Move("clinch_uppercut");
+            else if (c.hook) m = data.Move("clinch_elbow");
             else if (c.jab || c.cross) m = data.Move("short_punch");
             if (m != null && s.stamina >= m.stamina * .5f)
             {
@@ -1257,13 +1477,13 @@ namespace TBC.Octagon
             // Build 007: a ground body shot (LEVEL held) uses the body rules; the cover only shells the head
             var level = ground != null && s.strikeBody ? StrikeLevel.Body : m.Level;
             bool covering = ground != null ? (o.role == GrappleRole.Bottom && LastBlockHeld(o) && level == StrikeLevel.Head) : LastBlockHeld(o);
-            float dmg = m.damage * PowerMult(s, m) * mult;
+            float dmg = m.damage * PowerMult(s, m) * mult * KoBoost;
             if (ground != null && s.role == GrappleRole.Top) dmg *= ground.position == GroundPosition.Mount ? 1.25f : ground.position == GroundPosition.Back ? 1.05f : .75f; // closed guard limits posture
             if (ground != null && s.role == GrappleRole.Bottom) dmg *= .45f; // no base to punch from off the back
-            if (level == StrikeLevel.Head && o.def != null) dmg /= o.def.chin;
+            if (level == StrikeLevel.Head) dmg /= Chin(o);
             if (covering) dmg *= level == StrikeLevel.Head ? .45f : .7f;
             o.hp = Mathf.Max(Training ? 1 : 0, o.hp - dmg * data.rules.damageScale);
-            if (level == StrikeLevel.Head && !covering) o.daze += m.daze / (o.def != null ? o.def.chin : 1f) * (s.role == GrappleRole.Bottom ? .5f : 1f);
+            if (level == StrikeLevel.Head && !covering) o.daze += m.daze / Chin(o) * (s.role == GrappleRole.Bottom ? .5f : 1f) * KoBoost;
             if (level == StrikeLevel.Body) { o.bodyDamage += dmg; o.stamina = Mathf.Max(0, o.stamina - dmg * (ground != null ? 1.6f : 1f)); o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f); }
             o.lastHitTime = time; o.lastHitLevel = level; o.lastHitBlocked = covering;
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;
@@ -1294,6 +1514,8 @@ namespace TBC.Octagon
                 else KnockOut(s, o, FightMethod.KO);
                 return;
             }
+            // Build 010: a knee to the head in the clinch can end it at once (half a standing knee's chance: it was not timed, it was pulled down)
+            if (clinch != null && m.id == "clinch_head_knee" && !covering && FlashRoll(s, o, m, .5f, false, 3)) return;
             if (clinch != null && o.daze >= 100) { Knockdown(s, o, "DROPPED IN THE CLINCH!"); return; }
             if (ground != null && o.groundUnanswered >= data.rules.groundUnansweredForTko && (o.daze > 60 || o.hp < 20)) KnockOut(s, o, FightMethod.TKO);
         }

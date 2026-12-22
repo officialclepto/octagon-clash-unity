@@ -36,6 +36,8 @@ namespace TBC.Octagon
         int cutFrames;
         /// <summary>CI stills: a one-off render has no valid motion history, so motion blur stays off.</summary>
         public static bool CaptureStills;
+        /// <summary>Build 010, CI: depth of field on or off (the hand close-ups are half a metre from the lens).</summary>
+        public bool DebugDepthOfField { get => dof.active; set => dof.active = value; }
         public bool FlareOn => flare.active && flare.intensity.value > 0;
         public bool MotionBlurOn => blur.active;
         public float MotionBlurAmount => blur.active ? blur.intensity.value : 0f;
@@ -232,6 +234,11 @@ namespace TBC.Octagon
         public void SetFinish(float amount) { finishTarget = Mathf.Clamp01(amount); }
         /// <summary>Hard camera cut: no motion blur for two frames (the motion history spans the cut).</summary>
         public void CameraCut() { cutFrames = 2; }
+        /// <summary>Build 010: the player is rocked (0..1): the picture darkens at the edges, loses its colour and swims with the pulse.</summary>
+        public void Rocked(float amount) { rockedTarget = Mathf.Clamp01(amount); }
+        float rockedTarget, rocked, rockClock;
+        /// <summary>Tests: how rocked the picture is now.</summary>
+        public float RockedNow => rocked;
 
         /// <summary>Per frame. cinematic: intro, replay, menu and finish shots get shallow depth of field.</summary>
         /// <summary>aperture: the f-stop of the close-up shots (a low number melts everything but the face; the create-a-fighter
@@ -242,12 +249,16 @@ namespace TBC.Octagon
             flash = Mathf.MoveTowards(flash, 0, dt * 2.2f);
             finish = Mathf.MoveTowards(finish, finishTarget, dt * (finishTarget > finish ? 2.5f : .8f));
             cine = Mathf.MoveTowards(cine, cinematic || finish > .2f ? 1f : 0f, dt * 2.2f);
+            rocked = Mathf.MoveTowards(rocked, rockedTarget, dt * (rockedTarget > rocked ? 4f : .9f));
+            rockClock += dt;
+            float pulse = rocked * (.55f + .45f * Mathf.Sin(rockClock * 7.4f)); // about 70 a minute, two beats in each
 
             color.postExposure.Override(.55f + flash * 1.4f);
-            color.saturation.Override(BaseSaturation - finish * 14f); // a little calmer in the finish, still warm (it was nearly black and white)
+            color.saturation.Override(BaseSaturation - finish * 14f - rocked * 22f); // a little calmer in the finish, still warm (it was nearly black and white)
             color.contrast.Override(BaseContrast + finish * 6f);
-            vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f);
-            if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f);
+            vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f + pulse * .20f);
+            vignette.color.Override(Color.Lerp(Color.black, new Color(.32f, .02f, .02f), rocked * .8f));
+            if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f + pulse * .35f);
             if (lens.active) lens.intensity.Override(-hit * .16f);
             if (cutFrames > 0) cutFrames--;
             if (blur.active) blur.intensity.Override(cutFrames > 0 || CaptureStills ? 0f : .3f + finish * .25f);

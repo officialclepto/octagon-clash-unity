@@ -66,6 +66,30 @@ namespace TBC.Octagon
             public float radius;                // wrist radius, world units
             public bool mirrored;               // thumb on -X of the glove frame
             public Vector3 restScale;
+            public float modelHand;             // Build 010: the model's own hand, wrist to the farthest finger marker (world, bind pose)
+        }
+
+        /// <summary>How far the farthest bone under the hand reaches from the wrist (the models' only finger bone is the end marker of
+        /// the middle finger).</summary>
+        static float Reach(Transform t, Vector3 wrist)
+        {
+            float far = 0;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var c = t.GetChild(i);
+                far = Mathf.Max(far, Mathf.Max(Vector3.Distance(c.position, wrist), Reach(c, wrist)));
+            }
+            return far;
+        }
+
+        /// <summary>Build 010: the model's own hand length and the new hand's open length as measured from the wrist (wrist to the
+        /// middle fingertip, straight), world units (0, 0 with no glove or no marker); the fitted size is <see cref="Fit"/>.</summary>
+        public void HandLengths(int side, out float model, out float glove)
+        {
+            var h = hands[side];
+            model = h.modelHand;
+            var m = SkinnedHands.Hand(false);
+            glove = m != null ? m.bounds.max.z * h.radius : 0;
         }
 
         readonly Hand[] hands = new Hand[2];
@@ -73,6 +97,43 @@ namespace TBC.Octagon
         readonly string modelKey;
         readonly List<Object> owned = new List<Object>();
         public bool Attached { get; private set; }
+
+        /// <summary>Build 010: one hand's skinned glove (SkinnedHands): its root on the hand bone, its own bones (root, three per finger
+        /// and the thumb, in the file's order), the renderer, and the rotation axes of every bone for this side.</summary>
+        public sealed class HandRig
+        {
+            public Transform root;
+            public Transform[] bones;
+            public SkinnedMeshRenderer renderer;
+            public bool mirrored;
+            public Vector3[] flex, dorsal, along;
+            public float baseScale;
+            public float fit = 1f; // the size fitted to the model's own hand (see HandFit)
+        }
+
+        /// <summary>Build 010: the new hand is fitted to each model's own hand: its open length (wrist to the middle fingertip) is made
+        /// HandFit times the model's, never smaller than FitMin of the size measured from the wrist (that is Build 009's glove, whose
+        /// fist the hand's fist matches), and never larger. The models' hands run from 14 to 21 cm; sized from the wrist alone the open
+        /// hand came out 1.2 to 1.85 times longer (TP's 33 cm), and the fingers looked long.</summary>
+        public const float HandFit = 1.15f, FitMin = .76f;
+        readonly HandRig[] rigs = new HandRig[2];
+        /// <summary>Build 010: the gloves are the skinned hands with finger bones (else Build 009's rigid fist or Build 006's).</summary>
+        public bool Skinned { get; private set; }
+        public HandRig Rig(int side) => rigs[side];
+        /// <summary>Build 010: draws Build 009's rigid glove instead (the CI's before-and-after pictures).</summary>
+        public static bool ForceLegacy;
+        /// <summary>Build 010: where Build 009's glove is read from. It left Resources (the game no longer ships it); the Editor's
+        /// before-and-after pictures point this at Editor/Build009Glove.</summary>
+        public static System.Func<string, System.Type, Object> LegacyLoad;
+
+        /// <summary>Build 010: a fighter's hand profile scale on the skinned gloves (1 = the size measured from the wrist).</summary>
+        public void Scale(float k)
+        {
+            for (int s = 0; s < 2; s++) if (rigs[s] != null) rigs[s].root.localScale = Vector3.one * rigs[s].baseScale * rigs[s].fit * k;
+        }
+
+        /// <summary>Build 010: the size a skinned glove was fitted to (1 = as measured from the wrist).</summary>
+        public float Fit(int side) => rigs[side] != null ? rigs[side].fit : 1f;
 
         /// <summary>Measures both hands. Call in the bind (T) pose, before any clip is evaluated: palms face down and the
         /// thumbs point along <paramref name="bindForward"/>.</summary>
@@ -99,12 +160,34 @@ namespace TBC.Octagon
                     radius = forearm * ratio,
                     mirrored = Vector3.Dot(frame * Vector3.right, bindForward) < 0,
                     restScale = hand.localScale,
+                    modelHand = Reach(hand, hand.position),
                 };
             }
         }
 
         /// <summary>The front of the fist as a ball (0 left, 1 right): how far its middle is from the wrist, and how big it is.</summary>
-        public void Ball(int hand, out float ahead, out float size) { ahead = hands[hand].radius * 1.5f; size = hands[hand].radius * 1.22f; }
+        public void Ball(int hand, out float ahead, out float size)
+        {
+            // Build 010: the skinned hand is fitted to the fighter (TP's to 0.76), and its fist is where the punch has to put the knuckles
+            // (with Build 009's size the fist stopped up to 5 cm short of the guard)
+            var r = rigs[hand];
+            float k = r != null && r.baseScale > 0f ? r.root.localScale.x / r.baseScale : 1f;
+            ahead = hands[hand].radius * 1.5f * k; size = hands[hand].radius * 1.22f * k;
+        }
+
+        /// <summary>Build 010: a glove's frame in the world (0 left, 1 right): the wrist, the rotation of glove space and the length of
+        /// its unit (the wrist radius, times the fitted size and the fighter's hand profile scale). Mirrored: the thumb on -X.</summary>
+        public bool Frame(int side, out Vector3 wrist, out Quaternion rotation, out float unit, out bool mirrored)
+        {
+            var h = hands[side];
+            mirrored = h.mirrored;
+            if (h.hand == null) { wrist = Vector3.zero; rotation = Quaternion.identity; unit = 0; return false; }
+            wrist = h.hand.position;
+            rotation = h.hand.rotation * h.fistRot;
+            var r = rigs[side];
+            unit = h.radius * (r != null && r.baseScale > 0 ? r.root.localScale.x / r.baseScale : 1f);
+            return true;
+        }
 
         /// <summary>Where the knuckles of a glove point: the fist follows the hand, not the forearm.</summary>
         public Vector3 Knuckles(int hand) => hands[hand].hand.rotation * hands[hand].fistRot * Vector3.forward;
@@ -115,12 +198,27 @@ namespace TBC.Octagon
         {
             if (Attached || sourceMaterial == null) return;
             Attached = true;
-            bool modelled = Modelled.Load();
-            Material glove, fingers = null;
-            if (modelled)
+            bool skinned = !ForceLegacy && SkinnedHands.Load();
+            bool modelled = !skinned && Modelled.Load();
+            Skinned = skinned;
+            Material glove, fingers = null, nails = null;
+            if (skinned)
             {
-                glove = Textured(Color.white, "Glove leather");
-                band = Textured(StrapColour(strap), "Glove wrap");
+                glove = Textured(Color.white, "Glove leather", SkinnedHands.Albedo, SkinnedHands.Normal, SkinnedHands.MetalSmooth);
+                band = Textured(StrapColour(strap), "Glove wrap", SkinnedHands.Albedo, SkinnedHands.Normal, SkinnedHands.MetalSmooth);
+                var skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
+                if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
+                skin.a = 1;
+                // real fingers now, seen from every side: a little of skin's sheen (Build 009's tubes had to be matte)
+                fingers = Leather(skin * .97f, .30f, "Glove fingers");
+                var nail = Color.Lerp(skin, new Color(.93f, .80f, .76f), .18f); // a little paler than the skin (it read as a white patch at .35)
+                nail.a = 1;
+                nails = Leather(nail, .42f, "Glove nails");
+            }
+            else if (modelled)
+            {
+                glove = Textured(Color.white, "Glove leather", Modelled.Albedo, Modelled.Normal, Modelled.MetalSmooth);
+                band = Textured(StrapColour(strap), "Glove wrap", Modelled.Albedo, Modelled.Normal, Modelled.MetalSmooth);
                 var skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
                 if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
                 skin.a = 1;
@@ -137,7 +235,14 @@ namespace TBC.Octagon
                 var h = hands[s];
                 h.hand.localScale = h.restScale * HandShrink;
                 GameObject f, c;
-                if (modelled)
+                if (skinned)
+                {
+                    var mats = SkinnedHands.HandParts.Select(p => p == "skin" ? fingers : p == "nail" ? nails : glove).ToArray();
+                    f = SkinnedPart(s, h, mats);
+                    c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, SkinnedHands.Cuff(h.mirrored), true,
+                        SkinnedHands.CuffParts.Select(p => p == "strap" ? band : glove).ToArray());
+                }
+                else if (modelled)
                 {
                     f = Part(s == 0 ? "Glove L" : "Glove R", h.hand, Vector3.zero, h.fistRot, h.radius, Modelled.Fist(h.mirrored), true,
                         Modelled.FistParts.Select(p => p == "skin" ? fingers : glove).ToArray());
@@ -168,8 +273,59 @@ namespace TBC.Octagon
         {
             foreach (var o in owned) OctagonUtil.Kill(o);
             owned.Clear();
+            rigs[0] = rigs[1] = null;
+            Skinned = false;
             for (int s = 0; s < 2; s++) if (hands[s].hand != null) hands[s].hand.localScale = hands[s].restScale;
             Attached = false;
+        }
+
+        /// <summary>Build 010: a skinned glove on the hand bone: its root where the old fist was (glove space, scaled to the wrist), the
+        /// hand's own bones under it at their rest positions, and the renderer, skinned to them.</summary>
+        GameObject SkinnedPart(int side, Hand h, Material[] mats)
+        {
+            var go = new GameObject(side == 0 ? "Glove L" : "Glove R");
+            go.layer = h.hand.gameObject.layer;
+            var t = go.transform;
+            t.SetParent(h.hand, false);
+            t.localPosition = Vector3.zero;
+            t.localRotation = h.fistRot;
+            Vector3 ls = h.hand.lossyScale;
+            float baseScale = h.radius / Mathf.Max(1e-5f, (Mathf.Abs(ls.x) + Mathf.Abs(ls.y) + Mathf.Abs(ls.z)) / 3f);
+            float open = SkinnedHands.Hand(false).bounds.max.z * h.radius;
+            float fit = h.modelHand > 0f && open > 0f ? Mathf.Clamp(h.modelHand * HandFit / open, FitMin, 1f) : 1f;
+            t.localScale = Vector3.one * (baseScale * fit);
+            var defs = SkinnedHands.Bones;
+            var bones = new Transform[defs.Length];
+            var rig = new HandRig
+            {
+                root = t, bones = bones, mirrored = h.mirrored, baseScale = baseScale, fit = fit,
+                flex = new Vector3[defs.Length], dorsal = new Vector3[defs.Length], along = new Vector3[defs.Length],
+            };
+            for (int b = 0; b < defs.Length; b++)
+            {
+                var bt = new GameObject("hand_" + defs[b].name).transform;
+                bt.gameObject.layer = go.layer;
+                bt.SetParent(defs[b].parent >= 0 ? bones[defs[b].parent] : t, false);
+                bt.localPosition = SkinnedHands.Mirror(defs[b].local, h.mirrored);
+                bt.localRotation = Quaternion.identity;
+                bones[b] = bt;
+                rig.flex[b] = SkinnedHands.MirrorAxis(defs[b].flex, h.mirrored);
+                rig.dorsal[b] = SkinnedHands.MirrorAxis(defs[b].dorsal, h.mirrored);
+                rig.along[b] = SkinnedHands.MirrorAxis(defs[b].along, h.mirrored);
+            }
+            var smr = go.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = SkinnedHands.Hand(h.mirrored);
+            smr.bones = bones;
+            smr.rootBone = bones[0];
+            smr.quality = SkinQuality.Bone4;
+            smr.updateWhenOffscreen = false;
+            smr.localBounds = new Bounds(new Vector3(0, -.6f, 2.4f), new Vector3(6.5f, 6.5f, 7.5f)); // round the root bone, open hand to fist
+            smr.sharedMaterials = mats;
+            smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            smr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
+            rig.renderer = smr;
+            rigs[side] = rig;
+            return go;
         }
 
         GameObject Part(string name, Transform bone, Vector3 pos, Quaternion rot, float size, Mesh mesh, bool shadows, params Material[] mats)
@@ -219,17 +375,17 @@ namespace TBC.Octagon
         /// <summary>Build 009: the owner's glove leather (or its wrap, tinted): a copy of the fighter's own URP Lit material with the glove's
         /// maps in place of the fighter's. The fighter's material draws a colour, a normal and a metallic-smoothness map too, so this is the
         /// same shader variant, certainly in the build.</summary>
-        Material Textured(Color tint, string name)
+        Material Textured(Color tint, string name, Texture2D albedo, Texture2D normal, Texture2D metalSmooth)
         {
             var m = new Material(sourceMaterial) { name = name };
             owned.Add(m); // the maps are shared by every glove, not owned
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", Modelled.Albedo);
-            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Modelled.Albedo);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", albedo);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", albedo);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
             if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
-            if (m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", Modelled.Normal);
+            if (m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", normal);
             if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1f);
-            if (m.HasProperty("_MetallicGlossMap")) m.SetTexture("_MetallicGlossMap", Modelled.MetalSmooth);
+            if (m.HasProperty("_MetallicGlossMap")) m.SetTexture("_MetallicGlossMap", metalSmooth);
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", LeatherGloss); // the map holds the model's own (from its roughness)
             if (m.HasProperty("_OcclusionMap")) m.SetTexture("_OcclusionMap", Texture2D.whiteTexture);
@@ -259,12 +415,13 @@ namespace TBC.Octagon
             public static bool Load()
             {
                 if (fist != null && fistMirrored != null && cuff != null && cuffMirrored != null && Albedo != null && Normal != null && MetalSmooth != null) return true;
-                if (failed) return false;
+                if (failed && LegacyLoad == null) return false;
                 failed = true; // until it is read
-                Albedo = Resources.Load<Texture2D>(Folder + "mma_glove_albedo");
-                Normal = Resources.Load<Texture2D>(Folder + "mma_glove_normal");
-                MetalSmooth = Resources.Load<Texture2D>(Folder + "mma_glove_metal_smooth");
-                var asset = Resources.Load<TextAsset>(Folder + "mma_glove");
+                T Get<T>(string n) where T : Object => LegacyLoad != null ? LegacyLoad(n, typeof(T)) as T : Resources.Load<T>(Folder + n);
+                Albedo = Get<Texture2D>("mma_glove_albedo");
+                Normal = Get<Texture2D>("mma_glove_normal");
+                MetalSmooth = Get<Texture2D>("mma_glove_metal_smooth");
+                var asset = Get<TextAsset>("mma_glove");
                 if (asset == null || Albedo == null || Normal == null || MetalSmooth == null) return false;
                 try
                 {
@@ -311,7 +468,7 @@ namespace TBC.Octagon
                     Debug.LogWarning("[Octagon] the owner's glove could not be read, using the built one: " + e.Message);
                     fist = fistMirrored = cuff = cuffMirrored = null;
                 }
-                finally { Resources.UnloadAsset(asset); }
+                finally { if (LegacyLoad == null) Resources.UnloadAsset(asset); }
                 failed = fist == null || cuff == null;
                 return !failed;
             }

@@ -89,5 +89,11 @@ Anton Regular and Barlow Condensed Bold (SIL Open Font License 1.1), the Babylon
 | `Art/Fighters/<key>/<key>_metal_smooth.png` (all 15) | The Build 007 maps with a sweat sheen on the skin texels only, by `Tools/skin_sheen.py` (Pillow). Hair, shorts, cap and tape keep their finish. The plain maps are in this repository's history. |
 | Clepto's "Cash" and "Out" glove lettering | Removed at the owner's request ("Forget the Clepto cash out patches"). His portrait and pose photos are the owner's own pictures and still show his gloves as they are in the photo. |
 
+## Build 010 — the fighter hands
+| Asset | Source |
+|---|---|
+| `Resources/Octagon/Gloves/mma_hands.bytes`, `mma_hands_albedo.png`, `mma_hands_normal.png`, `mma_hands_metal_smooth.png` | **The owner's glove model** (Build 009 above, `black_mma_glove_red_t.glb`), this time left open as it was modelled: `Tools/hands/glove_leather.py` (Blender 4.2) makes the low-poly leather and bakes its maps, and `Tools/hands/hand_rig.py` (numpy, with Blender's Python) adds the bare hand inside it (fingers, thumb, the skin between the fingers, nails; made in the script, nothing downloaded), a skeleton of 16 bones, nine hand poses and the corrective shapes. The leather is skinned to the same bones, so the finger loops, the knuckle pad and the thumb sleeve bend with the fingers. |
+| `Editor/Build009Glove/mma_glove*` | Build 009's rigid glove, moved out of `Resources`: the game no longer ships it. The Editor keeps it for the before pictures of the hand lab. |
+
 ## Not used
 - `E:\UNITY GAMES\TBC-Legacy-Staging\Unleashed` GLBs, `Downloads\Clepto07` and `Clepto_Rig0x`. These belong to the Unleashed project (Clepto in street clothes), not Octagon Clash.

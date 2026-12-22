@@ -52,11 +52,13 @@ namespace TBC.Octagon.Editor
                     {
                         var hand = v?.Bone(bone);
                         var glove = hand == null ? null : hand.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name.StartsWith("Glove"));
-                        var mesh = glove != null ? glove.sharedMesh : null;
-                        var mats = glove != null ? glove.GetComponent<MeshRenderer>().sharedMaterials : new Material[0];
+                        // Build 010: the glove is a skinned hand with its own bones
+                        var skinned = hand == null ? null : hand.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(f => f.name.StartsWith("Glove"));
+                        var mesh = skinned != null ? skinned.sharedMesh : glove != null ? glove.sharedMesh : null;
+                        var mats = skinned != null ? skinned.sharedMaterials : glove != null ? glove.GetComponent<MeshRenderer>().sharedMaterials : new Material[0];
                         var fingers = mats.FirstOrDefault(m => m != null && m.name.Contains("fingers"));
                         Color c = fingers != null && fingers.HasProperty("_BaseColor") ? fingers.GetColor("_BaseColor") : Color.clear;
-                        bool isModelled = mesh != null && mesh.name.Contains("MMA") && mesh.subMeshCount == mats.Length;
+                        bool isModelled = mesh != null && (mesh.name.Contains("MMA") || mesh.name.StartsWith("Fighter hand")) && mesh.subMeshCount == mats.Length;
                         bool isSkin = fingers != null && c.r > c.b * 1.2f && c.r > .3f;
                         bool words = hand != null && hand.GetComponentsInChildren<MeshFilter>().Any(f => f.name.StartsWith("Lettering"));
                         // Build 009: the wrap on the forearm, the owner's model, in the fighter's colour
@@ -64,7 +66,7 @@ namespace TBC.Octagon.Editor
                         var cuffF = fore == null ? null : fore.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name.StartsWith("Cuff"));
                         var wrap = cuffF == null ? null : cuffF.GetComponent<MeshRenderer>().sharedMaterials.FirstOrDefault(m => m != null && m.name.Contains("wrap"));
                         Color wc = wrap != null && wrap.HasProperty("_BaseColor") ? wrap.GetColor("_BaseColor") : Color.clear, want = FighterGloves.StrapColour(def.shorts);
-                        bool wrapped = cuffF != null && cuffF.sharedMesh != null && cuffF.sharedMesh.name.Contains("MMA") && wrap != null
+                        bool wrapped = cuffF != null && cuffF.sharedMesh != null && (cuffF.sharedMesh.name.Contains("MMA") || cuffF.sharedMesh.name.Contains("hands")) && wrap != null
                                        && Mathf.Abs(wc.r - want.r) + Mathf.Abs(wc.g - want.g) + Mathf.Abs(wc.b - want.b) < .03f;
                         if (isModelled) modelled++; if (isSkin) skin++; if (words) worded++; if (wrapped) wraps++;
                         if (!isModelled || !isSkin || words || !wrapped)

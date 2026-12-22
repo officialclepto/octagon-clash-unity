@@ -1,4 +1,80 @@
 # Changes
+## Build 010 — Knockouts & Hands 0.10.0 (preview branch `build-010/knockouts-and-hands`, from Build 009 `15e80ad`)
+After the owner's hand screenshots and their hand overhaul brief, and their request for running knees, more combos, quicker knockouts "if you got an opponent just right", and uppercuts and knees from the clinch. The research behind it is in `Docs/Research-Build010.md`.
+
+### The hands (`FighterGloves.cs`, `FighterHandPose.cs`, `Editor/HandPoseWindow.cs`, `Tools/hands`)
+- **Why they looked wrong:**
+  - none of the 14 fighter models has finger bones: each has Mixamo's 28 bones, the hand's only child is an end marker, and every hand vertex hangs on the one hand bone, so no clip or script could ever bend a finger;
+  - Builds 006 to 009 hid the model's hand and drew a rigid glove. Build 009's glove had its fingers bent once in Blender (thin hooks with gaps, the thumb standing off like an extra finger), and it was 1.2 to 1.85 times the length of most models' own hands.
+- **A real hand in the owner's glove:**
+  - 16 bones (a root, three for each finger and the thumb), fingers with anatomical lengths that taper to the tips, the skin between the fingers, nails;
+  - the owner's glove left open as it was modelled and skinned to the same bones: the finger loops ride on the fingers, the knuckle pad bends over the knuckles and the thumb sleeve turns with the thumb.
+- **Nine hand poses:** relaxed, open, guard fist, striking fist, parry, clinch grip, grappling grip, submission grip and knocked-out.
+  - In a fist the fingers are packed and the thumb lies across the index and middle fingers.
+  - Each pose is built with volume-keeping skinning in the tool and carries a corrective shape, so the game draws exactly that shape.
+  - Poses blend by quaternion, most of the way in about a quarter of a second.
+- **One driver:** `FighterHandPose` poses the fingers from the fight state (guard, strike, parry, clinch, ground, hold, knocked out) after the Animator. The Animator has no finger bones, so nothing fights over them. Both hands cost 7 µs a frame on the PC and allocate nothing.
+- **Sized to each fighter:** each hand is fitted to the model's own hand (Clepto ×0.96; TP and the bigger-gloved models to the floor of ×0.76) and keeps the fighter's skin colour. Punches aim with the fitted fist, so the knuckles land on the skin or the guard (with Build 009's glove size the punch test found a blocked cross 5 cm short).
+- **The Hand Pose Tool** (Octagon Clash > Hand Pose Tool, Editor only):
+  - pick a fighter, either hand and a pose; sliders for every joint, the thumb's turn and curl among them;
+  - slow-motion blends between poses, the glove on or off, the bones drawn and checked;
+  - per-fighter profiles saved to `Resources/Octagon/HandProfiles`.
+- Build 009's glove left the game (it stays in the Editor for the before pictures).
+
+### New strikes (`FightSim.cs`, `CombatData.cs`, `CombatGeometry.cs`, `AnimatedFighterRig*.cs`, `PoseSolver.Clinch.cs`)
+- **Rush in:** push the stick all the way toward the opponent (on the phone and the pad the stick goes the way the camera sees it) and the fighter drives in.
+  - **KICK while rushing is the FLYING KNEE**: he leaps off the mat (about 40 cm) and covers the gap. A miss leaves him stumbling, and a second one straight after is slower and weaker.
+  - **CROSS while rushing is the SUPERMAN PUNCH**, a hop in behind the cross.
+  - The buttons say what they will do while you rush (KNEE, SUPER MAN).
+  - On a keyboard, W walks and W tapped twice and held rushes.
+- **KICK as he shoots (or dips to shoot) is a KNEE INTO THE SHOT.** It stops the takedown. The CPU dips for a moment before it shoots, the tell to read.
+- **HOOK right after a kick or hook missed is the SPINNING BACK FIST** (the button says SPIN). A fighter caught in the middle of his spin takes more.
+- **In the clinch:** UPPER is the **clinch uppercut**, for either fighter. KICK with LEVEL is the **knee to the head** for the one in control, who pulls the head down into it. KICK alone is the knee to the body, as before.
+
+### Knockouts and combos
+- **Flash knockouts:** a well-timed head shot can end the fight on the spot, or drop him (FLASH KNOCKDOWN).
+  - The odds are best for a knee into the shot, a counter into the very start of his strike (PERFECT COUNTER) and a leap or spin that lands; less for a loaded punch or a knee to the head in the clinch. A plain jab hardly ever does it.
+  - They are higher on a tired or hurt fighter and on one who has been down. Each knockdown also weakens the chin.
+  - In 108 CPU fights of the roster at Normal and Hard, flash knockouts end 7.4% of them (the plan: 3 to 8%), counted in the fights, not worked out from the odds.
+- **Combos pay:**
+  - the third clean shot of a combo dazes 30% more;
+  - a follow-up off a punch that landed comes faster;
+  - shots that switch between head and body wear the guard down until a punch gets THROUGH THE GUARD;
+  - after the fourth clean shot a flurry runs out of steam.
+- **Every fighter has his own combo** (Clepto: JAB · LIVER · HOOK; TP: CROSS · HOOK · UPPERCUT, …). Land it clean and it is called, and its last shot rocks harder. The CPU throws its own about once a fight. The pause screen shows yours.
+
+### The finish
+- **The impact freezes** longer on a flash knockout or a flying finish.
+- **The finish is named:** FLYING KNEE KO, SPINNING BACK FIST KO, … on the screen and in the results.
+- **The replay** has a third angle.
+- **When you are rocked** the picture drains, a dark red edge beats like a pulse, and the colours split a little.
+- **Between rounds** the corner gives a tip from the fight so far.
+
+### Modes and the phone
+- **RULES** in Settings: STANDARD, **KO MODE** (every shot hurts more; more and quicker knockouts) or **STAND & BANG** (no clinch and no takedowns). They apply to FIGHT and WATCH CPU vs CPU; title fights and the career keep the standard rules.
+- **120 Hz:** ProMotion is on in the iPhone build, so FRAME RATE: 120 works on a 120 Hz iPhone (the default stays 60).
+- **Haptics per strike:** a jab taps lightly, leaps, spins and kicks hit hard, and so does getting hit by one.
+- The pause screen's HOW TO FIGHT lists the new strikes, the clinch and the knockouts, with the buttons of your touch screen, gamepad or keyboard.
+
+### Fixed on the way
+- No CPU ever leapt: it let go of the stick in the same tick it pressed the button, and the rush had already run out when the button was read. The rush now holds for 0.15 s after the stick comes back (so a player who lets go as they press still leaps too), and the CPU keeps driving in as it throws. CPU fighters now leap about 0.7 times a fight.
+- A knockdown in the clinch left the one who threw it in clinch mode with no clinch (the rules tests found it). He steps back to neutral now.
+- A hook to the head only looked out for the head and the guard, so on a thick-necked build (sparring_mt's hook on the wrestler build) the glove sank about 5 cm into the trapezius (Build 009 too). With the fist at its true size most of the glove went in, and on a blocked hook nearly all of it. A head hook that would land in the shoulder now lands on the jaw above it, and a blocked one stops against the shoulder (that pair: 2.7 cm in, 6% of the glove out of sight, was 5.7 cm and 53%; blocked, none of it).
+- Settings and the tester overlay said version 0.8.0 in Build 009. They say 0.10.0 now, and the CI checks it.
+
+### How fights end now (CPU against CPU, measured)
+- **The rules tests' fights** (Clepto, TP and the two training partners at Normal, 144 fights): KO or TKO 100, submission 27, to the judges 17. **With Build 009's rules and CPU** on the same fights: 84, 33 and 27. Knockouts come easier, as asked, and submissions stay.
+- **Which part does it:** each of the CPU's new moves, and each part of the harder hitting, was left out in turn over 144 fights. None moves the decisions by more than the noise (a few fights either way). The CPU threw its own combo twice a fight at first, and with it submissions fell to 19 of 144. It throws it about once a fight now.
+- **The roster** (9 fighters at Normal and Hard, 108 fights): KO 69, submission 20, TKO 12, decision 7.
+- **KO MODE** ends the same fights in 121 s on average (standard: 167 s), by knockout as often (81%). **STAND & BANG** has no clinch, takedown or hold.
+
+### Tests
+- **New labs:** `-labMoves moves010` (each new strike in its moment, and that it is called), `flash` (the knockout odds and the balance above), `film010` (the new strikes filmed from the broadcast camera and the side, a FLYING KNEE KO with the screen, and a rocked player's screen), `rules010` (which part of Build 010 ends fights), `hands` (the before and after pictures, the poses, the cost).
+- **The fight mix check** of the rules tests (48 fights) asked for at least one decision in six. Build 009 met it at 13 of 48, but over 144 fights its true share was 19%, close to the floor. Build 010's share is 12 to 15%, so that floor was a coin toss. The check now asks for one in twelve, which still finds a mix that has lost its decisions. The balance against Build 009 is held over 144 fights in the knockout lab: decisions at least half of Build 009's, submissions at least half, and more knockouts.
+- **The punch test** looked for the old rigid glove and found no glove on the new hands. It now measures the skinned glove where the closed fist puts it.
+- **The standing range test** leaves out the four special strikes (they need a rush, a shot or a miss first); the moves lab tests them in their moment.
+- **The feet test** walks its step forward just under the rush. At full stick it rushed, so TP reached the clinch from somewhere else and was still stepping into it when his feet were measured (6.8 cm up; flat 0.2 s later).
+
 ## Build 009 — Graphics Upgrade 0.9.0 (preview branch `build-009/graphics-upgrade`, from Build 008 `b1f6ada`)
 While the owner tests Build 008 on their iPhone: the look of the owner's reference picture (Clepto against TP), the owner's own glove model, a packed arena, the PERFORMANCE picture fixed, a submission class, and the training partners out of fighter select. No APK or IPA in this round.
 

@@ -75,6 +75,11 @@ namespace TBC.Octagon.Editor
                     if (Want("clinch")) ClinchLab(dir, cam, rt, "clepto", "tp");
                     if (Want("holds")) { HoldLab(dir, cam, rt, "clepto", "tp"); hudRef = null; Lap("holds"); } // Build 008
                     if (Want("gloves")) { GloveLab(dir, cam, rt, filter != null && filter.Contains("gloves_diag")); hudRef = null; Lap("gloves"); } // Build 008
+                    if (Want("hands")) { HandLab(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("hands"); } // Build 010
+                    if (Want("moves010")) { MoveTests010(); Lap("Build 010 moves"); } // Build 010
+                    if (Want("flash")) { FlashLab(dir.Data); Lap("flash"); } // Build 010
+                    if (Want("rules010")) { RulesParts010(); Lap("rules010"); } // Build 010
+                    if (Want("film010")) { Film010(dir, cam, rt); hudRef = null; Lap("film010"); } // Build 010
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
@@ -408,7 +413,9 @@ namespace TBC.Octagon.Editor
                 for (int k = 0; k < 3; k++) { Look(0, v0, A, true); Drive(dir, 13, t => default, t => default); }
                 for (int d = 0; d < 4; d++)
                 {
-                    Vector2 go = d == 0 ? new Vector2(0, -1) : d == 1 ? new Vector2(1, 0) : d == 2 ? new Vector2(0, 1) : new Vector2(-1, 0);
+                    // Build 010: the stick all the way forward rushes in, so the step forward walks just under it (a rush brought him into the
+                    // tie from elsewhere, and he was still stepping into it when the feet were looked at)
+                    Vector2 go = d == 0 ? new Vector2(0, -1) : d == 1 ? new Vector2(1, 0) : d == 2 ? new Vector2(0, PlayerInput.KeyWalk) : new Vector2(-1, 0);
                     for (int k = 0; k < 3; k++) { Drive(dir, 9, t => new FighterCommand { move = go }, t => default); Look(1, v0, A, false); }
                 }
                 Drive(dir, 30, t => default, t => default);
@@ -2171,7 +2178,15 @@ namespace TBC.Octagon.Editor
         static List<Vector3> Glove(Transform arm)
         {
             var glove = arm.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name.StartsWith("Glove"));
-            return glove == null ? new List<Vector3>() : glove.sharedMesh.vertices.Select(q => glove.transform.TransformPoint(q)).ToList();
+            if (glove != null) return glove.sharedMesh.vertices.Select(q => glove.transform.TransformPoint(q)).ToList();
+            // Build 010: the glove is skinned to the hand's own bones, so its points are where the closed fist puts them
+            var skinned = arm.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(r => r.name.StartsWith("Glove") && r.enabled);
+            if (skinned == null) return new List<Vector3>();
+            var mesh = new Mesh(); skinned.BakeMesh(mesh, true);
+            var m = skinned.transform.localToWorldMatrix;
+            var pts = mesh.vertices.Select(q => m.MultiplyPoint3x4(q)).ToList();
+            UnityEngine.Object.DestroyImmediate(mesh);
+            return pts;
         }
 
         static readonly (string id, int striker, FighterCommand cmd, bool block, bool cage)[] ClinchScenes =
@@ -2471,6 +2486,7 @@ namespace TBC.Octagon.Editor
             int ia = Array.FindIndex(dir.Data.fighters, f => f.id == "clepto"), ib = Array.FindIndex(dir.Data.fighters, f => f.id == "tp");
             if (ia < 0 || ib < 0) { Fail("build 007: roster ids clepto / tp missing"); return; }
             Check(OctagonFightDirector.BuildNumber == OctagonTools.BuildNumber.ToString("000"), $"the screens say BUILD {OctagonFightDirector.BuildNumber} (the player is build {OctagonTools.BuildNumber})");
+            Check(dir.DebugBuildLabel.EndsWith(" " + OctagonTools.Version), $"Settings and the tester say version {OctagonTools.Version} ({dir.DebugBuildLabel})"); // Build 010: Build 009's said 0.8.0
             SimBuild007(); Lap("Build 007 rules");
             TouchBuild007(dir, cam, rt, ia, ib); Lap("touch layouts");
             PauseBuild007(dir, cam, rt, ia, ib); Lap("pause and controls");

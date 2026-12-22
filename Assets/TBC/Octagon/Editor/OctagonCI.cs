@@ -206,6 +206,9 @@ namespace TBC.Octagon.Editor
             foreach (var m in data.moves)
             {
                 if (m.Context != MoveContext.Stand) continue;
+                // Build 010: the leaps, the knee into the shot and the spin come only in their moment (rushing in, as he shoots, after a miss);
+                // MoveTests010 throws each of them there
+                if (FightSim.IsSpecial(m)) { ranges.Append($"  {m.id} (Build 010 moves test)"); continue; }
                 float lo = -1, hi = -1;
                 var req = ReqFor(m.id, out bool lvl);
                 for (float d = .5f; d <= 2.3f; d += .05f)
@@ -472,7 +475,10 @@ namespace TBC.Octagon.Editor
             int mixFinishes = Ends(FightMethod.KO, FightMethod.TKO, FightMethod.Submission), mixJudges = mixFights - mixFinishes, mixSubs = Ends(FightMethod.Submission);
             string mix = string.Join(", ", ends.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}")) + (mixUnfinished > 0 ? $", unfinished {mixUnfinished}" : "");
             Info($"how {mixFights} CPU fights end (four sets of seeds): {mix}");
-            Check(mixJudges * 6 >= mixFights && mixFinishes * 6 >= mixFights, $"CPU fights have a mix of finishes and decisions ({mixFinishes} finishes / {mixJudges} to the judges in {mixFights} fights; this set {finishes} / {decisions})");
+            // Build 010: knockouts come easier by design, and these fights go to the judges about one time in eight (Build 009: one in five, over
+            // 144 fights; a few fights either way is noise): in 48 fights that sat on the old floor of one in six. This floor finds a mix that has
+            // lost its decisions; the knockout lab (-labMoves flash) holds 144 fights against Build 009's rules for the balance.
+            Check(mixJudges * 12 >= mixFights && mixFinishes * 6 >= mixFights, $"CPU fights have a mix of finishes and decisions ({mixFinishes} finishes / {mixJudges} to the judges in {mixFights} fights; this set {finishes} / {decisions})");
             Check(mixSubs * 20 >= mixFights && mixSubs * 10 <= mixFights * 3, $"CPU fights: holds finish some fights, not most ({mixSubs} of {mixFights}, {mixSubs * 100 / Mathf.Max(1, mixFights)} %; Build 008 aims for 5 to 30 %)");
             Check(defensive > 0, $"CPUs slip and check during fights ({defensive} slips + checks)");
 

@@ -69,17 +69,20 @@ namespace TBC.Octagon
             Place(pausePanel, new Vector2(.5f, 1), new Vector2(w * .5f - wide * .5f, -28f - high * .5f), new Vector2(wide, high));
         }
 
+        /// <summary>Build 010: the player's own combo, for the move help.</summary>
+        public string MyCombo { get; set; }
+
         public void SetPause(string quality, bool muted)
         {
             pQuality.label.text = quality; pSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
             pControls.label.text = "CONTROLS: " + SchemeLabel;
             pauseHelpTitle.text = Device == PromptDevice.Touch ? "HOW TO FIGHT  ·  TOUCH" : Device == PromptDevice.Gamepad ? "HOW TO FIGHT  ·  GAMEPAD" : "HOW TO FIGHT  ·  KEYBOARD";
-            pauseHelp.text = FightHelp(Device, SchemeId);
+            pauseHelp.text = FightHelp(Device, SchemeId, MyCombo);
             LayoutPause();
         }
 
         /// <summary>How to fight, with the names of the controls on this device.</summary>
-        public static string FightHelp(PromptDevice device, string scheme)
+        public static string FightHelp(PromptDevice device, string scheme, string combo = null)
         {
             var s = new StringBuilder(1400);
             void P(string control, string what)
@@ -124,7 +127,20 @@ namespace TBC.Octagon
                     P("COUNTER", "After a parry, a slip or a check, hit back at once: it hurts more.");
                     break;
             }
-            P("COMBOS", "Jab » cross, hook or a kick.  Cross » hook or a kick.  Hook » cross, uppercut or a kick.");
+            P("COMBOS", "Jab » cross, hook or a kick.  Cross » hook or a kick.  Hook » cross, uppercut or a kick. The third clean shot rocks hardest.");
+            // Build 010: the moves that have no button of their own, in three lines (the panel has room for little more on a phone)
+            // the sticks move you as the camera sees it, so "forward" is wherever he stands on the screen
+            string rush = device == PromptDevice.Touch ? "the stick all the way at him" : device == PromptDevice.Gamepad ? "the left stick all the way at him" : "W tapped twice and held";
+            string kickKey = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O";
+            string crossKey = device == PromptDevice.Touch ? "CROSS" : device == PromptDevice.Gamepad ? "Y" : "K";
+            string hookKey = device == PromptDevice.Touch ? "HOOK" : device == PromptDevice.Gamepad ? "B" : "U";
+            string upperKey = device == PromptDevice.Touch ? "UPPER" : device == PromptDevice.Gamepad ? "RB" : "I";
+            string levelKey = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
+            P("BIG SHOTS", "Rush in (" + rush + "), then " + kickKey + ": FLYING KNEE, or " + crossKey + ": SUPERMAN PUNCH. " +
+              kickKey + " as he shoots, or dips to: KNEE. " + hookKey + " right after a miss: SPINNING BACK FIST.");
+            P("CLINCH", kickKey + ": knee. With " + levelKey + ": knee to the head. " + upperKey + ": uppercut. " + hookKey + ": elbow. Jab, cross: short punches.");
+            P("KNOCKOUTS", "A counter right as he starts, a loaded punch, a leap or spin that lands, or a knee into his shot can end it at once." +
+              (string.IsNullOrEmpty(combo) ? "" : " Your combo: " + combo + "."));
             // Build 008: submissions
             string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";

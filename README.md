@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **009 — Graphics Upgrade** (current) | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 009)** |
+| **010 — Knockouts & Hands** (current) | `build-010/knockouts-and-hands` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 010)** |
+| 009 — Graphics Upgrade | `build-009/graphics-upgrade` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 009) |
 | 008 — Submissions | `build-008/submissions` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 008) |
 | 007 — Wow Factor | `build-007/wow-factor` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 007) |
 | 006 — Fight Feel | `build-006/fight-feel` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 006) |
@@ -13,6 +14,49 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 010 — Knockouts & Hands
+After your hand screenshots and your hand overhaul brief, with the running knees, combos, quicker knockouts and the uppercuts and knees from the clinch you asked for. The full list is in `CHANGELOG.md`; the research is in `Docs/Research-Build010.md`.
+- **Real hands in your glove:**
+  - Why they looked wrong: no fighter model has finger bones, so nothing could ever bend a finger, and Builds 006–009 drew a rigid glove with its fingers bent once (thin hooks, gaps, the thumb sticking out). It was also 1.2 to 1.85 times too long for most fighters' hands.
+  - Now each hand has 16 bones inside your glove, which bends with the fingers. Nine hand poses: guard fist, striking fist, parry, clinch grip, grappling grip, submission grip, knocked out, relaxed and open.
+  - In a fist the fingers are packed and the thumb lies across the index and middle fingers. Each hand is sized to the fighter's own and keeps their skin colour.
+- **Hand Pose Tool** (Octagon Clash > Hand Pose Tool, Editor only): pick a fighter and a hand, switch poses, turn every joint (the thumb too), slow motion, glove on or off, bone check, save per-fighter profiles.
+- **New strikes:**
+  - the stick pushed all the way toward your opponent on the screen rushes in (keyboard: W tapped twice and held); then KICK is the FLYING KNEE and CROSS the SUPERMAN PUNCH;
+  - KICK as he shoots (watch for the dip) is a KNEE INTO THE SHOT;
+  - HOOK right after a miss is the SPINNING BACK FIST;
+  - in the clinch, UPPER is the uppercut and KICK with LEVEL the knee to the head.
+  The buttons say what they will do.
+- **Knockouts when you get it right:**
+  - a perfectly timed counter, a loaded punch, a leap or spin that lands, or a knee into his shot can end it on the spot (a flash knockout) or drop him;
+  - the third clean shot of a combo dazes more, and follow-ups come faster;
+  - in CPU fights about 7% end in a flash knockout, and knockouts are more common overall, while submissions stay (the numbers are in `CHANGELOG.md`);
+  - switching head and body breaks through a guard;
+  - every fighter has his own combo (pause to see yours).
+- **The finish:** a longer impact freeze, the finish named (FLYING KNEE KO), a third replay angle, a rocked screen that pulses when you are hurt, and a corner tip between rounds.
+- **RULES** in Settings: STANDARD, KO MODE or STAND & BANG (no clinch, no takedowns).
+- **The phone:** FRAME RATE: 120 now works on a 120 Hz iPhone (ProMotion on); haptics per strike.
+
+### First run (Build 010)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-010/knockouts-and-hands`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (the new hand model and its maps come from Git LFS).
+3. **Octagon Clash > Open Octagon Clash (Build 010)**, then Play. For the hands: **Octagon Clash > Hand Pose Tool** (no Play needed: pick a fighter and a hand).
+
+Phone builds are made as for Build 005 below, with the `build-010/knockouts-and-hands` branch and `Builds/Build010/`. The APK is `Builds/Build010/OctagonClash-Build010-0.10.0.apk`.
+
+Verified for this commit:
+- the Unity 6000.7.0f1 batch-mode CI passes on two scratch copies of the project: 533 checks in the two halves of the suite (345 and 188), and both halves again with the free area of an iPhone with a notch;
+- the Build 010 labs (91 checks): the hand file (16 bones, nine poses, the left hand the mirror image of the right), each pose reached in its moment on Clepto and TP (guard, jab, block, clinch, ground, hold, knocked out), the new hands on all 14 fighters, and posing both hands allocates nothing (7 µs a frame on this PC); each new strike in its moment; the knockout odds; and the balance below;
+- in pictures rendered in the game, with the same cameras and lights before and after: Clepto's and TP's guard from the front, the palm, the side, the knuckles and three-quarter; the guard, a jab, a block, the clinch, the ground, a submission and knocked out, each from three-quarter, the palm and the front; the nine poses; the roster and the training partners. Before: Build 009's rigid glove (bent hooks, gaps, the thumb out). After: packed fingers, the thumb across the index and middle fingers;
+- the new strikes filmed from the broadcast camera and the side: the flying knee in the air into the head, the superman punch, the knee meeting the shot, the spin and then the back fist, the clinch uppercut, and the knee with the head pulled down onto it; a flying knee that ends it is called FLYING KNEE KO;
+- the fights between CPUs: over the rules tests' 144 fights, 100 knockouts or TKOs, 27 submissions and 17 to the judges (Build 009's rules: 84, 33 and 27); flash knockouts end 8 of 108 roster fights (7.4%); KO MODE ends the same fights in 121 s instead of 167 s; STAND & BANG has no clinch, takedown or hold;
+- the punches on every fighter against the next one, at arm's length and close in, with the fist at its true size: the glove lands on the skin or the guard; the worst hook to the head is 2.9 cm in with 12% of the glove out of sight (Build 009: 5.0 cm and 25%, into a wrestler's trapezius), and the blocked cross touches the guard at 1.5 cm (Build 009: 1.3 cm);
+- a robot (`Tools/robot`) played the finished Windows program of this code by touch, with the phone's render settings: settings, all four touch layouts, the three presets, a fight to the finish with its replay, a title fight with a round break, a watched fight, the submission class, an armbar cranked to the tap and a rear-naked choke fought off, training, a career up to its first fight, six fights in a row and 130 seconds of random taps: 237 checks passed, with no error, T-pose or jump, and the memory is free again after every fight. The frame rate in its pictures matches Build 009's (59 a second), but it counted more frames over 70 ms (74; Build 009: 9), on every screen, menus included. Its first run, with the APK compiling on the same PC, lost the armbar's grip battle (frames up to 4.6 s long); on the quiet PC it won it;
+- the Android APK builds (107 MB, version 0.10.0 (10), arm64, Android 8.0 or later, debug-signed; SHA-256 `515ffab3d571dae2eb9478cf68aae5ef503228ae68fd11fea8d315a5fe04ca7c`);
+- the iOS Xcode project exports (version 0.10.0 (10), iOS 16 or later, Core Haptics linked, and 120 Hz allowed on ProMotion iPhones);
+
+Not verified: interactive Play on your machine, and the APK and the IPA on a phone. The rush on the touch stick, the keyboard's walk at 80%, 120 Hz and the haptics per strike have not been felt on a device. Known limits of the hands: the skin is smooth (no knuckle creases), and TP's open hand stays a little longer than his model's (the new hand is never made smaller than ×0.76).
 
 ## Build 009 — Graphics Upgrade
 While the owner tests Build 008 on their iPhone. The full list is in `CHANGELOG.md`.

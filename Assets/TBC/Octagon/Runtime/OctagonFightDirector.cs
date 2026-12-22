@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "009";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.8.0";
+        public const string BuildNumber = "010";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.10.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -69,6 +69,11 @@ namespace TBC.Octagon
         int fpsMode;            // 0 auto (by quality), 1 = 30, 2 = 60, 3 = 120 fps
         string layoutReturn = "main";
         static readonly string[] FpsLabels = { "FRAME RATE: AUTO", "FRAME RATE: 30", "FRAME RATE: 60", "FRAME RATE: 120" };
+        // Build 010: the rules of a quick fight: as they are, KO MODE (every shot hurts more, flash knockouts come sooner) or STAND & BANG
+        // (no clinch, no takedowns)
+        int rulesIdx;
+        static readonly string[] RulesLabels = { "RULES: STANDARD", "RULES: KO MODE", "RULES: STAND & BANG" };
+        static readonly string[] RulesTags = { "", " · KO MODE", " · STAND & BANG" };
         string announceCache = "";
 
         // replay ring
@@ -107,6 +112,7 @@ namespace TBC.Octagon
             muted = PlayerPrefs.GetInt("octagon.muted", 0) == 1;
             Haptics.Level = Mathf.Clamp(PlayerPrefs.GetInt("octagon.haptics", 2), 0, 2);
             fpsMode = Mathf.Clamp(PlayerPrefs.GetInt("octagon.fps", 0), 0, 3);
+            rulesIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.rules", 0), 0, RulesLabels.Length - 1);
             CallUp(); // Build 009: fighter select without the training partners, with the fighters of finished careers; and the last picks
 
             var camGo = new GameObject("Fight camera");
@@ -153,6 +159,7 @@ namespace TBC.Octagon
                 difficulty = difficulty, seed = DebugSeed > 0 ? DebugSeed : Random.Range(1, int.MaxValue)
             };
             if (attract) { c.training = true; c.drill = TrainingDrill.Sparring; return c; }
+            if (!titleFight && (modeIdx == 0 || modeIdx == 4)) { c.koMode = rulesIdx == 1; c.standAndBang = rulesIdx == 2; } // a title fight is fought as it is
             switch (modeIdx)
             {
                 case 1: c.training = true; c.drill = TrainingDrill.Sparring; break;
@@ -304,8 +311,8 @@ namespace TBC.Octagon
             if (titleFight) return "TITLE FIGHT · 5 ROUNDS · THE BELT IS ON THE LINE";
             switch (modeIdx)
             {
-                case 0: return "FIGHT NIGHT · " + RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
-                case 4: return "WATCH · CPU vs CPU";
+                case 0: return "FIGHT NIGHT · " + RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "") + RulesTags[rulesIdx];
+                case 4: return "WATCH · CPU vs CPU" + RulesTags[rulesIdx];
                 default: return ModeNames[modeIdx].Replace("MODE: ", "");
             }
         }
@@ -317,7 +324,7 @@ namespace TBC.Octagon
             string rounds = InCamp ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
             hud.SetMain(p, c, mainFocus, settingsOpen, diff, "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
                 "Octagon Clash · " + BuildLabel + " · Motor City MMA\n" + CrowdCredit, fightFx == null || fightFx.Blood, settingsRow,
-                "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode]);
+                "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode], RulesLabels[rulesIdx]);
             hud.SetSelect(rosterDefs, roster, p, c, pickingOpp, ModeLine(), rounds, diff);
             hud.SetVersus(p, c, titleFight ? TitleBout(p, c) : modeIdx == 4 ? "EXHIBITION" : InCamp ? "TRAINING CAMP" : "MAIN EVENT",
                 "McMORRAN ARENA\nPORT HURON, MICHIGAN\n" + ModeLine());
@@ -418,6 +425,10 @@ namespace TBC.Octagon
                     fpsMode = (fpsMode + 1) % FpsLabels.Length;
                     PlayerPrefs.SetInt("octagon.fps", fpsMode);
                     ApplyQuality(); RefreshMenu(); break;
+                case "rules":
+                    rulesIdx = (rulesIdx + 1) % RulesLabels.Length;
+                    PlayerPrefs.SetInt("octagon.rules", rulesIdx);
+                    RefreshMenu(); break;
                 case "title-start": EnterFrontEnd("main"); break;
                 case "career": OpenCareer(); break;
                 case "fightnight": titleFight = false; modeIdx = 0; EnterFrontEnd("select"); break;
@@ -697,6 +708,7 @@ namespace TBC.Octagon
         {
             if (hud == null) return;
             hud.SetPauseButtons(InCareerBout, careerDrill);
+            hud.MyCombo = Sim != null ? FightSim.Signature(Sim.f[0]).name : null;
             hud.SetPause("QUALITY: " + quality.ToString().ToUpperInvariant(), muted);
         }
 
@@ -934,6 +946,8 @@ namespace TBC.Octagon
             fcam.Update(view[0], view[1], Sim.ground, dt, shot, shotTime);
             if (fcam.JustCut) look.CameraCut();
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
+            // Build 010: a player who is rocked sees it (a human in the red corner, in a fight that is on)
+            look.Rocked(brainA == null && state == AppState.Fight && Sim.phase == FightPhase.Fighting && Sim.f[0].Alive ? Mathf.InverseLerp(55f, 100f, Sim.f[0].daze) : 0f);
             look.Update(dt, fcam.Focus, shot != FightCamera.Shot.Broadcast, shot == FightCamera.Shot.Finish ? 5.6f : 2.8f); // two people to keep sharp in a finish
             if (shot == FightCamera.Shot.Finish) WinnersLight(shotTime);
             UpdateSweat();
@@ -1032,14 +1046,16 @@ namespace TBC.Octagon
 
         void UpdateReplay(float dt)
         {
-            float at = replayCursor >= replayLength ? replayCursor - replayLength : replayCursor;
+            // Build 010: a knockout is seen three times: low, over the winner's shoulder, and from up high
+            int passes = Sim.result != null && Sim.result.method != FightMethod.Submission ? 3 : 2;
+            float at = replayCursor % Mathf.Max(1, replayLength);
             replaySpeed = Mathf.Lerp(.24f, .72f, Mathf.SmoothStep(0, 1, (Mathf.Abs(at - replayHit) - 5f) / 20f));
             replayCursor += dt * replaySpeed / FightSim.Dt;
             replayClock += dt;
             // any button or a tap; not in the first moment, when the player may still be punching
             bool skip = replayClock > .6f && (input.ConfirmPressed || input.PausePressed || input.Any || hud.Touch.tap);
-            if (replayCursor >= replayLength * 2 || skip) { ShowResults(); return; }
-            int pass = replayCursor >= replayLength ? 1 : 0;
+            if (replayCursor >= replayLength * passes || skip) { ShowResults(); return; }
+            int pass = Mathf.Min(passes - 1, (int)(replayCursor / Mathf.Max(1, replayLength)));
             float tick = Mathf.Min(replayCursor - pass * replayLength, replayLength - 1.001f);
             int idx = Mathf.FloorToInt(tick);
             int a = (replayStart + idx) % RingTicks, b = (a + 1) % RingTicks;
@@ -1061,7 +1077,7 @@ namespace TBC.Octagon
                 var crown = views[up].Bone(HumanBodyBones.Head);
                 fcam.replayCrown = crown != null ? crown.position + Vector3.up * (.17f * view[up].Scale) : Vector3.zero;
             }
-            fcam.Update(view[0], view[1], g, dt, pass == 0 ? FightCamera.Shot.ReplayLow : FightCamera.Shot.ReplayShoulder, tick * FightSim.Dt);
+            fcam.Update(view[0], view[1], g, dt, pass == 0 ? FightCamera.Shot.ReplayLow : pass == 1 ? FightCamera.Shot.ReplayShoulder : FightCamera.Shot.ReplayHigh, tick * FightSim.Dt);
             if (fcam.JustCut) look.CameraCut();
             if (!replayStruck && tick >= replayHit)
             {
@@ -1103,7 +1119,7 @@ namespace TBC.Octagon
             foreach (var e in Sim.events)
             {
                 if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); }
-                if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter));
+                if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter, 0, e.move));
                 bool player = e.attacker == 0;
                 switch (e.type)
                 {
@@ -1131,6 +1147,7 @@ namespace TBC.Octagon
                     }
                     case FightEventType.Parry:
                         fx.Spawn(ContactPoint(e), .32f, new Color(.55f, .9f, 1f));
+                        if (e.attacker >= 0 && e.defender >= 0) views[e.attacker]?.rig?.Parried(e.move, Sim.f[e.defender]); // Build 010: the open hand
                         if (e.defender >= 0) React(e, true);
                         if (!attract) { fcam.Shake(.025f); if (e.attacker == 0 || e.defender == 0) hud.Callout("PARRY!", new Color(.5f, .9f, 1f)); }
                         arena.crowd.Excite(.25f);
@@ -1158,7 +1175,13 @@ namespace TBC.Octagon
                         break;
                     case FightEventType.KO:
                     case FightEventType.TKO:
-                        if (!attract) { hud.Callout(e.text, new Color(1f, .25f, .2f)); hud.Announce("It's all over!"); fcam.Punch(9); fcam.Shake(.12f); hud.Flash(.9f); look.Flash(1f); }
+                        if (!attract)
+                        {
+                            // Build 010: the finish named on the screen (FLYING KNEE KO)
+                            string fin = Sim.result != null && !string.IsNullOrEmpty(Sim.result.finish) ? Sim.result.finish : null;
+                            hud.Callout(e.text, new Color(1f, .25f, .2f)); hud.Announce(fin != null ? fin + "!" : "It's all over!");
+                            fcam.Punch(9); fcam.Shake(.12f); hud.Flash(.9f); look.Flash(1f);
+                        }
                         arena.crowd.Excite(1.5f);
                         fightFx.Excite(1.6f);
                         break;
@@ -1418,7 +1441,20 @@ namespace TBC.Octagon
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
                 new OctagonHud.Stat("HEALTH", $"{a.hp:0}", $"{b.hp:0}", a.hp, b.hp),
                 new OctagonHud.Stat("STAMINA", $"{a.stamina:0}", $"{b.stamina:0}", a.stamina, b.stamina),
-            }, card, $"ROUND {Sim.round + 1} IN {Mathf.CeilToInt(Sim.phaseTimer)}");
+            }, card, $"CORNER: {CornerTip(a, b)}   ·   ROUND {Sim.round + 1} IN {Mathf.CeilToInt(Sim.phaseTimer)}");
+        }
+
+        /// <summary>Build 010: one word from the corner between rounds, from what the round showed.</summary>
+        static string CornerTip(FighterState me, FighterState op)
+        {
+            if (op.stats.takedowns > 0 && !me.def.trainingPartner) return "He dips before he shoots. Knee him as he comes in!";
+            if (op.daze > 30f || op.hp < 45f) return "He's hurt! Rush in and finish it: flying knee, superman punch.";
+            if (me.stats.thrown > 12 && me.stats.Accuracy < .35f) return "Too many misses. Jab to find the range first.";
+            if (op.stats.headLanded > me.stats.headLanded + 6) return "Hands up! Block, then make him pay.";
+            if (me.stamina < 40f) return "Breathe. Pick your shots.";
+            var sig = FightSim.Signature(me);
+            if (sig.name != null && me.stats.signatures == 0) return "Land your combo: " + sig.name + ".";
+            return "Finish your combos: the third clean shot rocks him.";
         }
 
         string trainingCache = "";
@@ -1453,7 +1489,13 @@ namespace TBC.Octagon
             var sb = new StringBuilder();
             sb.Append("<b>").Append(ModeNames[modeIdx].Replace("MODE: ", "")).Append("</b>\n");
             if (Sim.config.drill == TrainingDrill.Defense) { if (!string.IsNullOrEmpty(brainB.LastIntent)) sb.Append("Incoming: ").Append(brainB.LastIntent).Append('\n'); }
-            else if (Sim.config.drill == TrainingDrill.Pads) sb.Append("Partner holds pads. Work combos.\n");
+            else if (Sim.config.drill == TrainingDrill.Pads)
+            {
+                // Build 010: the combo drill: the fighter's own combo to land clean, and how often it has
+                var sig = FightSim.Signature(Sim.f[0]);
+                sb.Append("Partner holds pads. Work combos.\n");
+                if (sig.name != null) sb.Append("<color=#ffd27a>YOUR COMBO</color>  ").Append(sig.name).Append("  ·  landed ").Append(s.signatures).Append('\n');
+            }
             else if (!string.IsNullOrEmpty(brainB.LastIntent)) sb.Append("CPU: ").Append(brainB.LastIntent).Append('\n');
             sb.Append("<color=#ffd27a>TRY THIS</color>  ").Append(hud.TrainingTip(Time.unscaledTime)).Append('\n');
             sb.Append($"\nThrown {s.thrown} · Landed {s.landed} ({s.Accuracy * 100f:0}%)\n");
@@ -1462,6 +1504,7 @@ namespace TBC.Octagon
             sb.Append($"Counters {s.counters} · Feints {s.feints}\n");
             sb.Append($"Takedowns {s.takedowns}/{s.takedownAttempts} · Sprawls {s.sprawls}\n");
             sb.Append($"Best combo {s.bestCombo} · Damage {s.damage:0}");
+            if (s.specials > 0) sb.Append($"\nBig shots {s.specialsLanded}/{s.specials}"); // Build 010: flying knees, superman punches, spinning back fists
             if (hud.Device == PromptDevice.Keyboard) sb.Append("\n\nR = reset drill · P = pause");
             return sb.ToString();
         }
