@@ -47,3 +47,20 @@ The legacy JSON clips (36 + 19 + 40 entries) are Babylon quaternion tracks. They
 ## Asset rules
 - Licensed binaries go in Git LFS only after ownership/licence is confirmed (`.gitattributes` already routes fbx/png/wav to LFS).
 - No Motor City MMA marks unless the owner confirms; default identity is Octagon Clash.
+
+## Build 015 — the owner's new takes and where they play
+The owner's rebuilt Clepto and TP came with their own animations (`Docs/Art-Provenance.md`, Build 015). All of the game's clips play on every fighter through Unity's humanoid avatar, and on the rebuilt fighters they also move the finger bones, which the gloves follow in the idles and the walks (`Docs/New-Models.md`).
+
+| Clip | Plays | Notes |
+|---|---|---|
+| `Walk_Stride` | every walk: the walkouts, the strolls in the round break and before a decision, the officials, the ring card girl | Replaces `Walk_Forward`. Put on the spot in Blender (the game moves the walker); its feet grip at 1.60 m/s. |
+| `Idle_Gesture` | the fighter shown alone on the career's pages (creating a fighter, the attributes, the look and FACE) | Loops, 8.9 s. |
+| `Idle_Casual` | in the corner between rounds | Loops, 10.6 s. |
+| `Head_Hit__2` | head hits, in turn with `Head_Hit` | |
+| `Roundhouse_Kick__2`, `Roundhouse_Kick__spin` | head kicks, in turn with the Mixamo `Roundhouse_Kick` | `__2` steps in before it kicks: 30 % of its 0.45 m step is kept (`@flat30`), so the foot reaches the head from the game's range. The spinning take goes on round after it lands; the roundhouse comes back to the guard. |
+| `Flying_Knee` | the flying knee | The knee strikes at 0.27 s. The game makes the leap, and the legs reach for the mat as the fighter lands. |
+| `Kip_Up` | about half the get-ups off the back, while the fighter has more than 35 health | Plays from its 0.3 s mark (lying with the knees up). |
+| `Victory__2` | not yet | It walks 2.5 m forward with a fist up and back again; the winner is held by the referee or stands over the fallen fighter. Kept for a celebration of its own. |
+| `Jumping_Head_Kick` | not yet | TP's leap on the spot into a head kick. The game throws every kick from its own range, and from there this foot stopped up to 13 cm short of the head: it waits for a leap that carries the fighter in. |
+| `Downed_Roll` | not yet | It rolls 2.9 m back along the mat: nothing in the game rolls away yet. |
+| `Duck_Under`, `Step_Punch`, `Shadow_Punch`, `Ready_Stance` | not yet | In the project for later (a duck under a punch, a stepping punch, shadow boxing in the walkout, a fight stance). |

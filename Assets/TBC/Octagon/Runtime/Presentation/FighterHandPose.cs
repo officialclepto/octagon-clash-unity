@@ -332,6 +332,20 @@ namespace TBC.Octagon
         readonly float[] angles = new float[SkinnedHands.JointCount];
         readonly Quaternion[] rot = new Quaternion[SkinnedHands.BoneCount];
         public HandProfile Profile;
+        /// <summary>Build 015: how much of each pose a model with finger bones hands over to its own fingers (the clip's), in
+        /// <see cref="HandPose"/> order. The fight's fists and grips stay the glove's own (a punch lands with the fist the glove was made for,
+        /// a grip holds what it holds); an open hand, a relaxed one and a limp one move as the clip moves them.</summary>
+        public static readonly float[] Follow = { .6f, 1f, 0f, 0f, .3f, 0f, 0f, 0f, .85f };
+        readonly FighterGloves gloves;
+        readonly float[] clip = new float[SkinnedHands.JointCount];
+        readonly float[] shape = new float[Count];
+        float curlOpen, curlRelaxed, curlFist;
+        /// <summary>Build 015: the gloves follow the model's own fingers (a model with finger bones).</summary>
+        public bool FollowsFingers => gloves != null && gloves.HasFingers;
+        /// <summary>Build 015: the share of the clip's fingers in each hand's last pose (0 = the fight's pose alone), for tests.</summary>
+        public readonly float[] FollowShare = new float[2];
+        /// <summary>Build 015: each hand's last joint angles from the model's fingers (degrees, before the blend), for tests.</summary>
+        public float[] ClipAngles(int side) { if (gloves == null || !gloves.ReadFingers(side, clip)) return null; return (float[])clip.Clone(); }
         /// <summary>Live offsets on top of the profile's (the Hand Pose tool's sliders).</summary>
         public readonly float[] EditOffsets = new float[SkinnedHands.JointCount];
         /// <summary>One pose for both hands whatever the fight does (the Hand Pose tool, the CI's pictures); null = the fight's.</summary>
@@ -339,6 +353,10 @@ namespace TBC.Octagon
 
         public FighterHandPose(FighterGloves gloves, string key)
         {
+            this.gloves = gloves;
+            curlOpen = Curl(SkinnedHands.Angles[(int)HandPose.Open]);
+            curlRelaxed = Curl(SkinnedHands.Angles[(int)HandPose.Relaxed]);
+            curlFist = Curl(SkinnedHands.Angles[(int)HandPose.GuardFist]);
             Profile = HandProfile.For(key);
             for (int s = 0; s < 2; s++)
             {
@@ -390,7 +408,7 @@ namespace TBC.Octagon
                 case FighterMode.GetUp:
                     l = r = HandPose.Open; break;            // pushing off the canvas
                 case FighterMode.Victory:
-                    l = r = HandPose.StrikeFist; break;      // fists up
+                    l = r = FollowsFingers ? HandPose.Relaxed : HandPose.StrikeFist; break; // fists up (Build 015: the clip's own hands)
                 case FighterMode.Submission:
                     if (s.HoldAttacker) l = r = HandPose.SubmissionGrip;
                     else
@@ -454,6 +472,15 @@ namespace TBC.Octagon
             Set(1, r, k);
         }
 
+        /// <summary>Build 015: how far a hand's four fingers curl: the mean of their knuckle and middle joints (degrees).</summary>
+        static float Curl(float[] a)
+        {
+            if (a == null || a.Length < 16) return 0;
+            float c = 0;
+            for (int f = 0; f < 4; f++) c += a[4 * f] + a[4 * f + 1];
+            return c / 8f;
+        }
+
         /// <summary>Moves each hand's blend toward its pose and sets its bones and corrective shapes.</summary>
         public void Apply(float dt)
         {
@@ -472,10 +499,16 @@ namespace TBC.Octagon
                     if (sum > 1e-4f) for (int p = 0; p < Count; p++) ws[p] /= sum;
                 }
                 float fist = ws[(int)HandPose.GuardFist] + ws[(int)HandPose.StrikeFist];
+                // Build 015: on a model with finger bones the pose hands over to the clip's fingers as far as it allows (Follow)
+                float follow = 0;
+                if (!Override.HasValue && gloves != null && gloves.ReadFingers(s, clip))
+                    for (int p = 0; p < Count; p++) follow += ws[p] * Follow[p];
+                FollowShare[s] = follow;
                 for (int j = 0; j < angles.Length; j++)
                 {
                     float a = 0;
                     for (int p = 0; p < Count; p++) if (ws[p] > 1e-4f) a += ws[p] * SkinnedHands.Angles[p][j];
+                    if (follow > 1e-4f) a += (clip[j] - a) * follow;
                     angles[j] = a + Profile.offsets[j] + EditOffsets[j];
                 }
                 if (Profile.fistCurl != 0)
@@ -483,9 +516,25 @@ namespace TBC.Octagon
                 SkinnedHands.JointRotations(angles, rig.flex, rig.dorsal, rig.along, rot);
                 for (int b = 1; b < rot.Length; b++) rig.bones[b].localRotation = rot[b];
                 var sh = shown[s];
+                // the corrective shapes go with the bend the hand shows: the clip's share by how far its fingers curl (open, relaxed, fist)
+                for (int p = 0; p < Count; p++) shape[p] = ws[p] * (1f - follow);
+                if (follow > 1e-4f)
+                {
+                    float c = Curl(clip);
+                    if (c <= curlRelaxed)
+                    {
+                        float k = Mathf.Clamp01((c - curlOpen) / Mathf.Max(1f, curlRelaxed - curlOpen));
+                        shape[(int)HandPose.Open] += follow * (1f - k); shape[(int)HandPose.Relaxed] += follow * k;
+                    }
+                    else
+                    {
+                        float k = Mathf.Clamp01((c - curlRelaxed) / Mathf.Max(1f, curlFist - curlRelaxed));
+                        shape[(int)HandPose.Relaxed] += follow * (1f - k); shape[(int)HandPose.GuardFist] += follow * k;
+                    }
+                }
                 for (int p = 0; p < Count; p++)
                 {
-                    float v = ws[p] * 100f;
+                    float v = shape[p] * 100f;
                     if (Mathf.Abs(v - sh[p]) > .25f) { rig.renderer.SetBlendShapeWeight(p, v); sh[p] = v; }
                 }
             }

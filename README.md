@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **014 — Fight Night Broadcast** (current) | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 014)** |
+| **015 — New Models** (current) | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 015)** |
+| 014 — Fight Night Broadcast | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 014) |
 | 013 — Career 2.0 | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 013) |
 | 012 — Ground Game | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 012) |
 | 011 — Damage & Share | `build-011/damage-and-referee` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 011) |
@@ -18,6 +19,33 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 015 — New Models
+Your rebuilt Clepto and TP are in the game with their finger skeletons, and the gloves bend with their fingers. The full list is in `CHANGELOG.md`. No APK or IPA this build.
+- **The new Clepto and TP:** your Meshy models, made phone-sized (40,000 triangles each, 2048 maps) with every bone kept: 59 each, with three in every finger and the thumb.
+- **Gloves that bend with the fingers:** the game's MMA gloves go on their hands and follow the animation's fingers: open hands, relaxed hands, the fingers curling as they stretch or gesture. The guard and the punches keep the game's tight fists, so every punch lands closed.
+- **Your new animations:** a new walk for every walk, an idle for your fighter on the career's create-a-fighter and FACE pages and another in the corner between rounds, the flying knee with an animation of its own, two more head kicks (a roundhouse and a spinning one) and a second head hit in the rotation, and a kip-up off the back. Seven more are in the project for later (`Docs/Animation-Asset-List.md` says why).
+- **All the other animations** play on the new skeletons too, and the ones with finger motion move the gloves' fingers.
+- **Their faces and bodies measured again:** the cuts, bruises and swelling (Build 011) sit on the new faces, and TP's white glasses stay clean when he's cut. How they lie on the mat, the clinch knee, the belt and the kicks were fitted to the new bodies. Clepto's locs hang 7 cm down his back, so when he's on his back they go into the mat.
+- **Feet on the mat:** the walk, the relaxed stand and your idles now stand on the mat on every fighter. They were lifted as high as the bent-knee fight stance, so with straight legs the feet floated: up to 5 cm in your idles and on the walkout.
+- **For your next models:** `Docs/New-Models.md` says what to send (the Meshy zip as it comes, no gloves on the model) and what happens to it.
+- **Version 0.15.0 (15).**
+- **Known:** Clepto's cross on the new TP lands on his face, but the bottom of the glove sinks into TP's raised lead shoulder (6.8 cm; the fight camera doesn't see it). The fix, a trapezius in every fighter's body model, is for the next build.
+
+### First run (Build 015)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-015/new-models`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (Clepto, TP and the 15 new animations).
+3. **Octagon Clash > Open Octagon Clash (Build 015)**, then Play. Behind the main menu, Clepto and TP fight in their new bodies.
+4. In **FIGHT NIGHT**, pick Clepto against TP. Watch the hands in the walkout and in the corner between rounds, where the gloves open and curl with the animation's fingers. Throw head kicks (KICK with LEVEL held) to see the new takes, and rush in (the stick pushed all the way toward your opponent) then KICK for the flying knee. Knock someone down and watch the get-up: about half the time, a fighter with more than 35 health kips up.
+
+Phone builds are made as for Build 005 below, with the `build-015/new-models` branch and `Builds/Build015/`.
+
+Verified for this commit:
+- the whole CI suite in batch mode on Unity 6000.7.0f1, with and without the iPhone 14 Pro Max notch: 367 + 191 checks, and all pass but one, Clepto's cross on TP (the known issue above);
+- this build's labs and the older labs that look at the bodies, the hands and the broadcast, drawn with the phone's render profile and the notch: 231 checks, all passing. They cover the finger skeletons and the gloves on them, the new clips, each take of the head kick, the walk and the feet on the mat, lying on the back, the face marks, the ground game, the referee and the doctor;
+- the robot playing the finished game by touch in a project copy, with nothing else running: 262 checks, no errors, no T-poses and no jumps, through the walkouts and face-offs, a fight to the finish with the referee raising the winner's hand and HIGHLIGHTS, a title fight with a round break, a watched fight, the submission class, training, a career's first fight and five fights in a row. 15 frames took over 70 ms, most as a screen came up (the longest 535 ms, the results), against 158 in Build 014's run, which had a compile beside it.
+
+Not verified: interactive Play on your machine, and anything on a phone (there is no APK or IPA in this build).
 
 ## Build 014 — Fight Night Broadcast
 The last of the three builds you approved for 012 to 014: a fight night that plays like a broadcast, with your ideas for the referee and the doctor in it. No APK or IPA was handed over: you'll decide whether the phone test comes before Phase 1 or after it. The full list is in `CHANGELOG.md`.

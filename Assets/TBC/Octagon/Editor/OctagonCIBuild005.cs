@@ -66,6 +66,27 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------------ fixes before the first phone test
+        /// <summary>Build 015: a bone's name as a Mixamo rig has it (these checks were written for those), through the model's humanoid map.
+        /// The rebuilt fighters' bones carry Unity's own names (Chest, LeftUpperArm, LeftLowerArm, Left Index Proximal...).</summary>
+        static string MixamoName(string bone, Dictionary<string, string> human)
+        {
+            if (human == null || !human.TryGetValue(bone, out var h)) return bone;
+            if (h == "Chest") return "Spine1";
+            if (h == "UpperChest") return "Spine2";
+            string side = h.StartsWith("Left") ? "Left" : h.StartsWith("Right") ? "Right" : "";
+            string r = h.Substring(side.Length).Replace(" ", "");
+            switch (r)
+            {
+                case "UpperArm": return side + "Arm";
+                case "LowerArm": return side + "ForeArm";
+                case "UpperLeg": return side + "UpLeg";
+                case "LowerLeg": return side + "Leg";
+                case "Toes": return side + "ToeBase";
+            }
+            if (r.StartsWith("Thumb") || r.StartsWith("Index") || r.StartsWith("Middle") || r.StartsWith("Ring") || r.StartsWith("Little")) return side + "Hand" + r;
+            return side + r;
+        }
+
         static bool IsArmBone(string name)
         {
             int c = name.LastIndexOf(':');
@@ -100,16 +121,23 @@ namespace TBC.Octagon.Editor
                     var smr = go != null ? go.GetComponentInChildren<SkinnedMeshRenderer>() : null;
                     if (smr == null || smr.sharedMesh == null) continue;
                     var mesh = smr.sharedMesh; var bones = smr.bones; var bind = mesh.bindposes;
-                    int hips = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Hips"));
-                    int spine1 = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Spine1"));
-                    int head = Array.FindIndex(bones, b => b != null && b.name.EndsWith("Head"));
+                    Dictionary<string, string> human = null;
+                    if (AssetImporter.GetAtPath(path) is ModelImporter mi && mi.animationType == ModelImporterAnimationType.Human)
+                    {
+                        human = new Dictionary<string, string>();
+                        foreach (var hb in mi.humanDescription.human) human[hb.boneName] = hb.humanName;
+                    }
+                    string Named(Transform b) => b == null ? "" : MixamoName(b.name, human);
+                    int hips = Array.FindIndex(bones, b => b != null && Named(b).EndsWith("Hips"));
+                    int spine1 = Array.FindIndex(bones, b => b != null && Named(b).EndsWith("Spine1"));
+                    int head = Array.FindIndex(bones, b => b != null && Named(b).EndsWith("Head"));
                     if (hips < 0 || spine1 < 0 || head < 0) { Fail($"fighter rig missing hips/spine/head: {path}"); continue; }
                     Vector3 At(int i) => bind[i].inverse.MultiplyPoint3x4(Vector3.zero);
                     Vector3 up = (At(head) - At(hips)).normalized; float top = Vector3.Dot(At(spine1), up);
                     var arm = new bool[bones.Length];
-                    for (int i = 0; i < bones.Length; i++) arm[i] = bones[i] != null && IsArmBone(bones[i].name);
+                    for (int i = 0; i < bones.Length; i++) arm[i] = bones[i] != null && IsArmBone(Named(bones[i]));
                     var part = new (int part, int side)[bones.Length];
-                    for (int i = 0; i < bones.Length; i++) part[i] = bones[i] != null ? ArmPart(bones[i].name) : (0, 0);
+                    for (int i = 0; i < bones.Length; i++) part[i] = bones[i] != null ? ArmPart(Named(bones[i])) : (0, 0);
                     var verts = mesh.vertices; var w = mesh.boneWeights;
                     int n = 0, nh = 0;
                     for (int v = 0; v < verts.Length; v++)

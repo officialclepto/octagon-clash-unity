@@ -504,13 +504,16 @@ namespace TBC.Octagon.Editor
                 {
                     var s0 = SkinHeights(dir.DebugView(0)); var s1 = SkinHeights(dir.DebugView(1));
                     var (over, where) = Overlap012(dir);
-                    float lo0 = s0.Values.Min(), lo1 = s1.Values.Min();
+                    // Build 015: Clepto's locs hang below his back and are skinned to his chest: under him they count as back (LocsUnder015)
+                    float locs0 = LocsUnder015(roster[ia].model), locs1 = LocsUnder015(roster[ib].model);
+                    float Lifted(KeyValuePair<string, float> e, float locs) => e.Value + (e.Key == "back" ? locs : 0f);
+                    float lo0 = s0.Min(e => Lifted(e, locs0)), lo1 = s1.Min(e => Lifted(e, locs1));
                     string Low(Dictionary<string, float> h) { var e = h.OrderBy(x => x.Value).First(); return $"{e.Key} {e.Value * 100:0.0}"; }
                     string Cm(Dictionary<string, float> h, params string[] parts) => string.Join(" ", parts.Where(h.ContainsKey).Select(p => $"{p} {h[p] * 100:0.0}"));
                     notes[scene].Add($"{pair}: lowest skin {roster[ia].id} {Low(s0)} cm, {roster[ib].id} {Low(s1)} cm; overlap {over * 100:0.0} cm ({where}); under: {Cm(s1, "back", "hips", "head", "feet")}; on top: {Cm(s0, "shins", "feet", "hips")}");
-                    foreach (var (who, skin) in new[] { (roster[ia].id, s0), (roster[ib].id, s1) })
+                    foreach (var (who, skin, locs) in new[] { (roster[ia].id, s0, locs0), (roster[ib].id, s1, locs1) })
                         foreach (var e in skin)
-                            if (e.Value < (e.Key == "shins" ? -.05f : -.035f)) bad[scene].Add($"{pair}: {who}'s {e.Key} {e.Value * -100:0.0} cm into the mat");
+                            if (Lifted(e, locs) < (e.Key == "shins" ? -.05f : -.035f)) bad[scene].Add($"{pair}: {who}'s {e.Key} {e.Value * -100:0.0} cm into the mat");
                     if (mat && Mathf.Max(lo0, lo1) > .05f) bad[scene].Add($"{pair}: {(lo0 > lo1 ? roster[ia].id : roster[ib].id)} {Mathf.Max(lo0, lo1) * 100:0.0} cm over the mat");
                     if (over > .06f) bad[scene].Add($"{pair}: {over * 100:0.0} cm through each other ({where})");
                     var d = deep[scene]; deep[scene] = (Mathf.Min(d.lo, Mathf.Min(lo0, lo1)), Mathf.Max(d.hi, Mathf.Max(lo0, lo1)), Mathf.Max(d.over, over));

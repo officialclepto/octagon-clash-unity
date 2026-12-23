@@ -42,6 +42,38 @@ namespace TBC.Octagon
         public FaceMarks Of(string body) => bodies.Find(b => b.body == body);
     }
 
+    /// <summary>Build 015: the vertices of a body's model that sit on its face but are not skin (the rebuilt TP's glasses). The face layer
+    /// leaves them out, so cuts and blood are not painted on them and the swelling does not bend them. The facemarks015 lab finds them in
+    /// the albedo; the list is only used while the model has the vertex count it was found on.</summary>
+    [Serializable]
+    public sealed class FaceKeepOut
+    {
+        public string body;
+        public int vertices;
+        public string off;     // vertex numbers and runs of them: "12,15-19"
+        [NonSerialized] List<int> list;
+
+        public List<int> Indices()
+        {
+            if (list != null) return list;
+            list = new List<int>();
+            foreach (var part in (off ?? "").Split(','))
+            {
+                int dash = part.IndexOf('-');
+                if (dash > 0 && int.TryParse(part.Substring(0, dash), out int a) && int.TryParse(part.Substring(dash + 1), out int b)) { for (int v = a; v <= b; v++) list.Add(v); }
+                else if (int.TryParse(part, out int one)) list.Add(one);
+            }
+            return list;
+        }
+    }
+
+    [Serializable]
+    public sealed class FaceKeepOutSet
+    {
+        public List<FaceKeepOut> bodies = new List<FaceKeepOut>();
+        public FaceKeepOut Of(string body) => bodies.Find(b => b.body == body);
+    }
+
     /// <summary>Build 011: mesh space to a body's face frame (see <see cref="FaceMarks"/>).</summary>
     public struct FaceFrame
     {
@@ -118,6 +150,25 @@ namespace TBC.Octagon
         public static void UseMarks(FaceMarkSet set)
         {
             markSet = set;
+            for (int i = shapes.Count - 1; i >= 0; i--) if (shapes[i].users == 0) { Kill(shapes[i].mesh); shapes.RemoveAt(i); }
+        }
+
+        static FaceKeepOutSet keepOut;
+        /// <summary>Build 015: what is on each face but not skin (Resources/Octagon/Look/FaceKeepOut.json).</summary>
+        public static FaceKeepOutSet KeepOut
+        {
+            get
+            {
+                if (keepOut != null) return keepOut;
+                var ta = Resources.Load<TextAsset>("Octagon/Look/FaceKeepOut");
+                try { keepOut = ta != null ? JsonUtility.FromJson<FaceKeepOutSet>(ta.text) : null; } catch (Exception) { keepOut = null; }
+                return keepOut ??= new FaceKeepOutSet();
+            }
+        }
+        /// <summary>The lab: a new keep-out list, used from the next face that is made (like <see cref="UseMarks"/>).</summary>
+        public static void UseKeepOut(FaceKeepOutSet set)
+        {
+            keepOut = set;
             for (int i = shapes.Count - 1; i >= 0; i--) if (shapes[i].users == 0) { Kill(shapes[i].mesh); shapes.RemoveAt(i); }
         }
 
@@ -369,6 +420,9 @@ namespace TBC.Octagon
                 // bone carries a third of the nose and the mouth, the neck the rest)
                 inFace[i] = onHead[i] >= .1f && p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y && p.z > zMin;
             }
+            // Build 015: what sits on the face but is not skin (TP's glasses) stays out: nothing painted on it, and it doesn't swell
+            var keep = KeepOut.Of(body);
+            if (keep != null && keep.vertices == n) foreach (int v in keep.Indices()) if (v >= 0 && v < n) inFace[v] = false;
             var layerTris = new List<int>(4096);
             int subs = src.subMeshCount;
             for (int sm = 0; sm < subs; sm++)

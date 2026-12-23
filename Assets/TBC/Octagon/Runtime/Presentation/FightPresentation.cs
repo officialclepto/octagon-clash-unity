@@ -547,6 +547,8 @@ namespace TBC.Octagon
             keys[n++] = s.pos - axis * stance + Vector3.up * .03f;
             // Build 009: the legs of a fighter who is taken down swing out toward the camera, which now stands closer and higher: a foot touched the lower edge
             if (s.mode == FighterMode.Takedown) keys[n++] = s.pos + CombatGeometry.Flat(toCam).normalized * .5f + Vector3.up * .03f;
+            // Build 015: so do the legs of the kip-up (AnimatedFighterRig.KipUpClip) before the fighter lands on their feet
+            else if (s.mode == FighterMode.GetUp) keys[n++] = s.pos + CombatGeometry.Flat(toCam).normalized * .5f + Vector3.up * .03f;
         }
 
         /// <summary>The lens (degrees) that just keeps both fighters in the picture from this place, up to its edges.</summary>

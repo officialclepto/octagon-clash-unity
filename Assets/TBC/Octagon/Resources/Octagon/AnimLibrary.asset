@@ -20,9 +20,9 @@ MonoBehaviour:
     loop: 0
     effector: 1
     start: 0.95
-    impact: 1.2666667
+    impact: 1.2833333
     end: 1.7166667
-    reach: 0.13578911
+    reach: 0.14944805
     leftLead: 1
     groundPace: 0
   - name: Boxing
@@ -36,17 +36,17 @@ MonoBehaviour:
     end: 2.2
     reach: 0
     leftLead: 1
-    groundPace: 0.000000005771073
+    groundPace: 0.0030110253
   - name: Breathing_Idle
     clip: {fileID: -203655887218126122, guid: ce5f42ccb72963047bb8e6a8433f93a4, type: 3}
     mirror: {fileID: 4061839508520268033, guid: ce5f42ccb72963047bb8e6a8433f93a4, type: 3}
     length: 9.933333
     loop: 1
-    effector: 3
-    start: 1.35
-    impact: 3.45
-    end: 4.7833333
-    reach: 0.27673632
+    effector: 0
+    start: 0
+    impact: 4.9666667
+    end: 9.933333
+    reach: 0
     leftLead: 0
     groundPace: 0
   - name: Center_Block
@@ -56,9 +56,9 @@ MonoBehaviour:
     loop: 0
     effector: 1
     start: 0.15
-    impact: 0.43333334
+    impact: 0.45
     end: 0.98333335
-    reach: 0.4991056
+    reach: 0.54525244
     leftLead: 1
     groundPace: 0
   - name: Cheering
@@ -70,9 +70,9 @@ MonoBehaviour:
     start: 0.06666667
     impact: 1.05
     end: 1.6333333
-    reach: 0.12107044
+    reach: 0.13201
     leftLead: 1
-    groundPace: 0
+    groundPace: 0.0000000020535342
   - name: Clinch_Elbow
     clip: {fileID: -203655887218126122, guid: d6073d6a24556784fa3bf7421cc36e46, type: 3}
     mirror: {fileID: 4061839508520268033, guid: d6073d6a24556784fa3bf7421cc36e46, type: 3}
@@ -81,8 +81,8 @@ MonoBehaviour:
     effector: 1
     start: 0.51666665
     impact: 0.78333336
-    end: 1.25
-    reach: 0.33236983
+    end: 1.2666667
+    reach: 0.33338225
     leftLead: 1
     groundPace: 0
   - name: Clinch_Knee
@@ -91,10 +91,10 @@ MonoBehaviour:
     length: 2.266667
     loop: 0
     effector: 4
-    start: 0.46666667
+    start: 0.45
     impact: 0.75
     end: 1.15
-    reach: 0.64486116
+    reach: 0.555394
     leftLead: 1
     groundPace: 0
   - name: Cross_Punch
@@ -103,10 +103,10 @@ MonoBehaviour:
     length: 2
     loop: 0
     effector: 2
-    start: 0.4
+    start: 0.38333333
     impact: 1.1333333
-    end: 1.3833333
-    reach: 0.6472029
+    end: 1.4
+    reach: 0.623475
     leftLead: 1
     groundPace: 0
   - name: Crouch_To_Stand
@@ -116,9 +116,9 @@ MonoBehaviour:
     loop: 0
     effector: 3
     start: 0.8833333
-    impact: 2.1833334
+    impact: 2.2
     end: 3.3333335
-    reach: 0.06322058
+    reach: 0.06567657
     leftLead: 1
     groundPace: 0
   - name: Dizzy_Idle
@@ -127,22 +127,46 @@ MonoBehaviour:
     length: 4.266667
     loop: 1
     effector: 3
-    start: 2.0166667
+    start: 2.0333333
     impact: 3.2833333
     end: 3.8666666
-    reach: 0.18097906
+    reach: 0.17446879
     leftLead: 1
-    groundPace: 0.0000000036133616
+    groundPace: 0.0000000044199115
+  - name: Downed_Roll
+    clip: {fileID: -623603649343465320, guid: 67882b9177e0e3c45968be3fc0754bea, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 67882b9177e0e3c45968be3fc0754bea, type: 3}
+    length: 3.966667
+    loop: 0
+    effector: 1
+    start: 2.1333334
+    impact: 3.0333333
+    end: 3.5
+    reach: 0.2660363
+    leftLead: 0
+    groundPace: 0
+  - name: Duck_Under
+    clip: {fileID: -623603649343465320, guid: 2ddefa577b0fdb1419d3d85a8ced477f, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 2ddefa577b0fdb1419d3d85a8ced477f, type: 3}
+    length: 1.4000001
+    loop: 0
+    effector: 2
+    start: 0.16666667
+    impact: 0.46666667
+    end: 1.05
+    reach: 0.36283064
+    leftLead: 1
+    groundPace: 0
   - name: Elbow_Punch
     clip: {fileID: -203655887218126122, guid: 1568c482b07332b41812d53774ef41bb, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 1568c482b07332b41812d53774ef41bb, type: 3}
     length: 1.7333335
     loop: 0
     effector: 1
-    start: 0.16666667
-    impact: 0.6166667
+    start: 0.15
+    impact: 0.53333336
     end: 1.2833333
-    reach: 0.12744504
+    reach: 0.10443179
     leftLead: 1
     groundPace: 0
   - name: Elbow_Punching
@@ -154,9 +178,9 @@ MonoBehaviour:
     start: 0.23333333
     impact: 0.78333336
     end: 1.45
-    reach: 0.19165188
+    reach: 0.14889187
     leftLead: 1
-    groundPace: 0.000000004848681
+    groundPace: 0.012840875
   - name: Fight_Idle
     clip: {fileID: -203655887218126122, guid: 6a19983a7d2e7f94c889bd55e601a32c, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 6a19983a7d2e7f94c889bd55e601a32c, type: 3}
@@ -168,7 +192,19 @@ MonoBehaviour:
     end: 2.3666668
     reach: 0
     leftLead: 1
-    groundPace: -0.000004976871
+    groundPace: -0.000004420829
+  - name: Flying_Knee
+    clip: {fileID: -623603649343465320, guid: b048768976186b743bae80a53ccec6fb, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: b048768976186b743bae80a53ccec6fb, type: 3}
+    length: 1.5000001
+    loop: 0
+    effector: 5
+    start: 0
+    impact: 0.27
+    end: 0.95
+    reach: 0.43482828
+    leftLead: 1
+    groundPace: 0
   - name: Getting_Up
     clip: {fileID: -203655887218126122, guid: 04b782f05f7a0f5409a2b33da5dd5f0b, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 04b782f05f7a0f5409a2b33da5dd5f0b, type: 3}
@@ -178,7 +214,7 @@ MonoBehaviour:
     start: 0.28333333
     impact: 1.6166667
     end: 2.7
-    reach: 0.38635737
+    reach: 0.34922445
     leftLead: 0
     groundPace: 0
   - name: Head_Hit
@@ -189,8 +225,20 @@ MonoBehaviour:
     effector: 1
     start: 0.11666667
     impact: 0.73333335
-    end: 1.2166667
-    reach: 0.41654533
+    end: 1.2333333
+    reach: 0.4254072
+    leftLead: 1
+    groundPace: 0
+  - name: Head_Hit__2
+    clip: {fileID: -623603649343465320, guid: f18a5499b852e90499510076b76fa9b2, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: f18a5499b852e90499510076b76fa9b2, type: 3}
+    length: 1.4333334
+    loop: 0
+    effector: 1
+    start: 0.06666667
+    impact: 0.28333333
+    end: 0.65
+    reach: 0.43985015
     leftLead: 1
     groundPace: 0
   - name: Hit_To_Body
@@ -201,8 +249,8 @@ MonoBehaviour:
     effector: 1
     start: 0.16666667
     impact: 0.6333333
-    end: 1.1666666
-    reach: 0.44877192
+    end: 1.1833333
+    reach: 0.46652398
     leftLead: 1
     groundPace: 0
   - name: Hook
@@ -213,10 +261,34 @@ MonoBehaviour:
     effector: 1
     start: 0.15
     impact: 0.76666665
-    end: 1.3
-    reach: 0.36004284
+    end: 1.3166667
+    reach: 0.38324824
     leftLead: 1
     groundPace: 0
+  - name: Idle_Casual
+    clip: {fileID: -623603649343465320, guid: 7895a4045f7c7d44ca604e37de709146, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 7895a4045f7c7d44ca604e37de709146, type: 3}
+    length: 10.566668
+    loop: 1
+    effector: 4
+    start: 4.616667
+    impact: 5.3
+    end: 7.3166666
+    reach: 0.5372297
+    leftLead: 0
+    groundPace: 0.0022703938
+  - name: Idle_Gesture
+    clip: {fileID: -623603649343465320, guid: ec545b06340f54947a49a15459fa68bf, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: ec545b06340f54947a49a15459fa68bf, type: 3}
+    length: 8.866667
+    loop: 1
+    effector: 2
+    start: 0.23333333
+    impact: 1.5333333
+    end: 5.4
+    reach: 0.29847988
+    leftLead: 1
+    groundPace: 9.514967e-10
   - name: Jab_Cross
     clip: {fileID: -203655887218126122, guid: 344a693f02cda9b428e7ad4c1e4e8cce, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 344a693f02cda9b428e7ad4c1e4e8cce, type: 3}
@@ -225,8 +297,32 @@ MonoBehaviour:
     effector: 2
     start: 0.5833333
     impact: 0.7
-    end: 1.1
-    reach: 0.57968694
+    end: 1.1666666
+    reach: 0.5528621
+    leftLead: 1
+    groundPace: 0
+  - name: Jumping_Head_Kick
+    clip: {fileID: -623603649343465320, guid: c94291b3520e5084cb9c42ab71c7552f, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: c94291b3520e5084cb9c42ab71c7552f, type: 3}
+    length: 2.2
+    loop: 0
+    effector: 4
+    start: 0.65
+    impact: 0.93333334
+    end: 1.25
+    reach: 0.75808275
+    leftLead: 1
+    groundPace: 0
+  - name: Kip_Up
+    clip: {fileID: -623603649343465320, guid: d6d4c67143163d74d92c6edc4fee89d5, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: d6d4c67143163d74d92c6edc4fee89d5, type: 3}
+    length: 2.0333335
+    loop: 0
+    effector: 1
+    start: 0.2
+    impact: 1.6166667
+    end: 2.0333335
+    reach: 0.46981624
     leftLead: 1
     groundPace: 0
   - name: Knee_Kick_Lead
@@ -238,7 +334,7 @@ MonoBehaviour:
     start: 0.53333336
     impact: 0.8833333
     end: 1.3833333
-    reach: 0.59809923
+    reach: 0.52763075
     leftLead: 1
     groundPace: 0
   - name: Knocked_Down
@@ -247,10 +343,10 @@ MonoBehaviour:
     length: 2.8000002
     loop: 0
     effector: 4
-    start: 0.46666667
-    impact: 1.15
+    start: 0.48333332
+    impact: 1.1333333
     end: 2.8000002
-    reach: 0.88509727
+    reach: 0.78112924
     leftLead: 1
     groundPace: 0
   - name: Knocked_Out
@@ -259,10 +355,10 @@ MonoBehaviour:
     length: 4.9333334
     loop: 0
     effector: 4
-    start: 1.2333333
+    start: 1.2166667
     impact: 2.25
     end: 4.9333334
-    reach: 0.9991967
+    reach: 0.8773619
     leftLead: 1
     groundPace: 0
   - name: Lead_Jab
@@ -272,9 +368,9 @@ MonoBehaviour:
     loop: 0
     effector: 1
     start: 0.16666667
-    impact: 0.45
+    impact: 0.46666667
     end: 0.98333335
-    reach: 0.7525444
+    reach: 0.7386592
     leftLead: 1
     groundPace: 0
   - name: Left_Block
@@ -284,9 +380,9 @@ MonoBehaviour:
     loop: 0
     effector: 1
     start: 0.15
-    impact: 0.51666665
-    end: 1.1666666
-    reach: 0.17162155
+    impact: 0.53333336
+    end: 1.1833333
+    reach: 0.22230811
     leftLead: 1
     groundPace: 0
   - name: Leg_Sweep
@@ -296,9 +392,9 @@ MonoBehaviour:
     loop: 0
     effector: 4
     start: 0.75
-    impact: 1
+    impact: 1.0166667
     end: 1.3
-    reach: 0.63086325
+    reach: 0.567992
     leftLead: 1
     groundPace: 0
   - name: Livershot_Knockdown
@@ -306,11 +402,11 @@ MonoBehaviour:
     mirror: {fileID: 4061839508520268033, guid: df5647052654aa844892acfc829d3693, type: 3}
     length: 2.8000002
     loop: 0
-    effector: 3
-    start: 0.15
-    impact: 0.8333333
-    end: 2.3166666
-    reach: 0.74860877
+    effector: 2
+    start: 0.23333333
+    impact: 0.68333334
+    end: 2.1833334
+    reach: 0.4510229
     leftLead: 1
     groundPace: 0
   - name: Mma_Idle
@@ -324,7 +420,7 @@ MonoBehaviour:
     end: 5.0000005
     reach: 0
     leftLead: 1
-    groundPace: -7.2309597e-10
+    groundPace: 0.0000000032645056
   - name: Mma_Kick
     clip: {fileID: -203655887218126122, guid: f0862b89033114a4bb1e621b983d9e86, type: 3}
     mirror: {fileID: 4061839508520268033, guid: f0862b89033114a4bb1e621b983d9e86, type: 3}
@@ -333,8 +429,8 @@ MonoBehaviour:
     effector: 4
     start: 0.41666666
     impact: 0.6166667
-    end: 1.0333333
-    reach: 1.0123193
+    end: 1.0166667
+    reach: 0.88243484
     leftLead: 1
     groundPace: 0
   - name: Mma_Kick_2
@@ -346,7 +442,19 @@ MonoBehaviour:
     start: 0.3
     impact: 0.56666666
     end: 1.0833334
-    reach: 0.85747236
+    reach: 0.75071716
+    leftLead: 1
+    groundPace: 0
+  - name: Ready_Stance
+    clip: {fileID: -623603649343465320, guid: 8aee6e8474015f64d98f868127c90006, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 8aee6e8474015f64d98f868127c90006, type: 3}
+    length: 1.9666668
+    loop: 1
+    effector: 0
+    start: 0
+    impact: 0.9833334
+    end: 1.9666668
+    reach: 0
     leftLead: 1
     groundPace: 0
   - name: Roundhouse_Kick
@@ -358,7 +466,43 @@ MonoBehaviour:
     start: 0.8333333
     impact: 1.0833334
     end: 1.4
-    reach: 1.0075204
+    reach: 0.8804898
+    leftLead: 1
+    groundPace: 0
+  - name: Roundhouse_Kick__2
+    clip: {fileID: -623603649343465320, guid: f2a754455d64b9b44933a285c1bbd705, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: f2a754455d64b9b44933a285c1bbd705, type: 3}
+    length: 1.4333334
+    loop: 0
+    effector: 4
+    start: 0.3
+    impact: 0.6
+    end: 1.0333333
+    reach: 0.7662086
+    leftLead: 1
+    groundPace: 0
+  - name: Roundhouse_Kick__spin
+    clip: {fileID: -623603649343465320, guid: 4fcd321c539c3a94d8fbae07c1a7d790, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 4fcd321c539c3a94d8fbae07c1a7d790, type: 3}
+    length: 1.3000001
+    loop: 0
+    effector: 3
+    start: 0.2
+    impact: 0.48333332
+    end: 1.1333333
+    reach: 0.7349606
+    leftLead: 0
+    groundPace: 0
+  - name: Shadow_Punch
+    clip: {fileID: -623603649343465320, guid: 1a4e6dd17a109ab4fb769129c8fcf604, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 1a4e6dd17a109ab4fb769129c8fcf604, type: 3}
+    length: 1.1333334
+    loop: 0
+    effector: 1
+    start: 0.11666667
+    impact: 0.6166667
+    end: 1.05
+    reach: 0.39118782
     leftLead: 1
     groundPace: 0
   - name: Standing
@@ -367,12 +511,12 @@ MonoBehaviour:
     length: 3.8333335
     loop: 1
     effector: 3
-    start: 0.65
+    start: 0.6666667
     impact: 2.55
     end: 3.8333335
-    reach: 0.28490102
+    reach: 0.2727452
     leftLead: 1
-    groundPace: -0.0816867
+    groundPace: -0.06782799
   - name: Step_Backward
     clip: {fileID: -203655887218126122, guid: 41b2bf2d169ffbb419a825da22b0284e, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 41b2bf2d169ffbb419a825da22b0284e, type: 3}
@@ -382,9 +526,9 @@ MonoBehaviour:
     start: 0.083333336
     impact: 0.53333336
     end: 0.78333336
-    reach: 0.6744873
+    reach: 0.58919835
     leftLead: 1
-    groundPace: -0.41280755
+    groundPace: -0.46951905
   - name: Step_Forward
     clip: {fileID: -203655887218126122, guid: 9edc10df23733094aa3de6037221b04f, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 9edc10df23733094aa3de6037221b04f, type: 3}
@@ -394,9 +538,9 @@ MonoBehaviour:
     start: 0.13333334
     impact: 0.68333334
     end: 0.95
-    reach: 0.6399661
+    reach: 0.5700085
     leftLead: 1
-    groundPace: 0.38330007
+    groundPace: 0.2705421
   - name: Step_Left
     clip: {fileID: -203655887218126122, guid: bc6c1a8d0d222364e9111f0cd5e8e26a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: bc6c1a8d0d222364e9111f0cd5e8e26a, type: 3}
@@ -405,10 +549,22 @@ MonoBehaviour:
     effector: 4
     start: 0.06666667
     impact: 0.46666667
-    end: 0.75
-    reach: 0.4835056
+    end: 0.73333335
+    reach: 0.4258125
     leftLead: 1
-    groundPace: 0.033827618
+    groundPace: 0.02500656
+  - name: Step_Punch
+    clip: {fileID: -623603649343465320, guid: 08234be6a28276d449a18d5622db0773, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: 08234be6a28276d449a18d5622db0773, type: 3}
+    length: 1.7333335
+    loop: 0
+    effector: 1
+    start: 0.28333333
+    impact: 0.48333332
+    end: 0.9166667
+    reach: 0.74651617
+    leftLead: 1
+    groundPace: 0
   - name: Step_Right
     clip: {fileID: -203655887218126122, guid: d73d85a7c5d7a164da459ed1d0a11cd2, type: 3}
     mirror: {fileID: 4061839508520268033, guid: d73d85a7c5d7a164da459ed1d0a11cd2, type: 3}
@@ -418,31 +574,31 @@ MonoBehaviour:
     start: 0.06666667
     impact: 0.38333333
     end: 0.81666666
-    reach: 0.45973906
+    reach: 0.4019731
     leftLead: 1
-    groundPace: -0.005507496
+    groundPace: 0.0005461667
   - name: Stunned
     clip: {fileID: -203655887218126122, guid: 8742b7b32461bc84ca0a4e2741ac175a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 8742b7b32461bc84ca0a4e2741ac175a, type: 3}
     length: 2.1333334
     loop: 1
     effector: 4
-    start: 0.16666667
+    start: 0.18333334
     impact: 1.3333334
     end: 2.1333334
-    reach: 0.7419603
+    reach: 0.66342825
     leftLead: 1
-    groundPace: -0.208183
+    groundPace: 0.016020842
   - name: Sweep_Fall
     clip: {fileID: -203655887218126122, guid: 6d812d5c834042d4f92d8c3f19c740f7, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 6d812d5c834042d4f92d8c3f19c740f7, type: 3}
     length: 2.5000002
     loop: 0
     effector: 4
-    start: 0.85
+    start: 0.8333333
     impact: 1.3166667
     end: 2.5000002
-    reach: 0.05133778
+    reach: 0.05945802
     leftLead: 1
     groundPace: 0
   - name: Takedown_Attacker
@@ -454,7 +610,7 @@ MonoBehaviour:
     start: 0.51666665
     impact: 1.95
     end: 7.2333336
-    reach: 0.96827656
+    reach: 0.85316086
     leftLead: 1
     groundPace: 0
   - name: Takedown_Victim
@@ -463,10 +619,10 @@ MonoBehaviour:
     length: 3.5000002
     loop: 0
     effector: 4
-    start: 0.81666666
-    impact: 1.8666667
+    start: 0.8
+    impact: 1.85
     end: 3.5000002
-    reach: 0.6091348
+    reach: 0.5336964
     leftLead: 1
     groundPace: 0
   - name: Taunt
@@ -478,7 +634,7 @@ MonoBehaviour:
     start: 0.46666667
     impact: 1.9
     end: 2.3666666
-    reach: 0.29282972
+    reach: 0.29413337
     leftLead: 1
     groundPace: 0
   - name: Taunt_2
@@ -487,10 +643,10 @@ MonoBehaviour:
     length: 3.8666668
     loop: 0
     effector: 1
-    start: 0.81666666
-    impact: 1.1666666
+    start: 0.8333333
+    impact: 1.15
     end: 2.7666667
-    reach: 0.5591703
+    reach: 0.5626818
     leftLead: 1
     groundPace: 0
   - name: Uppercut
@@ -501,8 +657,8 @@ MonoBehaviour:
     effector: 1
     start: 0.41666666
     impact: 0.56666666
-    end: 1.1666666
-    reach: 0.10105455
+    end: 1.1833333
+    reach: 0.09816246
     leftLead: 1
     groundPace: 0
   - name: Victory
@@ -514,8 +670,20 @@ MonoBehaviour:
     start: 0.5
     impact: 3.05
     end: 3.5166667
-    reach: 0.15043007
+    reach: 0.127067
     leftLead: 0
+    groundPace: 0
+  - name: Victory__2
+    clip: {fileID: -623603649343465320, guid: beed52a7045a9f743a5cbd52d121b24e, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: beed52a7045a9f743a5cbd52d121b24e, type: 3}
+    length: 10.366667
+    loop: 0
+    effector: 2
+    start: 0.78333336
+    impact: 4.883333
+    end: 8.866667
+    reach: 0.34457082
+    leftLead: 1
     groundPace: 0
   - name: Walk_Forward
     clip: {fileID: -623603649343465320, guid: d8b38587a6f607844a8afe639e3a69f6, type: 3}
@@ -526,21 +694,33 @@ MonoBehaviour:
     start: 0.033333335
     impact: 0.78333336
     end: 1.0333334
-    reach: 0.5333723
+    reach: 0.47154456
     leftLead: 0
-    groundPace: 1.6319681
+    groundPace: 1.6535999
+  - name: Walk_Stride
+    clip: {fileID: -623603649343465320, guid: f936c6546cac9e5459e7109f6ff515a3, type: 3}
+    mirror: {fileID: -1609281748187839663, guid: f936c6546cac9e5459e7109f6ff515a3, type: 3}
+    length: 1.0333334
+    loop: 1
+    effector: 3
+    start: 0.033333335
+    impact: 0.21666667
+    end: 1.0333333
+    reach: 0.4013759
+    leftLead: 0
+    groundPace: 1.6432228
   - name: Walking
     clip: {fileID: -203655887218126122, guid: 1d02b0f0ad913db4280926f81220ae15, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 1d02b0f0ad913db4280926f81220ae15, type: 3}
     length: 1.0333334
     loop: 1
-    effector: 4
-    start: 0.18333334
-    impact: 0.56666666
-    end: 0.93333334
-    reach: 0.2813986
+    effector: 0
+    start: 0
+    impact: 0.5166667
+    end: 1.0333334
+    reach: 0
     leftLead: 1
-    groundPace: -0.0022020726
+    groundPace: 0.000000018905554
   - name: Walking_Backwards
     clip: {fileID: -203655887218126122, guid: 0829668a30863f547aee38a7881eec1a, type: 3}
     mirror: {fileID: 4061839508520268033, guid: 0829668a30863f547aee38a7881eec1a, type: 3}
@@ -550,9 +730,9 @@ MonoBehaviour:
     start: 0.06666667
     impact: 0.5
     end: 0.78333336
-    reach: 0.5212897
+    reach: 0.44713706
     leftLead: 1
-    groundPace: -0.5221443
+    groundPace: -0.32883212
   - name: Waving
     clip: {fileID: -203655887218126122, guid: ed294d55dfb929e45afdad0fd6ebfd01, type: 3}
     mirror: {fileID: 4061839508520268033, guid: ed294d55dfb929e45afdad0fd6ebfd01, type: 3}
@@ -560,11 +740,11 @@ MonoBehaviour:
     loop: 1
     effector: 2
     start: 0.3
-    impact: 0.81666666
+    impact: 0.8
     end: 2.6
-    reach: 0.2957749
+    reach: 0.26819435
     leftLead: 0
-    groundPace: 4.295761e-10
+    groundPace: 0.0000000012537367
   characters:
   - key: ben
     prefab: {fileID: 4780690479729199945, guid: e16078b595924da4981dc7b597842676, type: 3}
@@ -589,7 +769,7 @@ MonoBehaviour:
     height: 1.9
   - key: clepto
     prefab: {fileID: 2103519730555466202, guid: d95f7727522799249baf6203383f7aa0, type: 3}
-    height: 1.9000003
+    height: 1.8001199
   - key: courtney
     prefab: {fileID: 3014277392397403719, guid: 71b9a29a21a688e4ebe27c94e04526bc, type: 3}
     height: 1.9000002
@@ -610,6 +790,6 @@ MonoBehaviour:
     height: 1.9000001
   - key: tp
     prefab: {fileID: 1067277492474384484, guid: 34ef87e9f5acb874bb3850b462c4e3e2, type: 3}
-    height: 1.9000006
+    height: 1.7999732
   belt: {fileID: 7914147974551736783, guid: ab551fb6aea639c4287b5e2e01cb2a6b, type: 3}
-  buildNote: "Built 2026-12-18 04:57 \xB7 16 fighters \xB7 46 clips"
+  buildNote: "Built 2026-12-22 22:27 \xB7 15 fighters \xB7 61 clips"

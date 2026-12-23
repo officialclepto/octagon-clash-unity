@@ -219,7 +219,7 @@ namespace TBC.Octagon
             view[1].pos = view[0].Forward * 2.4f; view[1].yaw = view[0].yaw + Mathf.PI;
             views[1].SetHidden(true);
             views[0].SetHidden(wears == "");
-            if (shown == "guard") views[0].Override(null, 0); else views[0].Stand(stageT, stageFresh);
+            if (shown == "guard") views[0].Override(null, 0); else views[0].Stand(stageT, stageFresh, AnimatedFighterRig.GestureIdle); // Build 015: the owner's idle
             stageFresh = false;
             views[0].Render(view[0], view[1], null, dt);
             views[0].SetSweat(.1f);

@@ -28,16 +28,35 @@ namespace TBC.Octagon.Editor
         static readonly HashSet<string> Loops = new HashSet<string>
         {
             "Fight_Idle", "Mma_Idle", "Boxing", "Breathing_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right",
-            "Walking", "Walking_Backwards", "Walk_Forward", "Stunned", "Dizzy_Idle", "Elbow_Punching", "Cheering", "Standing", "Waving"
+            "Walking", "Walking_Backwards", "Walk_Forward", "Stunned", "Dizzy_Idle", "Elbow_Punching", "Cheering", "Standing", "Waving",
+            // Build 015: the owner's new takes (Tools/meshy_rig_to_fbx.py) that end where they begin
+            "Walk_Stride", "Idle_Gesture", "Idle_Casual", "Ready_Stance"
         };
         // falls, takedowns and get-ups keep their travel in the pose; everything else stays in place (the sim owns position)
         static readonly HashSet<string> BakeTravel = new HashSet<string>
         {
             "Knocked_Down", "Livershot_Knockdown", "Knocked_Out", "Getting_Up", "Sweep_Fall", "Leg_Sweep", "Takedown_Attacker",
             "Takedown_Victim", "Crouch_To_Stand", "Head_Hit", "Hit_To_Body", "Stunned",
-            "Walk_Forward" // walks on the spot: keeps the sway of the hips over the feet
+            "Walk_Forward", // walks on the spot: keeps the sway of the hips over the feet
+            // Build 015: the new walk (put on the spot in Blender), the get-up, the second head hit (like the first), and the takes whose
+            // travel Tools/meshy_rig_to_fbx.py took out (@inplace, @flat, @still). Left out of this list, Unity takes the travel out by the
+            // centre of mass instead, which drags the hips 0.11-0.16 m against a swinging leg (the clips015 lab measures it)
+            "Walk_Stride", "Kip_Up", "Head_Hit__2", "Flying_Knee", "Roundhouse_Kick__2", "Roundhouse_Kick__spin"
         };
 
+        /// <summary>Build 015: the takes of the rebuilt fighters (Tools/meshy_rig_to_fbx.py takes) and the model each came with. A skin-less FBX
+        /// gives Unity no rest pose: it made each take's avatar on the take's first frame (it put the arms in a T, but the legs stayed as the
+        /// take starts: a fight stance, a kick's chamber, the walk's swinging foot), and every leg then moved from that wrong start: the new
+        /// walk's right foot never went flat (the feet015 lab). OctagonArtPipeline.Build puts each on the T-pose of its model.</summary>
+        public static readonly Dictionary<string, string> RebuiltTakes = new Dictionary<string, string>
+        {
+            ["Downed_Roll"] = "clepto", ["Duck_Under"] = "clepto", ["Flying_Knee"] = "clepto", ["Head_Hit__2"] = "clepto", ["Idle_Casual"] = "clepto",
+            ["Idle_Gesture"] = "clepto", ["Roundhouse_Kick__2"] = "clepto", ["Step_Punch"] = "clepto", ["Victory__2"] = "clepto", ["Walk_Stride"] = "clepto",
+            ["Kip_Up"] = "tp", ["Ready_Stance"] = "tp", ["Jumping_Head_Kick"] = "tp", ["Roundhouse_Kick__spin"] = "tp", ["Shadow_Punch"] = "tp"
+        };
+
+        // Raising this re-imports every model and texture in the project (packages too), so only when settings change for assets
+        // already imported. Build 015 kept 3: the import rules it changed are for files new in Build 015.
         public override uint GetVersion() => 3;
         string P => assetPath.Replace('\\', '/');
 
@@ -148,7 +167,7 @@ namespace TBC.Octagon.Editor
                 ti.textureType = n.EndsWith("_normal") ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 ti.sRGBTexture = !n.EndsWith("_metal_smooth") && !n.EndsWith("_normal");
                 ti.flipGreenChannel = n == "belt_normal"; // the one map that came green-down: its raised letters were lit from below
-                ti.maxTextureSize = 1024;
+                ti.maxTextureSize = 2048; // Build 015: the rebuilt fighters' maps are 2048 (the older ones are 1024 and stay so)
                 ti.mipmapEnabled = true;
                 ti.anisoLevel = 2;
                 return;
@@ -254,6 +273,24 @@ namespace TBC.Octagon.Editor
                 healed++;
             }
             if (healed > 0) lines.Add("clips: re-imported " + healed + " with their own avatars");
+            // Build 015: each take of a rebuilt fighter on the T-pose of its model (see OctagonArtImport.RebuiltTakes). The take's root is
+            // the model's armature node (the same axes), so every bone of the same name takes the model's rest as it is.
+            int rested = 0;
+            foreach (var kv in OctagonArtImport.RebuiltTakes)
+            {
+                var mi = AssetImporter.GetAtPath(OctagonArtImport.AnimDir + kv.Key + ".fbx") as ModelImporter;
+                var model = AssetImporter.GetAtPath(OctagonArtImport.FighterDir + kv.Value + "/" + kv.Value + ".fbx") as ModelImporter;
+                if (mi == null || model == null) { lines.Add("clips: no take " + kv.Key + " or no model " + kv.Value + " for it"); continue; }
+                var hd = mi.humanDescription;
+                var rest = OnRest(hd.skeleton, model.humanDescription.skeleton, out int copied);
+                if (rest == null) { lines.Add($"clips: {kv.Key} shares only {copied} bones with {kv.Value}'s model"); continue; }
+                if (SameRest(rest, hd.skeleton)) continue;
+                hd.skeleton = rest;
+                mi.humanDescription = hd;
+                mi.SaveAndReimport();
+                rested++;
+            }
+            if (rested > 0) lines.Add($"clips: {rested} takes of the rebuilt fighters put on their models' T-pose");
             var refChar = chars.FirstOrDefault(c => c.key == ReferenceCharacter) ?? chars.FirstOrDefault();
             if (refChar != null && AssetDatabase.IsValidFolder(OctagonArtImport.AnimDir.TrimEnd('/')))
             {
@@ -363,6 +400,15 @@ namespace TBC.Octagon.Editor
         /// Samples the clip on the reference fighter at 60 Hz. The effector is the hand/foot/knee that travels furthest from its
         /// first-frame position relative to the hips; impact = its peak displacement; start/end = where it leaves/returns to guard.
         /// </summary>
+        /// <summary>Build 015: strikes whose take the name hint cannot read, measured in Blender (Tools/meshy_rig_to_fbx.py): the owner's
+        /// flying knee opens in the air, and its trailing leg tucking up moves further than the knee does. Effector, start, impact,
+        /// end (seconds into the clip).</summary>
+        static readonly Dictionary<string, (OctagonAnimLibrary.Effector effector, float start, float impact, float end)> Timed =
+            new Dictionary<string, (OctagonAnimLibrary.Effector, float, float, float)>
+            {
+                { "Flying_Knee", (OctagonAnimLibrary.Effector.LeftKnee, 0f, .27f, .95f) }, // the lead knee at its highest; landed on both feet
+            };
+
         static void Analyse(Animator animator, OctagonAnimLibrary.ClipInfo info)
         {
             var graph = PlayableGraph.Create("Octagon clip analysis");
@@ -390,6 +436,13 @@ namespace TBC.Octagon.Editor
             }
             graph.Destroy();
             info.leftLead = lf0.z > rf0.z;
+            if (Timed.TryGetValue(info.name, out var tm))
+            {
+                info.effector = tm.effector; info.start = tm.start; info.impact = tm.impact; info.end = Mathf.Min(info.length, tm.end);
+                int te = System.Array.IndexOf(kinds, tm.effector), ti = Mathf.Clamp(Mathf.RoundToInt(tm.impact * 60f), 0, n - 1);
+                if (te >= 0) { var tr = rel[te, ti]; info.reach = new Vector2(tr.x, tr.z).magnitude; }
+                return;
+            }
             // limb hint from the clip name: punches/elbows/blocks/hits are hands, kicks/sweeps are legs, knees are knees/feet
             string nm = OctagonAnimLibrary.BaseName(info.name); // "Lead_Jab__2" is analysed like "Lead_Jab"
             bool legs = nm.Contains("Kick") || nm.Contains("Sweep") || nm.Contains("Knee");
@@ -413,6 +466,31 @@ namespace TBC.Octagon.Editor
             int en = imp; while (en < n - 1 && (rel[best, en + 1] - rel[best, 0]).magnitude > m * .22f) en++;
             info.start = s / 60f; info.impact = imp / 60f; info.end = Mathf.Min(info.length, en / 60f + .05f);
             var r = rel[best, imp]; info.reach = new Vector2(r.x, r.z).magnitude;
+        }
+
+        /// <summary>Build 015: a take's skeleton with the model's rest on every bone the two share (the roots, named after their files, keep theirs).</summary>
+        static SkeletonBone[] OnRest(SkeletonBone[] take, SkeletonBone[] model, out int copied)
+        {
+            copied = 0;
+            if (take == null || model == null || take.Length == 0 || model.Length == 0) return null;
+            var byName = new Dictionary<string, SkeletonBone>();
+            foreach (var b in model) if (!byName.ContainsKey(b.name)) byName[b.name] = b;
+            var rest = (SkeletonBone[])take.Clone();
+            for (int i = 0; i < rest.Length; i++)
+            {
+                if (!byName.TryGetValue(rest[i].name, out var m)) continue;
+                rest[i].position = m.position; rest[i].rotation = m.rotation; rest[i].scale = m.scale;
+                copied++;
+            }
+            return copied >= 50 ? rest : null; // the 59 bones of the rig less the leaves; a take of another rig shares next to none
+        }
+
+        static bool SameRest(SkeletonBone[] a, SkeletonBone[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i].name != b[i].name || (a[i].position - b[i].position).sqrMagnitude > 1e-10f || Quaternion.Angle(a[i].rotation, b[i].rotation) > .01f) return false;
+            return true;
         }
 
         /// <summary>

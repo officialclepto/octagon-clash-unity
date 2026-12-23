@@ -23,8 +23,8 @@ namespace TBC.Octagon
         {
             switch (model)
             {
-                case "clepto": return new Vector3(.150f, .140f, .093f);
-                case "tp": return new Vector3(.186f, .169f, .110f);
+                case "clepto": return new Vector3(.175f, .142f, .132f); // Build 015: the rebuilt Clepto and TP (in their loose shorts)
+                case "tp": return new Vector3(.190f, .158f, .134f);
                 case "ben": return new Vector3(.172f, .145f, .106f);
                 case "shane": return new Vector3(.160f, .130f, .118f);
                 case "hayden": return new Vector3(.153f, .145f, .063f);

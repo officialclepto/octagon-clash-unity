@@ -106,19 +106,37 @@ namespace TBC.Octagon
 
         // ---- Build 007: the walk (ramp walkouts, ring card girl)
         /// <summary>A full stride on the spot, from the owner's Clepto model (its Meshy "Walking" animation). The Mixamo clip
-        /// called "Walking" is a weave with both feet planted: a fighter moved along under it glides in his stance.</summary>
-        public const string WalkClip = "Walk_Forward";
+        /// called "Walking" is a weave with both feet planted: a fighter moved along under it glides in his stance. Build 015: the walk
+        /// that came with the rebuilt Clepto (Tools/meshy_rig_to_fbx.py put it on the spot): the same pace, and it moves the fingers.</summary>
+        public const string WalkClip = "Walk_Stride";
         /// <summary>What a walker does on top of the walk: gloves knocked together, fists raised to the crowd (0..1), and the
         /// head turned to the stands (degrees, + right).</summary>
         public struct WalkAct { public float tap, tapGap, fistL, fistR, glance; }
         public WalkAct Act;
-        bool walkingNow, standingNow;
+        bool walkingNow, standingNow, idlingNow;
         /// <summary>Relaxed: arms down, weight shifting (create-a-fighter, career pictures).</summary>
         public const string StandClip = "Breathing_Idle";
+        /// <summary>Build 015: the owner's idles (Tools/meshy_rig_to_fbx.py): looking about with a gesture or two on the menu stage, a
+        /// casual one while the fighters get their breath back between rounds. Like StandClip the head does not turn to the other one,
+        /// and the gloves follow the clip's fingers.</summary>
+        public const string GestureIdle = "Idle_Gesture", CasualIdle = "Idle_Casual";
+        /// <summary>Build 015: the owner's flying knee. It opens in the air (no run-up), so it plays where the leap has the fighter:
+        /// FightSim moves them and lifts them, and the clip keeps none of its own travel or height (Tools/meshy_rig_to_fbx.py @still).</summary>
+        public const string FlyingKneeClip = "Flying_Knee";
+        /// <summary>Build 015: the owner's get-up: a backward roll off the back up to the feet.</summary>
+        public const string KipUpClip = "Kip_Up";
+        /// <summary>Where the roll starts in Kip_Up (it lies still before it), and the health a fighter needs to roll up.</summary>
+        const float KipFrom = .30f, KipHp = 35f;
+        /// <summary>Tests: true rolls up off the back every time, false never (null: the game's choice).</summary>
+        public static bool? DebugKipUp;
+        /// <summary>Tests: which take of a strike plays (-1: they rotate with each strike thrown).</summary>
+        public static int DebugStrikeTake = -1;
+        /// <summary>This model has the clip in its mixer (an override of a clip it lacks would fall through to the fight stance).</summary>
+        public bool HasClip(string name) { var c = lib != null ? lib.Clip(name) : null; return c != null && actIndex.ContainsKey((c.name, false)); }
         /// <summary>Size of this body against the avatar's unit scale: the pace of a walk clip times this is metres per second.</summary>
         public float PaceScale => animator != null ? animator.humanScale * instance.transform.lossyScale.y : 1f;
         /// <summary>The next frame shows the override at full weight: a cut to a fighter who is already walking.</summary>
-        public void SnapOverride() { cur = (null, false); prev = (null, false); fade = 1; actionW = 1; haveLast = false; inertAge = 9; }
+        public void SnapOverride() { cur = (null, false); prev = (null, false); fade = 1; actionW = 1; haveLast = false; inertAge = 9; sinkNow = float.NaN; }
 
         public AnimatedFighterRig(OctagonAnimLibrary library, OctagonAnimLibrary.CharacterInfo character, Transform parent, float height)
         {
@@ -215,6 +233,12 @@ namespace TBC.Octagon
         Sole soleL, soleR;
         /// <summary>How far the soles of this body are under the mat in the stance clip (the clips were made on another skeleton).</summary>
         public float StanceSink { get; private set; }
+        /// <summary>Build 015: the same for the clips that play on their own with straight legs: the walk, the stand and the owner's idles. Lifted
+        /// as far as the bent-legged stance, their legs couldn't reach back down, and the feet floated over the mat (the idles 2 to 5 cm on the
+        /// rebuilt Clepto and TP, the new walk up to 4.9 cm on four bodies, on which it stands a little high by itself and comes down).</summary>
+        readonly Dictionary<string, float> clipSink = new Dictionary<string, float>();
+        float sinkNow = float.NaN; // the sink the hips are lifted by now: it follows the clip over its fade
+        public float SinkOf(string clip) => clipSink.TryGetValue(clip, out var v) ? v : StanceSink;
 
         Sole SoleOf(Transform foot, Transform toes)
         {
@@ -239,6 +263,20 @@ namespace TBC.Octagon
             layers.SetInputWeight(1, 0); layers.SetInputWeight(2, 0);
             locoP[0].SetTime(0); graph.Evaluate(0);
             StanceSink = Mathf.Clamp(root.position.y - Mathf.Min(Lowest(soleL), Lowest(soleR)), 0f, .07f);
+            // Build 015: each clip that plays on its own, through its length (the middle of the lowest sole's heights: a walk rolls heel to toe)
+            top.SetInputWeight(0, 0); top.SetInputWeight(1, 1);
+            foreach (var name in new[] { WalkClip, StandClip, GestureIdle, CasualIdle })
+            {
+                var info = lib.Clip(name);
+                if (info == null || !actIndex.TryGetValue((info.name, false), out int k)) continue;
+                for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, i == k ? 1f : 0f);
+                var under = new List<float>();
+                for (int i = 0; i < 16; i++) { actP[k].SetTime(info.length * i / 16f); graph.Evaluate(0); under.Add(root.position.y - Mathf.Min(Lowest(soleL), Lowest(soleR))); }
+                under.Sort();
+                clipSink[info.name] = Mathf.Clamp(under[under.Count / 2], -.05f, .07f);
+            }
+            for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, 0f);
+            top.SetInputWeight(0, 1); top.SetInputWeight(1, 0);
             for (int i = 0; i < bones.Length; i++) { bones[i].localPosition = at[i]; bones[i].localRotation = turn[i]; }
         }
 
@@ -415,8 +453,15 @@ namespace TBC.Octagon
             if (s.moveTime < su) return Mathf.Lerp(c.start, c.impact, s.moveTime / su);
             if (s.moveTime < ae) return c.impact;
             float back = (s.moveTime - ae) / (tot - ae);
-            return s.moveContact && IsStandingKick(s) ? Mathf.Lerp(c.impact, c.start, CombatGeometry.Smooth(back)) : Mathf.Lerp(c.impact, c.end, back);
+            // Build 015: the owner's flying knee hangs in the air longer than the leap does (FightSim lands it a third of the way into the
+            // recovery): its legs reach for the mat first, then it settles
+            if (c.name == FlyingKneeClip) return Mathf.Lerp(c.impact, c.end, Mathf.Sqrt(Mathf.Clamp01(back)));
+            // a spinning kick that lands goes on round (turning back the way it came looked like a rewind)
+            return s.moveContact && IsStandingKick(s) && !Spins(c) ? Mathf.Lerp(c.impact, c.start, CombatGeometry.Smooth(back)) : Mathf.Lerp(c.impact, c.end, back);
         }
+
+        /// <summary>Build 015: a take of a kick that turns the fighter right round ("Roundhouse_Kick__spin").</summary>
+        static bool Spins(OctagonAnimLibrary.ClipInfo c) => c.name.EndsWith(OctagonAnimLibrary.VariantMark + "spin", System.StringComparison.Ordinal);
 
         static string StrikeClip(MoveDef m)
         {
@@ -427,7 +472,7 @@ namespace TBC.Octagon
                 case StrikePath.Uppercut: return "Uppercut";
                 case StrikePath.LowKick: return "Mma_Kick";
                 case StrikePath.Roundhouse: return m.Level == StrikeLevel.Head ? "Roundhouse_Kick" : "Mma_Kick_2";
-                case StrikePath.Knee: return m.Context == MoveContext.Stand ? "Knee_Kick_Lead" : "Clinch_Knee"; // Build 010: the flying knee, the knee into a shot
+                case StrikePath.Knee: return m.Context != MoveContext.Stand ? "Clinch_Knee" : m.id == "flying_knee" ? FlyingKneeClip : "Knee_Kick_Lead"; // Build 010: the flying knee, the knee into a shot (Build 015: the owner's flying knee)
                 case StrikePath.Elbow: return "Clinch_Elbow";
                 case StrikePath.ShortPunch: return "Elbow_Punch";
                 default: return null; // ground strikes are posed procedurally
@@ -441,13 +486,13 @@ namespace TBC.Octagon
         Choice Pick(FighterState s, out float wantProc)
         {
             wantProc = 0;
-            walkingNow = standingNow = false;
+            walkingNow = standingNow = idlingNow = false;
             if (s.mode != variantMode) { variantMode = s.mode; variantSeq++; kneltAt = cur.Item1 == "Livershot_Knockdown" ? curTime : -1f; }
             // an override needs its clip in the action mixer (an empty slot would play the zero pose: hips on the floor)
             if (!string.IsNullOrEmpty(OverrideClip) && lib.Clip(OverrideClip) != null && actIndex.ContainsKey((lib.Clip(OverrideClip).name, false)))
             {
                 var oc = lib.Clip(OverrideClip);
-                walkingNow = oc.name == WalkClip; standingNow = oc.name == StandClip;
+                walkingNow = oc.name == WalkClip; idlingNow = oc.name == GestureIdle || oc.name == CasualIdle; standingNow = oc.name == StandClip || idlingNow;
                 return Hold(s, oc.name, oc.loop ? OverrideTime % Mathf.Max(.1f, oc.length) : Mathf.Min(OverrideTime, oc.length - .01f), .3f);
             }
             // rocked and standing still: the dizzy idle (hands low, unsteady) replaces the fight stance
@@ -464,7 +509,8 @@ namespace TBC.Octagon
                     if (s.move.Context == MoveContext.Ground) { wantProc = 1; return default; }
                     if (IsProceduralPunch(s.move)) return default; // Build 006: body mechanics + IK over the stance (Strikes.cs)
                     string n = StrikeClip(s.move);
-                    var c = n != null ? lib.Variant(n, s.moveInstance) : null;
+                    var c = n != null ? lib.Variant(n, DebugStrikeTake >= 0 ? DebugStrikeTake : s.moveInstance) : null;
+                    if (c == null && n == FlyingKneeClip) c = lib.Variant("Knee_Kick_Lead", s.moveInstance); // a library from before Build 015
                     if (c == null) { wantProc = 1; return default; }
                     var ch = Hold(s, c.name, StrikeTime(s, c), .07f, s.move.Limb);
                     return ch;
@@ -522,6 +568,13 @@ namespace TBC.Octagon
                     // Build 007: the whole way up from where the body is: off the knees, unfolding from a body shot, or off the back.
                     // (It began half way up and then stood about, so every knockdown ended with a pop.)
                     bool knees = s.offMat == GrappleRole.Top, folded = !knees && s.offMat == GrappleRole.None && kneltAt >= 0;
+                    // Build 015: off the back, every other time and not when badly hurt, the owner's backward roll up to the feet
+                    var kip = !knees && !folded && (DebugKipUp ?? ((variantSeq & 1) == 1 && s.hp > KipHp)) ? lib.Clip(KipUpClip) : null;
+                    if (kip != null && actIndex.ContainsKey((kip.name, false)))
+                    {
+                        float kk = s.modeTime / Mathf.Max(.01f, s.modeDuration);
+                        return Hold(s, kip.name, Mathf.Lerp(KipFrom, kip.length - .02f, kk), .25f);
+                    }
                     var g = lib.Clip(knees ? "Crouch_To_Stand" : folded ? "Livershot_Knockdown" : "Getting_Up");
                     if (g == null) return default;
                     float k = s.modeTime / Mathf.Max(.01f, s.modeDuration);
@@ -714,8 +767,11 @@ namespace TBC.Octagon
             if (pinW > 0) { Vector3 off = hips.position - root.position; off.y = 0; hips.position -= off * pinW; }
 
             // ---- Build 007: the stance stands on the mat, not in it (the hips come up here, so that everything after this aims from the right height)
-            float raised = StanceSink * Upright();
-            if (raised > 0f) hips.position += Vector3.up * raised;
+            // Build 015: a walk, a stand or an idle by its own sink, which may take the hips down
+            float sinkWant = (walkingNow || standingNow) && cur.Item1 != null && clipSink.TryGetValue(cur.Item1, out var ownSink) ? ownSink : StanceSink;
+            sinkNow = float.IsNaN(sinkNow) ? sinkWant : Mathf.MoveTowards(sinkNow, sinkWant, dt * .15f);
+            float raised = sinkNow * Upright();
+            if (raised != 0f) hips.position += Vector3.up * raised;
             // Build 010: a leap (the flying knee, the superman punch) lifts the whole body as high as the simulation carries it
             if (s.air > 0f) hips.position += Vector3.up * s.air;
 
@@ -752,9 +808,9 @@ namespace TBC.Octagon
             ApplyReactions(dt);
             if (Standing(s)) KeepChinDown(s, dt, clipW);
             ApplyInertialization(dt);
-            if (s.air < .01f) GroundFeet(s, raised * clipW, dt); // Build 010: in a leap the feet are off the mat
+            if (s.air < .01f) GroundFeet(s, Mathf.Max(0f, raised) * clipW, dt); // Build 010: in a leap the feet are off the mat; Build 015: hips taken down aren't put back up
             // Build 010: last of all, the hands' own finger bones (never the Animator's)
-            hands?.Drive(s, dt, walkingNow, Act.fistL, Act.fistR, Act.tap);
+            hands?.Drive(s, dt, walkingNow || idlingNow, walkingNow ? Act.fistL : 0f, walkingNow ? Act.fistR : 0f, walkingNow ? Act.tap : 0f); // Build 015: an idle's hands are its own
         }
 
         // ------------------------------------------------------------------ Build 004: reactions and condition

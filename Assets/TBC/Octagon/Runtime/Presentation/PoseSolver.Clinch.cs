@@ -132,9 +132,10 @@ namespace TBC.Octagon
         {
             switch (def != null ? def.model : "")
             {
-                case "tp": return .084f;
+                case "tp": return .074f; // Build 015: the rebuilt TP and Clepto measured again
                 case "justus": return .064f;
-                case "cf_lean": case "clepto": return .055f;
+                case "clepto": return .057f;
+                case "cf_lean": return .055f;
                 case "shane": case "hayden": case "james": return .038f;
                 default: return .046f;
             }
@@ -145,8 +146,8 @@ namespace TBC.Octagon
         {
             switch (def != null ? def.model : "")
             {
-                case "clepto": return .166f;
-                case "tp": return .181f;
+                case "clepto": return .218f; // Build 015: the rebuilt Clepto and TP measured again (Clepto's locs hang in front of his chest)
+                case "tp": return .158f;
                 case "ben": return .154f;
                 case "shane": return .143f;
                 case "hayden": return .146f;

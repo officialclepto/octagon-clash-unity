@@ -1,0 +1,22 @@
+# Rebuilt fighters (Build 015)
+
+The owner is rebuilding the roster's 3D models one at a time, starting with Clepto and TP in Build 015. This page says what to send for each one, what is done to it, and what the game does with its finger bones.
+
+## What to send
+- **The Meshy export as it comes**, a zip like `updated mma clepto with animations.zip`: `base.fbx` (the body on Meshy's humanoid skeleton, with three bones in every finger and the thumb) and the textures beside it (`texture_diffuse.png`, `texture_normal.png`, `texture_roughness.png`, `texture_metallic.png`). The other two FBX exports in the zip aren't needed.
+- **No gloves on the model.** The game puts its own MMA gloves on, and they bend with the fingers.
+- **Animations** rigged on the model come along as takes inside `base.fbx`. Say which ones you'd like in the game, or all of them, and what each is for.
+
+## What is done to each model
+1. `Tools/meshy_rig_to_fbx.py model` (Blender 5.2) makes it phone-sized: about 40,000 triangles (from 1 million or more), the full body's detail baked into the normal map, the rest pose moved from Meshy's A-pose to the T-pose that Unity's humanoid avatar reads, and 2048 maps. It prints the wrist size and the skin colour for the gloves.
+2. The files replace the fighter's old ones in `Assets/TBC/Octagon/Art/Fighters/<key>/`, with the same names. The `.fbx.meta` keeps its ID, so prefabs and saves still point at it, but its old bone map is cleared so that Unity maps the new skeleton, the 30 finger bones included.
+3. The body is measured again: the glove's wrist and skin colour (`FighterGloves`), how it lies on its back (`PoseSolver.Ground`), the kneecap and the belly in the clinch (`PoseSolver.Clinch`), the belt (`ChampionBelt`) and the kick shape (`AnimatedFighterRig.Kicks`). The `mat`, `knee`, `waists` and `shapes` labs measure them, and `fingers015` checks the finger bones and the gloves. `facemarks015` finds the face damage marks on the new face (add the key to `Rebuilt015` in `Editor/OctagonCIBuild015.cs`), and anything light grey across the eyes, like TP's glasses, which the cuts and swelling then leave alone; `lying015` and `face011` take the pictures to check it all by eye. Hair skinned to the chest that hangs down the back (Clepto's locs) counts as back on the mat: give it an allowance in `LocsUnder015`.
+4. Takes: `Tools/meshy_rig_to_fbx.py takes` writes each chosen take as a clip, named for what it does in the game. Where the game moves the fighter itself (a walk, a lunging kick, a leap), the take's travel is taken out (`@inplace`, `@flat`, `@still`) and the clip is added to `BakeTravel` in `Editor/OctagonArtPipeline.cs`. A lunge that still has to reach keeps part of its step (`@flat30` keeps 30 %: `Roundhouse_Kick__2` steps 0.45 m in, and without any of it the kick fell 5 to 11 cm short of the head). A take that only works from closer than the game's range waits under a name of its own, not in a rotation (`Jumping_Head_Kick`: a leap on the spot, its foot 13 cm short of the head). Every take also goes in `RebuiltTakes` there, with the model it came with: a take has no mesh, so Unity would build its avatar on the take's first frame and every leg would move from that pose (the first walk's right foot never went flat); the pipeline gives it the model's T-pose. A second take of a move the game already has is named with `__` (`Head_Hit__2`) and joins the rotation (`Docs/Mocap-Pipeline.md`).
+
+## How the gloves follow the fingers
+- Every clip in the game plays on a rebuilt fighter through the humanoid avatar. The clips' finger motion now moves the model's finger bones, and the glove bends with them.
+- How much each hand follows the clip depends on what the fighter is doing: relaxed hands (the idles, the walks, the corner) all the way, a knocked-out hand 85%, an open hand 60%, a parry 30%. The guard, the punches, the clinch and ground grips and the submissions keep the game's own fists, so a punch always lands with a closed fist.
+- The model's own hand is shrunk to a quarter inside the glove, so only the glove shows.
+
+## The fighters not rebuilt yet
+They keep the Build 010 glove, posed by the game (open, relaxed, fist, grips). Their models have no finger bones, so the clips' fingers can't reach their gloves. Because the glove hides the hand, giving them the new skeleton's finger bones wouldn't need their hands re-skinned: bones alone, added in Blender and mapped by Unity, would let the clips drive their gloves too, until each one's rebuilt model arrives.

@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "014";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.14.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "015";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.15.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -598,7 +598,7 @@ namespace TBC.Octagon
                 {
                     strolling[i] = true;
                     if (steps) { strollT[i] += dt * v / pace; views[i].Walk(strollT[i], default, false); }
-                    else { restT[i] += dt; views[i].Stand(restT[i] + i * 1.7f, false); }
+                    else { restT[i] += dt; views[i].Stand(restT[i] + i * 1.7f, false, AnimatedFighterRig.CasualIdle); } // Build 015: the owner's casual idle
                 }
             }
         }

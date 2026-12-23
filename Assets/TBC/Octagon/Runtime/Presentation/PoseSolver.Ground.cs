@@ -61,8 +61,10 @@ namespace TBC.Octagon
         {
             switch (def != null ? def.model : "")
             {
-                case "clepto": hips = .092f; chest = .138f; head = .115f; break; // lying on the locs
-                case "tp": hips = .114f; chest = .155f; head = .105f; break;
+                // Build 015: the rebuilt Clepto and TP measured again in the mat lab (a deeper seat, and the shorts). Clepto's chest is his skin's:
+                // his locs hang 7 cm behind his shoulder blades and go into the mat where his back rests on it
+                case "clepto": hips = .152f; chest = .138f; head = .115f; break; // lying on the locs
+                case "tp": hips = .154f; chest = .165f; head = .125f; break;
                 case "ben": hips = .116f; chest = .111f; head = .125f; break;
                 case "shane": hips = .126f; chest = .116f; head = .094f; break;
                 case "hayden": hips = .090f; chest = .128f; head = .108f; break;

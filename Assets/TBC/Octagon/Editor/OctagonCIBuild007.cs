@@ -91,6 +91,7 @@ namespace TBC.Octagon.Editor
                     if (Want("rules013")) { RulesLab013(dir.Data); Lap("rules013"); } // Build 013
                     if (Want("career013")) { Career013(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("career013"); } // Build 013
                     Labs014(dir, cam, rt, Want); // Build 014: the officials, the face-off, the doctor
+                    Labs015(dir, cam, rt, Want); // Build 015: the rebuilt fighters, their finger bones and the owner's new clips
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)
@@ -658,6 +659,7 @@ namespace TBC.Octagon.Editor
             for (int b = 0; b < dir.Data.fighters.Length; b++)
             {
                 string who = dir.Data.fighters[b].id + " / " + dir.Data.fighters[b].model;
+                float locs = LocsUnder015(dir.Data.fighters[b].model); // Build 015: hair under the back counts as back (it is skinned to the chest)
                 dir.DebugStartFight(0, b, b); Settle(dir, 1f);
                 var sim = dir.Sim; sim.DebugStartTakedown(0);
                 Drive(dir, 110, t => default, null);
@@ -668,14 +670,14 @@ namespace TBC.Octagon.Editor
                     sim.ground.lastStrike = sim.ground.timer; Drive(dir, mount ? 30 : 6, t => default, null);
                     var bot = SkinHeights(dir.DebugView(1)); var top = SkinHeights(dir.DebugView(0));
                     string at = mount ? "mount" : "guard";
-                    Note(at + " back", who, bot["back"]); Note(at + " seat", who, Mathf.Min(bot["hips"], bot["thighs"])); Note(at + " knees", who, Mathf.Min(top["shins"], top["feet"]));
+                    Note(at + " back", who, bot["back"] + locs); Note(at + " seat", who, Mathf.Min(bot["hips"], bot["thighs"])); Note(at + " knees", who, Mathf.Min(top["shins"], top["feet"]));
                     if (list) Info($"mat: {who} {at}: under, cm over the mat: {Cm(bot, "hips", "thighs", "back", "neck", "head", "arms")} feet {bot["feet"] * 100:0.0} · on top: {Cm(top, "shins", "feet", "thighs", "hands")}");
                 }
                 sim.ground.position = GroundPosition.Guard; sim.f[1].hp = 1;
                 for (int t = 0; t < 240 && sim.result == null; t++) { sim.Tick(t % 16 == 0 ? new FighterCommand { cross = true } : default, default); dir.DebugProcessEvents(); dir.DebugRender(FightSim.Dt); }
                 Drive(dir, 70, t => default, null);
                 var limp = SkinHeights(dir.DebugView(1));
-                Note("stopped back", who, limp["back"]); Note("stopped seat", who, Mathf.Min(limp["hips"], limp["thighs"])); Note("stopped head", who, limp["head"]);
+                Note("stopped back", who, limp["back"] + locs); Note("stopped seat", who, Mathf.Min(limp["hips"], limp["thighs"])); Note("stopped head", who, limp["head"]);
                 if (list) Info($"mat: {who} stopped ({sim.f[1].mode}): {Cm(limp, "hips", "thighs", "back", "neck", "head", "arms", "hands", "shins", "feet")}");
                 if (!list) continue;
                 // the falls come from clips: for the record
@@ -2039,7 +2041,8 @@ namespace TBC.Octagon.Editor
             {
                 var kick = Kicks[k]; bool open = k < 3;
                 var filter = LabFilter(); // "kicks_low" or "kicks_head" film only those
-                if (film && filter != null && !filter.Contains("kicks") && !filter.Contains("kicks_" + kick.id.Split('_')[0])) continue;
+                if (KickOnly015 != null) { if (kick.id != KickOnly015) continue; } // Build 015: takes015 films one kick, once per take
+                else if (film && filter != null && !filter.Contains("kicks") && !filter.Contains("kicks_" + kick.id.Split('_')[0])) continue;
                 float sunk = -1, gap = -1; string sunkWho = "", gapWho = ""; int landed = 0, thrown = 0;
                 for (int p = 0; p < pairs.Count; p++)
                 {
@@ -2148,7 +2151,7 @@ namespace TBC.Octagon.Editor
                     var sim = dir.Sim; var v0 = dir.DebugView(0); var v1 = dir.DebugView(1);
                     if (v0?.rig == null || v1?.rig == null) continue;
                     Drive(dir, 10, t => default, t => punch.defend);
-                    int hit = -1; float deep = 0, off = 9, lost = 0; thrown++;
+                    int hit = -1; float deep = 0, off = 9, lost = 0; thrown++; string deepAt = "";
                     for (int t = 0; t < 50 && (hit < 0 || t <= hit + 6); t++)
                     {
                         sim.Tick(t == 0 ? punch.cmd : default, punch.defend);
@@ -2161,7 +2164,8 @@ namespace TBC.Octagon.Editor
                         if (pts.Count == 0) { Fail("punch: no glove on the hand"); return; }
                         var solid = new Solid(v1, -CombatGeometry.Flat(sim.f[1].pos - s.pos).normalized, false);
                         int inside = 0; float worst = 0, least = 9;
-                        for (int i = 0; i < pts.Count; i += 2) { float d = solid.Deep(pts[i]); if (d > 0) inside++; worst = Mathf.Max(worst, d); }
+                        string worstAt = "";
+                        for (int i = 0; i < pts.Count; i += 2) { float d = solid.Deep(pts[i]); if (d > 0) inside++; if (d > worst) { worst = d; worstAt = solid.Where; } }
                         if (worst <= 0)
                         {
                             var skin = new List<Vector3>(solid.Points);
@@ -2170,6 +2174,7 @@ namespace TBC.Octagon.Editor
                             least = Mathf.Sqrt(least);
                         }
                         else least = 0;
+                        if (worst > deep) deepAt = worstAt;
                         deep = Mathf.Max(deep, worst); off = Mathf.Min(off, least); lost = Mathf.Max(lost, inside * 2f / pts.Count);
                         if (show && t == hit)
                         {
@@ -2178,7 +2183,7 @@ namespace TBC.Octagon.Editor
                             tiles.Add(SideView(cam, rt, at, new Vector3(-.75f, 0, -1.3f), hand.position.y + .35f, hand.position.y - .1f, 40));
                         }
                     }
-                    if (film) Info($"{punch.name}: {who}: {(hit < 0 ? "does not land" : $"lands at {hit}, {deep * 100:0.0} cm in, {off * 100:0.0} cm off, {lost * 100:0} % of the glove inside")}");
+                    if (film) Info($"{punch.name}: {who}: {(hit < 0 ? "does not land" : $"lands at {hit}, {deep * 100:0.0} cm in{(deep > 0 ? $" (by {deepAt})" : "")}, {off * 100:0.0} cm off, {lost * 100:0} % of the glove inside")}");
                     if (hit < 0) continue;
                     landed++;
                     if (deep > sunk) { sunk = deep; sunkWho = who; }

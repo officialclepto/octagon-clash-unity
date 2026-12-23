@@ -17,8 +17,8 @@ namespace TBC.Octagon
         {
             switch (model)
             {
-                case "clepto": return new[] { 18.3f, 10.9f, 12.4f, 13.7f, 12.9f, 7.1f, 14.8f, 15.9f, 12.9f, 16.8f, 14.2f, 13.0f, 9.2f, 10.3f, 5.7f, 5.0f, 3.4f, 3.4f, 10.1f };
-                case "tp": return new[] { 22.0f, 15.1f, 12.9f, 13.2f, 15.6f, 10.1f, 19.2f, 17.6f, 12.9f, 23.0f, 14.7f, 12.1f, 10.9f, 11.6f, 7.0f, 6.3f, 4.8f, 4.0f, 9.2f };
+                case "clepto": return new[] { 19.5f, 12.5f, 14.3f, 15.4f, 11.9f, 10.5f, 15.8f, 19.0f, 18.0f, 17.1f, 16.6f, 14.5f, 10.2f, 11.0f, 6.5f, 5.1f, 3.1f, 3.5f, 11.0f }; // Build 015: the rebuilt Clepto and TP
+                case "tp": return new[] { 21.5f, 14.7f, 14.7f, 18.0f, 15.8f, 10.5f, 19.3f, 17.3f, 14.4f, 18.1f, 13.9f, 13.4f, 9.9f, 12.9f, 7.0f, 5.4f, 5.2f, 3.8f, 10.1f };
                 case "cf_lean": return new[] { 20.8f, 15.7f, 10.8f, 15.2f, 12.2f, 9.7f, 13.8f, 13.2f, 12.8f, 19.5f, 10.1f, 12.4f, 10.8f, 11.8f, 6.3f, 5.7f, 5.0f, 4.1f, 10.1f };
                 case "cf_heavy": return new[] { 22.5f, 14.6f, 14.6f, 18.2f, 18.9f, 10.9f, 19.2f, 18.7f, 12.5f, 24.5f, 16.1f, 12.1f, 11.7f, 10.8f, 5.5f, 6.6f, 5.4f, 3.8f, 9.9f };
                 case "ben": return new[] { 19.4f, 11.7f, 12.6f, 14.6f, 13.0f, 8.3f, 15.2f, 15.6f, 10.6f, 21.3f, 12.5f, 10.2f, 9.3f, 9.5f, 4.9f, 5.4f, 4.1f, 3.5f, 8.6f };
@@ -51,7 +51,12 @@ namespace TBC.Octagon
         }
 
         /// <summary>The middle of the head: the bone is at the top of the neck.</summary>
-        public Vector3 Skull { get { var face = head.rotation * Quaternion.Inverse(headRest); return head.position + face * new Vector3(0, .075f, .015f) * bodyScale; } }
+        public Vector3 Skull { get { var face = head.rotation * Quaternion.Inverse(headRest); return head.position + face * new Vector3(0, .075f, .015f + SkullForward(charKey)) * bodyScale; } }
+
+        /// <summary>Build 015: how much further forward the middle of the head is on a rebuilt model. The rebuilt TP's nose stood 6.2 cm out of the
+        /// ball round his head (the face marks), against 2.3 to 5.7 cm on the others: 2.5 cm puts his face in the ball as far as theirs, and a
+        /// glove or a shin that stops on the ball stops on his face.</summary>
+        static float SkullForward(string model) => model == "tp" ? .025f : 0f;
 
         /// <summary>A piece of a body between two bones: half width, front and back at both ends, as square across as a chest is (an oval leaves out the
         /// corners, and the leg cut through them). Arms, legs and the neck are round.</summary>

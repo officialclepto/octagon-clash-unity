@@ -35,12 +35,13 @@ namespace TBC.Octagon
         public const float HandShrink = .25f;
 
         /// <summary>Wrist radius / forearm length per model: the widest forearm section 5-35% of the way from the wrist to the
-        /// elbow, measured in Blender from Art/Fighters/&lt;key&gt;/&lt;key&gt;.fbx (both arms).</summary>
+        /// elbow, measured in Blender from Art/Fighters/&lt;key&gt;/&lt;key&gt;.fbx (both arms). Build 015: Clepto and TP (rebuilt) measured by
+        /// Tools/meshy_rig_to_fbx.py, which prints them with their skin below.</summary>
         static readonly Dictionary<string, float> WristRadius = new Dictionary<string, float>
         {
             { "ben", .19f }, { "blake", .19f }, { "cf_ath", .18f }, { "cf_fem", .17f }, { "cf_heavy", .24f }, { "cf_lean", .17f },
-            { "cf_mid", .20f }, { "clepto", .18f }, { "hayden", .17f }, { "james", .18f }, { "joseph", .16f },
-            { "justus", .22f }, { "shane", .14f }, { "tp", .21f },
+            { "cf_mid", .20f }, { "clepto", .20f }, { "hayden", .17f }, { "james", .18f }, { "joseph", .16f },
+            { "justus", .22f }, { "shane", .14f }, { "tp", .18f },
         };
         const float DefaultWristRadius = .19f;
 
@@ -50,9 +51,9 @@ namespace TBC.Octagon
         {
             { "ben", new Color(.808f, .580f, .471f) }, { "blake", new Color(.792f, .584f, .467f) }, { "cf_ath", new Color(.694f, .506f, .408f) },
             { "cf_fem", new Color(.741f, .525f, .416f) }, { "cf_heavy", new Color(.698f, .502f, .412f) }, { "cf_lean", new Color(.698f, .518f, .424f) },
-            { "cf_mid", new Color(.718f, .506f, .408f) }, { "clepto", new Color(.851f, .608f, .463f) }, { "courtney", new Color(.851f, .596f, .439f) },
+            { "cf_mid", new Color(.718f, .506f, .408f) }, { "clepto", new Color(.839f, .624f, .506f) }, { "courtney", new Color(.851f, .596f, .439f) },
             { "hayden", new Color(.875f, .678f, .557f) }, { "james", new Color(.804f, .573f, .459f) }, { "joseph", new Color(.776f, .549f, .427f) },
-            { "justus", new Color(.682f, .455f, .286f) }, { "shane", new Color(.847f, .624f, .525f) }, { "tp", new Color(.475f, .286f, .157f) },
+            { "justus", new Color(.682f, .455f, .286f) }, { "shane", new Color(.847f, .624f, .525f) }, { "tp", new Color(.545f, .392f, .306f) },
         };
         static readonly Color DefaultSkinTone = new Color(.78f, .56f, .44f);
 
@@ -67,6 +68,7 @@ namespace TBC.Octagon
             public bool mirrored;               // thumb on -X of the glove frame
             public Vector3 restScale;
             public float modelHand;             // Build 010: the model's own hand, wrist to the farthest finger marker (world, bind pose)
+            public Quaternion bindFrame;        // Build 015: glove space in the world in the bind pose (the glove's rest)
         }
 
         /// <summary>How far the farthest bone under the hand reaches from the wrist (the models' only finger bone is the end marker of
@@ -91,6 +93,46 @@ namespace TBC.Octagon
             var m = SkinnedHands.Hand(false);
             glove = m != null ? m.bounds.max.z * h.radius : 0;
         }
+
+        /// <summary>Build 015: the owner's rebuilt models (Clepto and TP first) have three bones in every finger and the thumb, and every clip
+        /// moves them: the owner's own takes, and the Mixamo clips, which always carried their fingers (no model before had the bones to show
+        /// them). <see cref="FighterHandPose"/> then reads the model's fingers each frame and bends the glove's own bones with them. The model's
+        /// fingers are named as the glove's bones 1-15 are ordered: index, middle, ring and little (each proximal, intermediate, distal), then
+        /// the thumb.</summary>
+        public sealed class ModelFingers
+        {
+            public readonly Transform[] bones = new Transform[15];
+            /// <summary>Each bone's local rotation and its rotation in the world, in the bind (T) pose.</summary>
+            public readonly Quaternion[] rest = new Quaternion[15], bindWorld = new Quaternion[15];
+            /// <summary>The axes of the glove bone each one drives (bend, spread, along the thumb), in the model bone's own rest frame.</summary>
+            public readonly Vector3[] flex = new Vector3[15], dorsal = new Vector3[15], along = new Vector3[15];
+            public bool ready;
+        }
+
+        static readonly HumanBodyBones[][] FingerBones =
+        {
+            new[]
+            {
+                HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
+                HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
+                HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal,
+                HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
+                HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
+            },
+            new[]
+            {
+                HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
+                HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
+                HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
+                HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal,
+                HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
+            },
+        };
+
+        readonly ModelFingers[] fingers = new ModelFingers[2];
+        /// <summary>Build 015: the model has finger bones on both hands, so the gloves can follow the clips' fingers.</summary>
+        public bool HasFingers => fingers[0] != null && fingers[1] != null;
+        public ModelFingers Fingers(int side) => fingers[side];
 
         readonly Hand[] hands = new Hand[2];
         readonly Material sourceMaterial;
@@ -151,6 +193,21 @@ namespace TBC.Octagon
                 axis /= Mathf.Max(1e-5f, forearm);
                 Vector3 back = Vector3.ProjectOnPlane(Vector3.up, axis).normalized; // palms down in the T pose
                 Quaternion frame = Quaternion.LookRotation(axis, back);           // +Z knuckles, +Y back of the hand
+                float reach = Reach(hand, hand.position);
+                var mf = FingersOf(animator, s);
+                if (mf != null)
+                {
+                    // Build 015: the glove's frame from the hand itself: +Z from the wrist to the middle knuckle, +X across the knuckles toward the
+                    // index finger (the thumb's side), +Y out of the back of the hand (left hand: knuckles x across; the right hand is its mirror)
+                    Vector3 knuckles = mf.bones[3].position - hand.position;
+                    Vector3 across = Vector3.ProjectOnPlane(mf.bones[0].position - mf.bones[9].position, knuckles);
+                    Vector3 dorsum = Vector3.Cross(knuckles, across) * (s == 0 ? 1f : -1f);
+                    if (knuckles.sqrMagnitude > 1e-8f && dorsum.sqrMagnitude > 1e-10f) frame = Quaternion.LookRotation(knuckles.normalized, dorsum.normalized);
+                    // to the tip of the middle finger: its last bone again, a little shorter, past the last joint (the end markers if the model has them)
+                    Vector3 tip = mf.bones[5].position + (mf.bones[5].position - mf.bones[4].position) * .85f;
+                    reach = Mathf.Max(reach, Vector3.Distance(tip, hand.position));
+                    fingers[s] = mf;
+                }
                 hands[s] = new Hand
                 {
                     hand = hand, fore = fore,
@@ -160,9 +217,78 @@ namespace TBC.Octagon
                     radius = forearm * ratio,
                     mirrored = Vector3.Dot(frame * Vector3.right, bindForward) < 0,
                     restScale = hand.localScale,
-                    modelHand = Reach(hand, hand.position),
+                    modelHand = reach,
+                    bindFrame = frame,
                 };
             }
+            if (!HasFingers) fingers[0] = fingers[1] = null;
+        }
+
+        /// <summary>Build 015: one hand's finger bones as the avatar maps them, with their bind-pose rotations; null when any is missing.</summary>
+        static ModelFingers FingersOf(Animator animator, int side)
+        {
+            var f = new ModelFingers();
+            for (int i = 0; i < 15; i++)
+            {
+                var t = animator.GetBoneTransform(FingerBones[side][i]);
+                if (t == null) return null;
+                f.bones[i] = t;
+                f.rest[i] = t.localRotation;
+                f.bindWorld[i] = t.rotation;
+            }
+            return f;
+        }
+
+        /// <summary>Build 015: once the gloves are on, each glove bone's axes as seen from the model bone that drives it (in the bind pose the
+        /// glove's bones all lie at rest in glove space, so their axes in the world are the bind frame's).</summary>
+        void PrepareFingers(int side)
+        {
+            var f = fingers[side];
+            var rig = rigs[side];
+            if (f == null || rig == null) return;
+            Quaternion w = hands[side].bindFrame;
+            for (int i = 0; i < 15; i++)
+            {
+                int b = i + 1;
+                Quaternion inv = Quaternion.Inverse(f.bindWorld[i]);
+                f.flex[i] = (inv * (w * rig.flex[b])).normalized;
+                f.dorsal[i] = (inv * (w * rig.dorsal[b])).normalized;
+                f.along[i] = (inv * (w * rig.along[b])).normalized;
+            }
+            f.ready = true;
+        }
+
+        /// <summary>Build 015: the model's finger joints now, as the glove's joint angles (degrees, in <see cref="SkinnedHands.Joints"/> order):
+        /// each model bone's turn from its bind pose about the axes of the glove bone it drives. False on a model without fingers.</summary>
+        public bool ReadFingers(int side, float[] into)
+        {
+            var f = fingers[side];
+            if (f == null || !f.ready || into == null || into.Length < SkinnedHands.JointCount) return false;
+            for (int fi = 0; fi < 4; fi++)
+            {
+                int p = 3 * fi, j = 4 * fi;
+                Quaternion prox = Quaternion.Inverse(f.rest[p]) * f.bones[p].localRotation;
+                into[j] = Turn(prox, f.flex[p]);
+                into[j + 1] = Turn(Quaternion.Inverse(f.rest[p + 1]) * f.bones[p + 1].localRotation, f.flex[p + 1]);
+                into[j + 2] = Turn(Quaternion.Inverse(f.rest[p + 2]) * f.bones[p + 2].localRotation, f.flex[p + 2]);
+                into[j + 3] = Turn(prox, f.dorsal[p]);
+            }
+            Quaternion t1 = Quaternion.Inverse(f.rest[12]) * f.bones[12].localRotation;
+            into[16] = Turn(t1, f.flex[12]);
+            into[17] = -Turn(t1, f.dorsal[12]);
+            into[18] = -Turn(t1, f.along[12]);
+            into[19] = Turn(Quaternion.Inverse(f.rest[13]) * f.bones[13].localRotation, f.flex[13]);
+            into[20] = Turn(Quaternion.Inverse(f.rest[14]) * f.bones[14].localRotation, f.flex[14]);
+            return true;
+        }
+
+        /// <summary>How far a rotation turns about a unit axis (its twist about it), degrees in (-180, 180].</summary>
+        public static float Turn(Quaternion q, Vector3 axis)
+        {
+            float p = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+            float a = 2f * Mathf.Atan2(p, q.w) * Mathf.Rad2Deg;
+            if (a > 180f) a -= 360f; else if (a <= -180f) a += 360f;
+            return a;
         }
 
         /// <summary>The front of the fist as a ball (0 left, 1 right): how far its middle is from the wrist, and how big it is.</summary>
@@ -201,7 +327,7 @@ namespace TBC.Octagon
             bool skinned = !ForceLegacy && SkinnedHands.Load();
             bool modelled = !skinned && Modelled.Load();
             Skinned = skinned;
-            Material glove, fingers = null, nails = null;
+            Material glove, skinMat = null, nails = null;
             if (skinned)
             {
                 glove = Textured(Color.white, "Glove leather", SkinnedHands.Albedo, SkinnedHands.Normal, SkinnedHands.MetalSmooth);
@@ -210,7 +336,7 @@ namespace TBC.Octagon
                 if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
                 skin.a = 1;
                 // real fingers now, seen from every side: a little of skin's sheen (Build 009's tubes had to be matte)
-                fingers = Leather(skin * .97f, .30f, "Glove fingers");
+                skinMat = Leather(skin * .97f, .30f, "Glove fingers");
                 var nail = Color.Lerp(skin, new Color(.93f, .80f, .76f), .18f); // a little paler than the skin (it read as a white patch at .35)
                 nail.a = 1;
                 nails = Leather(nail, .42f, "Glove nails");
@@ -223,7 +349,7 @@ namespace TBC.Octagon
                 if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
                 skin.a = 1;
                 // matte: the fingers are short tubes, nearly all of them seen at a grazing angle, and with a sheen they mirrored the lit cage white
-                fingers = Leather(skin * .95f, .14f, "Glove fingers");
+                skinMat = Leather(skin * .95f, .14f, "Glove fingers");
             }
             else
             {
@@ -237,15 +363,16 @@ namespace TBC.Octagon
                 GameObject f, c;
                 if (skinned)
                 {
-                    var mats = SkinnedHands.HandParts.Select(p => p == "skin" ? fingers : p == "nail" ? nails : glove).ToArray();
+                    var mats = SkinnedHands.HandParts.Select(p => p == "skin" ? skinMat : p == "nail" ? nails : glove).ToArray();
                     f = SkinnedPart(s, h, mats);
+                    PrepareFingers(s); // Build 015
                     c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, SkinnedHands.Cuff(h.mirrored), true,
                         SkinnedHands.CuffParts.Select(p => p == "strap" ? band : glove).ToArray());
                 }
                 else if (modelled)
                 {
                     f = Part(s == 0 ? "Glove L" : "Glove R", h.hand, Vector3.zero, h.fistRot, h.radius, Modelled.Fist(h.mirrored), true,
-                        Modelled.FistParts.Select(p => p == "skin" ? fingers : glove).ToArray());
+                        Modelled.FistParts.Select(p => p == "skin" ? skinMat : glove).ToArray());
                     c = Part(s == 0 ? "Cuff L" : "Cuff R", h.fore, h.cuffPos, h.cuffRot, h.radius, Modelled.Cuff(h.mirrored), true,
                         Modelled.CuffParts.Select(p => p == "strap" ? band : glove).ToArray());
                 }

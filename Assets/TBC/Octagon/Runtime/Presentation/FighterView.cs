@@ -177,11 +177,12 @@ namespace TBC.Octagon
             rig.Act = act;
             if (snap) rig.SnapOverride();
         }
-        /// <summary>Build 007: stands relaxed, arms down. snap = already standing on the first frame.</summary>
-        public void Stand(float time, bool snap)
+        /// <summary>Build 007: stands relaxed, arms down. snap = already standing on the first frame. Build 015: idle = one of the
+        /// owner's idles (AnimatedFighterRig.GestureIdle, CasualIdle) where this model has it.</summary>
+        public void Stand(float time, bool snap, string idle = null)
         {
             if (rig == null) return;
-            Override(AnimatedFighterRig.StandClip, time);
+            Override(idle != null && rig.HasClip(idle) ? idle : AnimatedFighterRig.StandClip, time);
             if (snap) rig.SnapOverride();
         }
         /// <summary>How fast this fighter has to move for the feet of a walk clip to grip the ground (0 = no clip body).</summary>
