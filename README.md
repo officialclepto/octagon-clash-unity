@@ -21,11 +21,12 @@
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
 
 ## Build 015 — New Models
-Your rebuilt Clepto and TP are in the game with their finger skeletons, and the gloves bend with their fingers. The full list is in `CHANGELOG.md`. No APK or IPA this build.
+Your rebuilt Clepto and TP are in the game with their finger skeletons, and the gloves bend with their fingers. Since the merge, every other fighter's gloves do too. The full list is in `CHANGELOG.md`. No APK or IPA this build.
 - **The new Clepto and TP:** your Meshy models, made phone-sized (40,000 triangles each, 2048 maps) with every bone kept: 59 each, with three in every finger and the thumb.
 - **Gloves that bend with the fingers:** the game's MMA gloves go on their hands and follow the animation's fingers: open hands, relaxed hands, the fingers curling as they stretch or gesture. The guard and the punches keep the game's tight fists, so every punch lands closed.
 - **Your new animations:** a new walk for every walk, an idle for your fighter on the career's create-a-fighter and FACE pages and another in the corner between rounds, the flying knee with an animation of its own, two more head kicks (a roundhouse and a spinning one) and a second head hit in the rotation, and a kip-up off the back. Seven more are in the project for later (`Docs/Animation-Asset-List.md` says why).
 - **All the other animations** play on the new skeletons too, and the ones with finger motion move the gloves' fingers.
+- **Finger bones for everyone else (added after the merge):** the other 12 bodies (Ben, Shane, Hayden, Joseph, Blake, James, Justus and the five create-a-fighter bodies) now carry Clepto's finger bones, fitted to their hands, so their gloves open, relax and curl with the animations too. Their gloves sit exactly where they did, at the same size, and nothing else in their animations changed. The referee and the doctor keep their posed hands. When each one's rebuilt model comes in, it brings its own fingers.
 - **Their faces and bodies measured again:** the cuts, bruises and swelling (Build 011) sit on the new faces, and TP's white glasses stay clean when he's cut. How they lie on the mat, the clinch knee, the belt and the kicks were fitted to the new bodies. Clepto's locs hang 7 cm down his back, so when he's on his back they go into the mat.
 - **Feet on the mat:** the walk, the relaxed stand and your idles now stand on the mat on every fighter. They were lifted as high as the bent-knee fight stance, so with straight legs the feet floated: up to 5 cm in your idles and on the walkout.
 - **For your next models:** `Docs/New-Models.md` says what to send (the Meshy zip as it comes, no gloves on the model) and what happens to it.
@@ -34,16 +35,19 @@ Your rebuilt Clepto and TP are in the game with their finger skeletons, and the 
 
 ### First run (Build 015)
 1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-015/new-models`**.
-2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (Clepto, TP and the 15 new animations).
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (Clepto, TP, the 15 new animations, and the other 12 bodies with their new finger bones).
 3. **Octagon Clash > Open Octagon Clash (Build 015)**, then Play. Behind the main menu, Clepto and TP fight in their new bodies.
 4. In **FIGHT NIGHT**, pick Clepto against TP. Watch the hands in the walkout and in the corner between rounds, where the gloves open and curl with the animation's fingers. Throw head kicks (KICK with LEVEL held) to see the new takes, and rush in (the stick pushed all the way toward your opponent) then KICK for the flying knee. Knock someone down and watch the get-up: about half the time, a fighter with more than 35 health kips up.
 
 Phone builds are made as for Build 005 below, with the `build-015/new-models` branch and `Builds/Build015/`.
 
-Verified for this commit:
+Verified for this commit (the finger bones for the other 12 bodies, after the merge):
 - the whole CI suite in batch mode on Unity 6000.7.0f1, with and without the iPhone 14 Pro Max notch: 367 + 191 checks, and all pass but one, Clepto's cross on TP (the known issue above);
-- this build's labs and the older labs that look at the bodies, the hands and the broadcast, drawn with the phone's render profile and the notch: 231 checks, all passing. They cover the finger skeletons and the gloves on them, the new clips, each take of the head kick, the walk and the feet on the mat, lying on the back, the face marks, the ground game, the referee and the doctor;
-- the robot playing the finished game by touch in a project copy, with nothing else running: 262 checks, no errors, no T-poses and no jumps, through the walkouts and face-offs, a fight to the finish with the referee raising the winner's hand and HIGHLIGHTS, a title fight with a round break, a watched fight, the submission class, training, a career's first fight and five fights in a row. 15 frames took over 70 ms, most as a screen came up (the longest 535 ms, the results), against 158 in Build 014's run, which had a compile beside it.
+- this build's labs and the older labs that look at the bodies, the hands and the broadcast, drawn with the phone's render profile and the notch: 266 checks, all passing. They cover the finger skeletons and the gloves on them (now on every body: all 14 have their 30 finger bones, every glove sits where it did at the same size, and Ben's and a created fighter's gloves follow the idle and the walk), the new clips, each take of the head kick, the walk and the feet on the mat, lying on the back, the face marks, the ground game, the referee and the doctor;
+- every body's wrists, forearms and gloves through all 61 animations, before and after the change: the same on all 14 bodies;
+- a second project copy importing the committed files, as your Unity will: the 12 bodies get their finger bones as they import, every avatar is valid, and the files it makes again come out the same;
+- the robot playing the finished game by touch in a project copy: 261 checks, no errors, no T-poses and no jumps. Its frame times don't count this time: other heavy programs were running on the PC, and the game froze for seconds in a different place in each of two runs (in the second, a 10-second freeze on a menu failed one timing check);
+- for the first commit of this build (643eb40), the robot playing the finished game by touch in a project copy, with nothing else running: 262 checks, no errors, no T-poses and no jumps, through the walkouts and face-offs, a fight to the finish with the referee raising the winner's hand and HIGHLIGHTS, a title fight with a round break, a watched fight, the submission class, training, a career's first fight and five fights in a row. 15 frames took over 70 ms, most as a screen came up (the longest 535 ms, the results), against 158 in Build 014's run, which had a compile beside it.
 
 Not verified: interactive Play on your machine, and anything on a phone (there is no APK or IPA in this build).
 

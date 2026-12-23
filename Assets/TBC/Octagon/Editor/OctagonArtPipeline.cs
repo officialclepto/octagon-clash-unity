@@ -78,6 +78,53 @@ namespace TBC.Octagon.Editor
             if (fighter) mi.importBlendShapes = false;
         }
 
+        /// <summary>Build 015: the fingers of a humanoid hand as Unity names them ("Left Index Proximal").</summary>
+        public static readonly string[] Fingers = { "Thumb", "Index", "Middle", "Ring", "Little" };
+        public static readonly string[] Joints = { "Proximal", "Intermediate", "Distal" };
+
+        /// <summary>Build 015: the bodies made before the rebuilt models have no finger bones, only the end of the middle finger under each
+        /// hand. <see cref="OctagonArtPipeline.GiveFingers"/> writes Clepto's thirty finger bones, fitted to each hand, into their avatars
+        /// (the .fbx.meta); this puts the bones themselves into the model, under the hands, before Unity builds the avatar from it. Nothing
+        /// is skinned to them (the glove covers the hand), but every clip's fingers move them now, and the glove follows.</summary>
+        void OnPostprocessMeshHierarchy(GameObject root)
+        {
+            if (!P.StartsWith(FighterDir)) return;
+            var hd = ((ModelImporter)assetImporter).humanDescription;
+            if (hd.human == null || hd.skeleton == null) return;
+            var mapped = new Dictionary<string, string>();
+            foreach (var hb in hd.human) mapped[hb.humanName] = hb.boneName;
+            var rest = new Dictionary<string, SkeletonBone>();
+            foreach (var b in hd.skeleton) if (!rest.ContainsKey(b.name)) rest[b.name] = b;
+            var named = new Dictionary<string, Transform>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (!named.ContainsKey(t.name)) named[t.name] = t;
+            int made = 0;
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                if (!mapped.TryGetValue(side + "Hand", out var handName) || !named.TryGetValue(handName, out var hand)) continue;
+                // the file's units against the avatar's (both metres in these models)
+                float unit = rest.TryGetValue(handName, out var hr) && hr.position.sqrMagnitude > 1e-12f ? hand.localPosition.magnitude / hr.position.magnitude : 1f;
+                foreach (var finger in Fingers)
+                {
+                    var parent = hand;
+                    foreach (var joint in Joints)
+                    {
+                        if (!mapped.TryGetValue(side + " " + finger + " " + joint, out var name)) break;
+                        if (!named.TryGetValue(name, out var t))
+                        {
+                            if (!rest.TryGetValue(name, out var bone)) break;
+                            t = new GameObject(name).transform;
+                            t.SetParent(parent, false);
+                            t.localPosition = bone.position * unit; t.localRotation = bone.rotation; t.localScale = bone.scale;
+                            named[name] = t;
+                            made++;
+                        }
+                        parent = t;
+                    }
+                }
+            }
+            if (made > 0) Debug.Log($"Octagon: {Path.GetFileNameWithoutExtension(P)} gets {made} finger bones (Clepto's, fitted to its hands)");
+        }
+
         /// <summary>Build 007: the fighter models came with separate vertex normals on every texture island, up to 90° apart at one spot, which
         /// drew hard-edged patches on noses, ears, arms and backs.</summary>
         void OnPostprocessModel(GameObject g)
@@ -238,6 +285,7 @@ namespace TBC.Octagon.Editor
             var chars = new List<OctagonAnimLibrary.CharacterInfo>();
             GameObject belt = null;
             if (!AssetDatabase.IsValidFolder(OctagonArtImport.FighterDir.TrimEnd('/'))) return "No fighters in " + OctagonArtImport.FighterDir;
+            GiveFingers(lines); // Build 015
             foreach (var dir in AssetDatabase.GetSubFolders(OctagonArtImport.FighterDir.TrimEnd('/')).OrderBy(d => d))
             {
                 string key = Path.GetFileName(dir);
@@ -466,6 +514,171 @@ namespace TBC.Octagon.Editor
             int en = imp; while (en < n - 1 && (rel[best, en + 1] - rel[best, 0]).magnitude > m * .22f) en++;
             info.start = s / 60f; info.impact = imp / 60f; info.end = Mathf.Min(info.length, en / 60f + .05f);
             var r = rel[best, imp]; info.reach = new Vector2(r.x, r.z).magnitude;
+        }
+
+        /// <summary>Build 015: the bodies not rebuilt yet (the roster's other seven and the five create-a-fighter bodies), which get the finger
+        /// bones of the rebuilt Clepto. A rebuilt model brings its own: when one comes in, its old bone map is cleared (Docs/New-Models.md)
+        /// and Unity maps its fingers, so this leaves it alone.</summary>
+        public static readonly string[] FingerlessBodies =
+            { "ben", "blake", "cf_ath", "cf_fem", "cf_heavy", "cf_lean", "cf_mid", "hayden", "james", "joseph", "justus", "shane" };
+
+        /// <summary>Build 015: writes Clepto's thirty finger bones into the avatar of each of <see cref="FingerlessBodies"/> that has none,
+        /// fitted to its hand: placed in the frame the glove takes from a hand without fingers (the knuckles on along the forearm, the back
+        /// of the hand up in the T-pose) and scaled so that the middle finger ends where the model's own marker does. So the glove sits as
+        /// it did, at the same size, and now follows the fingers. Each body given them is imported again (OctagonArtImport adds the bones).</summary>
+        static int GiveFingers(List<string> lines)
+        {
+            string fbx = OctagonArtImport.FighterDir + ReferenceCharacter + "/" + ReferenceCharacter + ".fbx";
+            var src = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            var srcModel = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            if (src == null || srcModel == null) { lines.Add("fingers: no " + ReferenceCharacter + " model to take the hands from"); return 0; }
+            var template = new HandTemplate[2];
+            for (int s = 0; s < 2; s++)
+                if ((template[s] = HandTemplate.Of(srcModel, src.humanDescription, s)) == null)
+                {
+                    lines.Add($"fingers: {ReferenceCharacter}'s {(s == 0 ? "left" : "right")} hand has no fingers to copy");
+                    return 0;
+                }
+            int given = 0;
+            foreach (var key in FingerlessBodies)
+            {
+                string path = OctagonArtImport.FighterDir + key + "/" + key + ".fbx";
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (mi == null || model == null) continue;
+                var hd = mi.humanDescription;
+                if (hd.human == null || hd.human.Length == 0 || hd.skeleton == null || hd.human.Any(h => HandTemplate.IsFinger(h.humanName))) continue;
+                var human = hd.human.ToList();
+                var skeleton = hd.skeleton.ToList();
+                string why = null;
+                for (int s = 0; s < 2 && why == null; s++) why = template[s].FitTo(model, human, skeleton, s);
+                if (why != null) { lines.Add($"fingers: {key}: {why}"); continue; }
+                hd.human = human.ToArray();
+                hd.skeleton = skeleton.ToArray();
+                mi.humanDescription = hd;
+                mi.SaveAndReimport();
+                given++;
+            }
+            if (given > 0) lines.Add($"fingers: {given} bodies given {ReferenceCharacter}'s finger bones");
+            return given;
+        }
+
+        /// <summary>Build 015: one hand's fifteen finger bones (thumb, index, middle, ring, little; each proximal, intermediate, distal) in
+        /// the frame the glove takes from a hand without fingers (+Z on along the forearm, +Y up, in the T-pose), positions over the length
+        /// to the middle fingertip as the glove measures it (past the last joint by .85 of the last bone).</summary>
+        sealed class HandTemplate
+        {
+            /// <summary>Mixamo's names: under "mixamorig:LeftHand" the new bones are "mixamorig:LeftHandIndex1" and so on.</summary>
+            static readonly string[] MixamoFingers = { "Thumb", "Index", "Middle", "Ring", "Pinky" };
+            static readonly System.Reflection.FieldInfo ParentName = typeof(SkeletonBone).GetField("parentName",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+
+            readonly Vector3[] at = new Vector3[15];
+            readonly Quaternion[] turn = new Quaternion[15];
+
+            public static bool IsFinger(string humanName) =>
+                humanName != null && (humanName.EndsWith("Proximal") || humanName.EndsWith("Intermediate") || humanName.EndsWith("Distal"));
+
+            static Quaternion Frame(Vector3 hand, Vector3 fore)
+            {
+                Vector3 axis = (hand - fore).normalized;
+                return Quaternion.LookRotation(axis, Vector3.ProjectOnPlane(Vector3.up, axis).normalized);
+            }
+
+            static Transform Find(Transform t, string name)
+            {
+                if (string.IsNullOrEmpty(name)) return null;
+                foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == name) return c;
+                return null;
+            }
+
+            static string Bone(IEnumerable<HumanBone> human, string humanName)
+            {
+                foreach (var h in human) if (h.humanName == humanName) return h.boneName;
+                return null;
+            }
+
+            /// <summary>The hand of a model with fingers (null if any finger bone is missing).</summary>
+            public static HandTemplate Of(GameObject model, HumanDescription hd, int side)
+            {
+                string sideName = side == 0 ? "Left" : "Right";
+                var root = model.transform;
+                var hand = Find(root, Bone(hd.human, sideName + "Hand"));
+                var fore = Find(root, Bone(hd.human, sideName + "LowerArm"));
+                if (hand == null || fore == null) return null;
+                Vector3 Pos(Transform x) => root.InverseTransformPoint(x.position);
+                var bones = new Transform[15];
+                for (int f = 0; f < 5; f++)
+                    for (int j = 0; j < 3; j++)
+                        if ((bones[3 * f + j] = Find(root, Bone(hd.human, sideName + " " + OctagonArtImport.Fingers[f] + " " + OctagonArtImport.Joints[j]))) == null) return null;
+                Vector3 h = Pos(hand), mid = Pos(bones[7]), last = Pos(bones[8]);
+                float tip = (last + (last - mid) * .85f - h).magnitude;
+                if (tip < 1e-4f) return null;
+                var inv = Quaternion.Inverse(Frame(h, Pos(fore)));
+                var t = new HandTemplate();
+                for (int i = 0; i < 15; i++)
+                {
+                    t.at[i] = inv * (Pos(bones[i]) - h) / tip;
+                    t.turn[i] = inv * (Quaternion.Inverse(root.rotation) * bones[i].rotation);
+                }
+                return t;
+            }
+
+            /// <summary>Adds this hand's fingers to a model's avatar (bone map and rest pose), fitted to its hand on that side. Null when done,
+            /// else why not.</summary>
+            public string FitTo(GameObject model, List<HumanBone> human, List<SkeletonBone> skeleton, int side)
+            {
+                string sideName = side == 0 ? "Left" : "Right";
+                var root = model.transform;
+                string handName = Bone(human, sideName + "Hand");
+                var hand = Find(root, handName);
+                var fore = Find(root, Bone(human, sideName + "LowerArm"));
+                if (hand == null || fore == null) return $"no {sideName.ToLowerInvariant()} hand or forearm";
+                int at = skeleton.FindIndex(b => b.name == handName);
+                if (at < 0) return handName + " is not in the avatar's skeleton";
+                Vector3 h = root.InverseTransformPoint(hand.position);
+                Quaternion handRot = Quaternion.Inverse(root.rotation) * hand.rotation;
+                float scale = Mathf.Max(1e-6f, hand.lossyScale.x / Mathf.Max(1e-6f, root.lossyScale.x));
+                var frame = Frame(h, root.InverseTransformPoint(fore.position));
+                // the model's own hand: from the wrist to the farthest bone under it (the end of the middle finger), as the glove measures it
+                float reach = 0f;
+                foreach (var c in hand.GetComponentsInChildren<Transform>(true))
+                    if (c != hand) reach = Mathf.Max(reach, (root.InverseTransformPoint(c.position) - h).magnitude);
+                if (reach < .05f) return $"its {sideName.ToLowerInvariant()} hand is only {reach * 100f:0.0} cm long";
+                var added = new List<SkeletonBone>();
+                for (int f = 0; f < 5; f++)
+                {
+                    string parent = handName;
+                    Vector3 parentAt = h;
+                    Quaternion parentRot = handRot;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        int i = 3 * f + j;
+                        string name = handName + MixamoFingers[f] + (j + 1);
+                        if (Find(root, name) != null || skeleton.Any(b => b.name == name)) return "it already has a bone named " + name;
+                        Vector3 p = h + frame * (this.at[i] * reach);
+                        Quaternion r = frame * turn[i];
+                        object bone = new SkeletonBone
+                        {
+                            name = name,
+                            position = Quaternion.Inverse(parentRot) * (p - parentAt) / scale,
+                            rotation = Quaternion.Inverse(parentRot) * r,
+                            scale = Vector3.one,
+                        };
+                        ParentName?.SetValue(bone, parent);
+                        added.Add((SkeletonBone)bone);
+                        human.Add(new HumanBone
+                        {
+                            boneName = name,
+                            humanName = sideName + " " + OctagonArtImport.Fingers[f] + " " + OctagonArtImport.Joints[j],
+                            limit = new HumanLimit { useDefaultValues = true },
+                        });
+                        parent = name; parentAt = p; parentRot = r;
+                    }
+                }
+                skeleton.InsertRange(at + 1, added);
+                return null;
+            }
         }
 
         /// <summary>Build 015: a take's skeleton with the model's rest on every bone the two share (the roots, named after their files, keep theirs).</summary>

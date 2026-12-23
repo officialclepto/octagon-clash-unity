@@ -71,8 +71,8 @@ namespace TBC.Octagon
             public Quaternion bindFrame;        // Build 015: glove space in the world in the bind pose (the glove's rest)
         }
 
-        /// <summary>How far the farthest bone under the hand reaches from the wrist (the models' only finger bone is the end marker of
-        /// the middle finger).</summary>
+        /// <summary>How far the farthest bone under the hand reaches from the wrist: the end marker of the middle finger on the models
+        /// made before Build 015 (the finger bones they were given from Clepto end inside it), a fingertip on a rebuilt one.</summary>
         static float Reach(Transform t, Vector3 wrist)
         {
             float far = 0;

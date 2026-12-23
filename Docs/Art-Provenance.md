@@ -13,7 +13,7 @@ All binaries are stored in Git LFS (`.gitattributes`: `*.fbx`, `*.png`, `*.jpg`,
 | Step 3 | `Tools/glb_to_fbx.py` in Blender 4.2 LTS (`blender -b --python Tools/glb_to_fbx.py -- <glb dir> <out dir>`) exports armature + skinned mesh only. It drops the unskinned helper icosphere every Babylon GLB carries, and rebinds the A-pose arms to a T-pose (baked into the mesh), because Unity Humanoid treats the bind pose as the T-pose. No animation or textures are exported. Scale FBX_SCALE_ALL, forward −Z, up Y, no leaf bones. Mesh `<key>_Body`, material `<key>_Mat` |
 | In Unity | `OctagonArtImport` imports the models as Humanoid (Mixamo `mixamorig:` rig, 28 bones). `OctagonArtPipeline` makes URP Lit materials and prefabs in `Resources/Octagon/Characters/` |
 
-> **Build 015:** `clepto` and `tp` are now the owner's rebuilt Meshy models with finger bones (Build 015 below). The other keys are still the Babylon models.
+> **Build 015:** `clepto` and `tp` are now the owner's rebuilt Meshy models with finger bones (Build 015 below). The other keys are still the Babylon models; since the commit after the merge, Unity gives each of them 30 finger bones as it imports them, copied from the rebuilt Clepto's hands (`OctagonArtPipeline.GiveFingers`, written in their `.fbx.meta`). The model files are unchanged and nothing new is drawn: the bones only move the gloves.
 
 The Babylon repository is public and already contains these models. They are likenesses of real people (Clepto, TP, the Kenny brothers, Hayden Smith, Joseph Hayden, Blake Bennett, James Sargent, Justus Hornbuckle, Courtney). **Get each person's written permission before any public store release.** Clepto's beanie, beard, blonde-ended locs and tattoos are his identity and are kept as modelled.
 

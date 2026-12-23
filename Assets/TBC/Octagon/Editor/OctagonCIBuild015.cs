@@ -25,6 +25,7 @@ namespace TBC.Octagon.Editor
         static void Labs015(OctagonFightDirector dir, Camera cam, RenderTexture rt, Func<string, bool> want)
         {
             if (want("fingers015")) { Fingers015(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("fingers015"); }
+            if (want("handaxes015")) { HandAxes015(dir); Lap("handaxes015"); }
             if (want("clips015")) { Clips015(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("clips015"); }
             if (want("facemarks015")) { FaceMarks015(dir); Lap("facemarks015"); }
             if (want("lying015")) { Lying015(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("lying015"); }
@@ -431,6 +432,80 @@ namespace TBC.Octagon.Editor
             }
         }
 
+        /// <summary>"-labMoves handaxes015": how every body's wrists and gloves turn through every clip in the library (the hand against the
+        /// forearm, the forearm against the upper arm, the glove against the forearm and the hand's place, at five moments of each take),
+        /// and each glove's frame and size in the bind pose. Written to Logs/OctagonCI/handaxes015.txt, to set beside a run made before a
+        /// change to the hands' bones (Tools/compare_hand_axes.py).</summary>
+        static void HandAxes015(OctagonFightDirector dir)
+        {
+            var lib = OctagonAnimLibrary.Load();
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string Q(Quaternion q) => string.Format(inv, "{0:0.00000} {1:0.00000} {2:0.00000} {3:0.00000}", q.x, q.y, q.z, q.w);
+            string V(Vector3 v) => string.Format(inv, "{0:0.00000} {1:0.00000} {2:0.00000}", v.x, v.y, v.z);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("# bind body side fingers hand-length glove-unit mirrored | glove-in-forearm\n");
+            sb.Append("# body side clip moment | hand-in-forearm | forearm-in-upperarm | glove-in-forearm | hand-at (root space)\n");
+            int bodies = 0, lines = 0;
+            foreach (var f in dir.Data.fighters)
+            {
+                var prefab = string.IsNullOrEmpty(f.resource) ? null : Resources.Load<GameObject>(f.resource);
+                if (prefab == null) continue;
+                var go = Object.Instantiate(prefab);
+                go.hideFlags = HideFlags.DontSave;
+                go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                try
+                {
+                    var an = go.GetComponentInChildren<Animator>();
+                    if (an == null || !an.isHuman) { Fail($"handaxes015: {f.id} has no humanoid animator"); continue; }
+                    var gloves = new FighterGloves(an, f.model, go.transform.forward, null);
+                    var hand = new Transform[2]; var fore = new Transform[2]; var upper = new Transform[2];
+                    for (int s = 0; s < 2; s++)
+                    {
+                        hand[s] = an.GetBoneTransform(s == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                        fore[s] = an.GetBoneTransform(s == 0 ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                        upper[s] = an.GetBoneTransform(s == 0 ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
+                        gloves.HandLengths(s, out float model, out _);
+                        gloves.Frame(s, out _, out var rot, out float unit, out bool mirrored);
+                        sb.Append("bind ").Append(f.model).Append(' ').Append(s).Append(' ').Append(gloves.HasFingers ? 1 : 0)
+                          .Append(string.Format(inv, " {0:0.00000} {1:0.00000} {2}", model, unit, mirrored ? 1 : 0))
+                          .Append(" | ").Append(Q(Quaternion.Inverse(fore[s].rotation) * rot)).Append('\n');
+                    }
+                    var graph = PlayableGraph.Create("Octagon 015 hand axes");
+                    graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                    var output = AnimationPlayableOutput.Create(graph, "a", an);
+                    foreach (var c in lib.clips)
+                    {
+                        if (c == null || c.clip == null) continue;
+                        var p = AnimationClipPlayable.Create(graph, c.clip);
+                        p.SetApplyFootIK(false);
+                        output.SetSourcePlayable(p);
+                        for (int k = 0; k < 5; k++)
+                        {
+                            p.SetTime(c.length * (.1f + .2f * k));
+                            graph.Evaluate(0);
+                            for (int s = 0; s < 2; s++)
+                            {
+                                gloves.Frame(s, out _, out var rot, out _, out _);
+                                sb.Append(f.model).Append(' ').Append(s).Append(' ').Append(c.name).Append(' ').Append(k)
+                                  .Append(" | ").Append(Q(Quaternion.Inverse(fore[s].rotation) * hand[s].rotation))
+                                  .Append(" | ").Append(Q(Quaternion.Inverse(upper[s].rotation) * fore[s].rotation))
+                                  .Append(" | ").Append(Q(Quaternion.Inverse(fore[s].rotation) * rot))
+                                  .Append(" | ").Append(V(go.transform.InverseTransformPoint(hand[s].position))).Append('\n');
+                                lines++;
+                            }
+                        }
+                        p.Destroy();
+                    }
+                    graph.Destroy();
+                    bodies++;
+                }
+                finally { Object.DestroyImmediate(go); }
+            }
+            System.IO.Directory.CreateDirectory(OutDir);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(OutDir, "handaxes015.txt"), sb.ToString());
+            Check(bodies == dir.Data.fighters.Length && lines > 0, $"handaxes015: {bodies} bodies, {lines} hand samples written to {OutDir}/handaxes015.txt");
+        }
+
         /// <summary>How curled a hand is: the mean of the knuckle and middle joint bends of the four fingers (degrees).</summary>
         static float Curl015(float[] a)
         {
@@ -439,16 +514,17 @@ namespace TBC.Octagon.Editor
             return sum / 8f;
         }
 
-        /// <summary>"-labMoves fingers015": the rebuilt Clepto and TP are humanoids with every finger bone, their gloves read those
-        /// bones, and where the pose lets them (relaxed hands: the owner's idle, the walk) the gloves' fingers follow the clip's; in
-        /// the guard the fist stays. Close-ups of the gloves through the idle, the walk and the guard, and the two of them from head
-        /// to foot, face and side.</summary>
+        /// <summary>"-labMoves fingers015": the rebuilt Clepto and TP are humanoids with every finger bone, and every other body carries
+        /// Clepto's, fitted to its hands (OctagonArtPipeline.GiveFingers), with the glove where it sat before at the same size. Their gloves
+        /// read those bones, and where the pose lets them (relaxed hands: the owner's idle, the walk) the gloves' fingers follow the clip's;
+        /// in the guard the fist stays. Close-ups of the gloves through the idle, the walk and the guard on Clepto, TP, Ben and the created
+        /// woman, and each of them from head to foot, face and side.</summary>
         static void Fingers015(OctagonFightDirector dir, Camera cam, RenderTexture rt)
         {
             var data = dir.Data;
             int Who(string id) => Array.FindIndex(data.fighters, f => f.id == id);
 
-            // 1. the models: a valid humanoid avatar with all thirty finger bones (a fighter not rebuilt yet has none)
+            // 1. the models: a valid humanoid avatar with all thirty finger bones (the bodies not rebuilt yet carry Clepto's, fitted to their hands)
             foreach (var f in data.fighters)
             {
                 var prefab = string.IsNullOrEmpty(f.resource) ? null : Resources.Load<GameObject>(f.resource);
@@ -468,12 +544,34 @@ namespace TBC.Octagon.Editor
                              $"{an?.GetBoneTransform(HumanBodyBones.RightIndexIntermediate)?.name} > {an?.GetBoneTransform(HumanBodyBones.RightIndexDistal)?.name}, " +
                              $"thumb {an?.GetBoneTransform(HumanBodyBones.RightThumbProximal)?.name}; {verts} vertices");
                     }
-                    else if (mapped > 0) Info($"fingers015: {f.id} (not rebuilt) already has {mapped} finger bones");
+                    else
+                    {
+                        // the bodies not rebuilt yet: Clepto's fingers, placed so that the glove keeps the frame and the size it had without them
+                        Check(an != null && an.isHuman && an.avatar != null && an.avatar.isValid && mapped == 30,
+                            $"fingers015: {f.id} ({f.model}, not rebuilt) is a valid humanoid with Clepto's 30 finger bones fitted to its hands ({mapped})");
+                        if (an == null || mapped != 30) continue;
+                        var gl = new FighterGloves(an, f.model, go.transform.forward, null);
+                        float turn = 0f, size = 0f;
+                        for (int s = 0; s < 2; s++)
+                        {
+                            var hand = an.GetBoneTransform(s == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                            var fore = an.GetBoneTransform(s == 0 ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                            Vector3 axis = (hand.position - fore.position).normalized;
+                            var was = Quaternion.LookRotation(axis, Vector3.ProjectOnPlane(Vector3.up, axis).normalized); // FighterGloves without fingers
+                            var marker = hand.Cast<Transform>().FirstOrDefault(c => c.name.EndsWith("Middle4")); // the model's own end of the middle finger
+                            gl.Frame(s, out _, out var frame, out _, out _);
+                            gl.HandLengths(s, out float length, out _);
+                            turn = Mathf.Max(turn, Quaternion.Angle(frame, was));
+                            size = Mathf.Max(size, marker != null ? Mathf.Abs(length - Vector3.Distance(marker.position, hand.position)) : 1f);
+                        }
+                        Check(gl.HasFingers && turn < .5f && size < .0005f,
+                            $"fingers015: {f.id}'s gloves read its finger bones and sit as before: their frame {turn:0.00}° from the old one, their size {size * 1000f:0.00} mm off");
+                    }
                 }
                 finally { Object.DestroyImmediate(go); }
             }
 
-            int a = Who("clepto"), b = Who("tp"), old = Who("ben");
+            int a = Who("clepto"), b = Who("tp");
             if (a < 0 || b < 0) { Fail("fingers015: roster ids missing"); return; }
             var lib = OctagonAnimLibrary.Load();
             var look = dir.DebugLook;
@@ -482,16 +580,10 @@ namespace TBC.Octagon.Editor
             try
             {
                 if (look != null) look.DebugDepthOfField = false;
-                // 2. a fighter not rebuilt yet keeps Build 010's posed glove
-                if (old >= 0)
+                // 2. the gloves in the game: the rebuilt two, a roster fighter and a created body with Clepto's fingers
+                foreach (var who in Rebuilt015.Concat(new[] { "ben", "sparring_fem" }))
                 {
-                    dir.DebugStartFight(0, old, a);
-                    var r0 = dir.DebugView(0)?.rig;
-                    Check(r0 != null && r0.Gloves != null && !r0.Gloves.HasFingers && r0.Hands != null && !r0.Hands.FollowsFingers,
-                        "fingers015: a fighter not rebuilt yet (Ben) keeps the posed glove: no finger bones to follow");
-                }
-                foreach (var who in Rebuilt015)
-                {
+                    if (Who(who) < 0) { Fail("fingers015: no fighter " + who); continue; }
                     dir.DebugStartFight(0, Who(who), Who(who == "clepto" ? "tp" : "clepto"));
                     Unfreeze014();
                     var view = dir.DebugView(0);
@@ -636,7 +728,7 @@ namespace TBC.Octagon.Editor
             Check(lib.Clip(AnimatedFighterRig.KipUpClip) != null, "clips015: the roll up off the back is in the library");
 
             // which takes move the fingers (humanoid finger muscles that change by more than a twentieth of their range): only those
-            // bend the rebuilt fighters' gloves when the hand pose follows the clip
+            // bend the fighters' gloves when the hand pose follows the clip
             var bending = new List<string>(); var still = new List<string>();
             foreach (var c in lib.clips)
             {
