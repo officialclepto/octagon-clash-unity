@@ -42,8 +42,13 @@ Fifteen takes from the two models (ten from Clepto's, five from TP's):
 ### Version
 - 0.15.0 (15). The menus say Build 015, and phone builds go to `Builds/Build015/`.
 
+### Phone builds (after the merge)
+- **APK:** `Builds/Build015/OctagonClash-Build015-0.15.0.apk`, 127 MB, version 0.15.0 (15), arm64, Android 8.0 or later (target SDK 36), debug-signed; SHA-256 `0ffa1deb1d71e100bed870f4cee22cf238e43c50564d1c05c6d9a13cae6bdcd0`. The owner's blood splatters and SHARE's file provider are in it.
+- **IPA:** `Builds/Build015/OctagonClash-Build015-0.15.0-unsigned.ipa`, unsigned, built on the first try from the iOS export of 831accf on a GitHub macOS runner (Xcode 26.3, iOS SDK 26.2), 136 MB, version 0.15.0 (15), iOS 16 or later; SHA-256 `5e9e749f7551ba28478d1b673b1a480efcd23b39f11a28ee2f01a44fe2237fe8`. Its Info.plist says why the game saves to Photos.
+- Build 014's SHARE code for the iPhone (`OctagonShare.mm`) compiled there for the first time. Before the push it was syntax-checked on Windows with the Android NDK's clang and stand-ins for the Apple headers, with and without ARC (a copy with four planted mistakes failed all four).
+- Neither has been installed on a phone yet.
+
 ### Not in this build
-- No APK or IPA.
 - Known: Clepto's cross on the new TP lands on his face, but the bottom of the glove goes 6.8 cm into his raised lead shoulder (the punch check allows 6 cm; from the fight camera his shoulder hides it). The game's model of a body has no trapezius above the shoulder joints, and TP's rises into that gap. Two quick fixes made it worse (lifting the glove over the model's shoulder: 7.5 cm; stopping it there: 10.7 cm, because the punch's line runs back across that shoulder). The real fix, a trapezius in every fighter's body model, needs the kicks and punches checked again on everyone, so it waits for the next build.
 
 ### Tests
