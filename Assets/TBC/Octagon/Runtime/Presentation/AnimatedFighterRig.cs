@@ -263,6 +263,10 @@ namespace TBC.Octagon
             layers.SetInputWeight(1, 0); layers.SetInputWeight(2, 0);
             locoP[0].SetTime(0); graph.Evaluate(0);
             StanceSink = Mathf.Clamp(root.position.y - Mathf.Min(Lowest(soleL), Lowest(soleR)), 0f, .07f);
+            MeasureFootStance(0); // Build 017: where the feet stand, for the footwork
+            loco.SetInputWeight(0, 0); loco.SetInputWeight(5, 1); locoP[5].SetTime(0); graph.Evaluate(0);
+            MeasureFootStance(1);
+            loco.SetInputWeight(5, 0); loco.SetInputWeight(0, 1);
             // Build 015: each clip that plays on its own, through its length (the middle of the lowest sole's heights: a walk rolls heel to toe)
             top.SetInputWeight(0, 0); top.SetInputWeight(1, 1);
             foreach (var name in new[] { WalkClip, StandClip, GestureIdle, CasualIdle })
@@ -295,7 +299,9 @@ namespace TBC.Octagon
             standsW = Mathf.MoveTowards(standsW, s.mode == FighterMode.Ground || s.mode == FighterMode.Takedown || s.mode == FighterMode.OnBack || matHold ? 0f : 1f, dt / .12f);
             float k = Upright() * standsW;
             if (k <= 0f) return;
-            GroundFoot(soleL, uLegL, lLegL, lift, k, bearsL); GroundFoot(soleR, uLegR, lLegR, lift, k, bearsR);
+            // Build 017: a foot in the middle of a step is off the mat on purpose
+            if (!moving[0]) GroundFoot(soleL, uLegL, lLegL, lift, k, bearsL);
+            if (!moving[1]) GroundFoot(soleR, uLegR, lLegR, lift, k, bearsR);
         }
 
         void GroundFoot(in Sole sole, Transform upper, Transform lower, float lift, float k, float bears)
@@ -811,6 +817,7 @@ namespace TBC.Octagon
             ApplyReactions(dt);
             if (Standing(s)) KeepChinDown(s, dt, clipW);
             ApplyInertialization(dt);
+            Footwork(s, v, dt, Standing(s) ? clipW : 0f); // Build 017: the feet stand on the mat and step (after every layer that moves the legs)
             if (s.air < .01f) GroundFeet(s, Mathf.Max(0f, raised) * clipW, dt); // Build 010: in a leap the feet are off the mat; Build 015: hips taken down aren't put back up
             // Build 010: last of all, the hands' own finger bones (never the Animator's)
             hands?.Drive(s, dt, walkingNow || idlingNow, walkingNow ? Act.fistL : 0f, walkingNow ? Act.fistR : 0f, walkingNow ? Act.tap : 0f); // Build 015: an idle's hands are its own
