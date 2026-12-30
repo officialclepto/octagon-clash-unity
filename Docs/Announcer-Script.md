@@ -69,6 +69,10 @@ These play over the action and never interrupt each other, so keep them short (u
 | `ANN_TAKEDOWN` ★ | A takedown lands | "Takedown! We're on the mat!" | |
 | `ANN_SUB_ATTEMPT` ★ | A submission is locked on | "Submission attempt, and it's locked in tight!" | Tension, not a scream |
 | `ANN_ESCAPE` ★ | A fighter escapes a hold or survives it | "Out of it! What an escape!" | Relief |
+| `ANN_CAGE_PINNED` ★ | A fighter is pinned against the fence in the clinch (two seconds in) | "He's got him pinned up against the cage!" | Building |
+| `ANN_CAGE_SLAM` ★ | A takedown drives a man into the fence (instead of `ANN_TAKEDOWN`) | "Slammed into the fence, and down they go!" | Big |
+| `ANN_CAGE_REVERSAL` | The pinned fighter switches and puts the other one's back on the fence | "And he turns it around on the cage!" | Surprise |
+| `ANN_CAGE_BACK` | The back taken on the way up the fence | "He's taken the back right there on the fence!" | |
 
 ## The finish
 

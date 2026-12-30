@@ -48,6 +48,10 @@ namespace TBC.Octagon
         public Vector3 Focus => lastShot == Shot.Finish ? finishFocus : look;
 
         public void Shake(float amount) { shake = Mathf.Max(shake, amount); }
+        /// <summary>Build 017: the director says when a man is pinned on the fence; the low cage-side angle eases in and out.</summary>
+        public bool CagePinned;
+        float cageLow;
+        public float CageLow => cageLow;
         public void Punch(float fov) { fovKick = Mathf.Max(fovKick, fov); }
         public void Snap() { init = false; }
         int lastWalker;
@@ -80,6 +84,9 @@ namespace TBC.Octagon
             float want = Mathf.Clamp(2.35f + sep * .85f, 3.0f, 5.2f);
             float height = Height, lookY = headTop * .5f + .14f;
             if (clinch) { want = 3.0f; height = Height - .05f; }
+            // Build 017: pinned on the fence (or walking up it) the camera comes down low by the cage, side on along it: the fence, his back on it
+            cageLow = Mathf.MoveTowards(cageLow, shot == Shot.Broadcast && CagePinned ? 1f : 0f, dt * 1.2f);
+            if (cageLow > 0f) { float k = CombatGeometry.Smooth(cageLow); height = Mathf.Lerp(height, Height - .62f, k); want -= .25f * k; }
             bool held = a.mode == FighterMode.Submission;
             if (held && ground == null) { want = 3.0f; height = Height - .05f; lookY = 1.05f; } // Build 008: the guillotine
             if (grounded)

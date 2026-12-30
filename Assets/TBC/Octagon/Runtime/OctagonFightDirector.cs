@@ -988,6 +988,7 @@ namespace TBC.Octagon
             if (shot == FightCamera.Shot.Finish && Sim.result != null && Sim.result.winner >= 0) fcam.winnerGoes = Sim.StepsTo(Sim.result.winner);
             fcam.finishWinner = Sim.result != null ? Sim.result.winner : -1;
             if (shot == FightCamera.Shot.Menu) fcam.stageArea = hud.MenuStageArea(cam.aspect);
+            fcam.CagePinned = FightSim.Pinned(Sim.clinch) || Sim.ground != null && Sim.ground.position == GroundPosition.WallWalk; // Build 017
             fcam.Update(view[0], view[1], Sim.ground, dt, shot, shotTime);
             if (fcam.JustCut) look.CameraCut();
             UpdateOfficials(dt * pace, shot); // Build 014: the referee and the doctor, now that the camera is where it is

@@ -24,6 +24,8 @@ namespace TBC.Octagon
         public const string WinnerKO = "ANN_WINNER_KO", WinnerTKO = "ANN_WINNER_TKO", WinnerSub = "ANN_WINNER_SUB", WinnerDoctor = "ANN_WINNER_DOCTOR";
         public const string WinnerUnanimous = "ANN_WINNER_UNANIMOUS", WinnerSplit = "ANN_WINNER_SPLIT", WinnerMajority = "ANN_WINNER_MAJORITY", Draw = "ANN_DRAW";
         public const string AndNew = "ANN_AND_NEW", AndStill = "ANN_AND_STILL", Highlights = "ANN_HIGHLIGHTS";
+        // Build 017: the cage
+        public const string CagePinned = "ANN_CAGE_PINNED", CageSlam = "ANN_CAGE_SLAM", CageReversal = "ANN_CAGE_REVERSAL", CageBack = "ANN_CAGE_BACK";
 
         /// <summary>Every line ID above with a round's (ROUND_1 .. ROUND_5): the CI checks the script lists them all.</summary>
         public static IEnumerable<string> AllLines()

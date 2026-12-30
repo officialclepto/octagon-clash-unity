@@ -73,6 +73,7 @@ namespace TBC.Octagon
             sfx?.Fence(.3f + .6f * k, FightAudio.Pan(cam, at));
             if (state == AppState.Fight) fcam.Shake(.012f + .03f * k);
             arena.crowd.Excite(.15f + .35f * k);
+            if (state == AppState.Fight) crowd?.FenceSlam(k);
         }
 
         /// <summary>The fight's own moments by the fence: a clinch tied up on it, a takedown against it, a man dropped by it.</summary>

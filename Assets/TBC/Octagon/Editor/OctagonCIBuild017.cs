@@ -14,6 +14,7 @@ namespace TBC.Octagon.Editor
             if (want("footwork017")) { Footwork017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("footwork017"); }
             if (want("rules017")) { Rules017(dir.Data); Lap("rules017"); }
             if (want("wall017")) { Wall017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("wall017"); }
+            if (want("broadcast017")) { Broadcast017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("broadcast017"); }
             if (want("cage017")) { Cage017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("cage017"); }
         }
 
@@ -62,6 +63,45 @@ namespace TBC.Octagon.Editor
             if (tiles.Count > 0) WriteTiles("wall017", tiles, rt.width, rt.height, 7);
             Info($"wall017: the held man's hips move at most {worstJump:0.0} m/s in a frame");
             Check(worstJump < 6f, $"wall017: no jump of the body up the fence or into the back take ({worstJump:0.0} m/s at worst)");
+        }
+
+        /// <summary>"-labMoves broadcast017": a man pinned on the fence through the game's own camera (it comes down low by the cage), the
+        /// announcer's cage calls, and the frames as a player sees them.</summary>
+        static void Broadcast017(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            var voice = dir.DebugVoice; var said = voice.Said;
+            dir.DebugStartFight(0, 0, 1, false);
+            var sim = dir.Sim;
+            Settle(dir, 3.0f);
+            Unfreeze014();
+            Vector3 n = FightSim.WallNormal(1);
+            sim.f[0].pos = n * 3.30f; sim.f[1].pos = n * 3.88f;
+            said.Clear();
+            sim.DebugStartClinch(0);
+            var tiles = new List<Color32[]>();
+            float low0 = dir.DebugFightCamera.CageLow;
+            for (int t = 0; t < 200; t++)
+            {
+                sim.Tick(t > 90 && t < 150 ? new FighterCommand { move = new Vector2(0, 1) } : default, default);
+                dir.DebugProcessEvents(); sim.events.Clear();
+                dir.DebugRender(FightSim.Dt);
+                if (sim.clinch == null) break;
+                if (t == 2 || t == 60 || t == 130 || t == 190) tiles.Add(ReadScene(cam, rt));
+            }
+            float low = dir.DebugFightCamera.CageLow;
+            if (tiles.Count > 0) WriteTiles("broadcast017", tiles, rt.width, rt.height, 4);
+            Info($"broadcast017: low cage camera {low0:0.00} -> {low:0.00}; said {string.Join(", ", said)}");
+            Check(low > .9f, $"broadcast017: pinned on the fence the camera comes down by the cage ({low:0.00})");
+            Check(said.Contains(Announcer.CagePinned), "broadcast017: the announcer calls the man pinned on the fence");
+            var wrong = new List<string>();
+            foreach (var (type, text, line) in new[] { (FightEventType.ClinchReversal, "SWITCHES! HIS BACK IS ON THE FENCE", Announcer.CageReversal),
+                         (FightEventType.TakedownLanded, "DRIVES HIM INTO THE FENCE!", Announcer.CageSlam), (FightEventType.Callout, "TAKES HIS BACK ON THE FENCE!", Announcer.CageBack),
+                         (FightEventType.TakedownLanded, "TAKEDOWN!", Announcer.Takedown) })
+            {
+                said.Clear(); dir.DebugVoiceEvent(type, 0, text);
+                if (said.Count == 0 || said[0] != line) wrong.Add($"{text}: {(said.Count > 0 ? said[0] : "nothing")}");
+            }
+            Check(wrong.Count == 0, "broadcast017: the cage calls (a switch, a slam, the back on the fence) " + (wrong.Count == 0 ? "are made" : string.Join("; ", wrong)));
         }
 
         /// <summary>"-labMoves cage017": every body pinned on the fence by the next one: the held man's back on the chain-link, the fence pushed out

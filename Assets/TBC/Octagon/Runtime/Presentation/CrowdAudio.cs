@@ -79,6 +79,12 @@ namespace TBC.Octagon
             else if (s.volume <= 0f && s.isPlaying) s.Pause();
         }
 
+        /// <summary>Build 017: a man stuck on the fence: the room comes up while he is pinned there (to about two thirds, over three seconds).</summary>
+        public void Pressure(float dt) { if (heat < .62f) heat = Mathf.Min(.62f, heat + dt * .07f); }
+
+        /// <summary>Build 017: a body slammed into the fence (k 0..1, how hard).</summary>
+        public void FenceSlam(float k) { heat = Mathf.Clamp01(heat + .05f + .10f * k); if (k > .55f) Shot(cheerSoft, .45f + .2f * k); }
+
         /// <summary>The crowd answers what happens in the fight.</summary>
         public void OnEvent(FightEvent e)
         {
@@ -95,6 +101,8 @@ namespace TBC.Octagon
                 case FightEventType.Callout when e.text != null && (e.text.EndsWith(" IS ROCKED!") || e.text == "THE LEG IS GONE!"):
                     heat += .20f; Shot(cheer, .66f); break; // Build 016: the room sees him hurt
                 case FightEventType.Parry: heat += .04f; break;
+                case FightEventType.ClinchReversal when e.text != null && e.text.Contains("SWITCHES"): heat += .14f; Shot(cheer, .58f); break; // Build 017
+                case FightEventType.Callout when e.text == "TAKES HIS BACK ON THE FENCE!" || e.text == "PIVOTS OFF THE FENCE" || e.text == "WHIZZER! SHOT STUFFED": heat += .10f; Shot(cheerSoft, .52f); break;
                 case FightEventType.Knockdown: heat += .35f; Shot(cheerBig, .80f, true); break;
                 case FightEventType.KO: case FightEventType.TKO: case FightEventType.SubTap: heat = 1f; Shot(roar, .95f, true); break;
                 case FightEventType.TakedownLanded: case FightEventType.Sweep: heat += .10f; Shot(cheerSoft, .55f); break;

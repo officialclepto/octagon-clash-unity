@@ -35,11 +35,19 @@ namespace TBC.Octagon
             && bout.IndexOf("CO-MAIN", System.StringComparison.OrdinalIgnoreCase) < 0;
 
         /// <summary>Every tick of a fight: ten seconds left in the round; a fighter badly hurt (once, until they recover).</summary>
+        ClinchState pinnedCalled; // Build 017: the clinch the "pinned" call was made for
+
         void VoiceTick(bool attract)
         {
             if (voice == null || attract || Sim.config.training) { voiceClock = -1f; return; }
             bool fighting = Sim.phase == FightPhase.Fighting;
             if (fighting && voiceClock > 10f && Sim.clock <= 10f && Sim.clock > 0f) voice.Chime(Announcer.TenSeconds);
+            // Build 017: two seconds pinned on the fence (once a clinch), and the crowd leans in while he is stuck there
+            if (fighting && Sim.clinch != null && FightSim.Pinned(Sim.clinch))
+            {
+                crowd.Pressure(Time.deltaTime);
+                if (Sim.clinch != pinnedCalled && Sim.clinch.timer > 2f) { pinnedCalled = Sim.clinch; voice.Chime(Announcer.CagePinned); }
+            }
             voiceClock = fighting ? Sim.clock : -1f;
             for (int i = 0; i < 2; i++)
             {
@@ -63,7 +71,7 @@ namespace TBC.Octagon
                 case FightEventType.RoundStart: voice.Say(Announcer.Round(Sim.round, Sim.config.rounds)); break;
                 // the bell (and after a doctor's check): the referee waits for the round call or FIGHT ON to finish (1.4 s after "round two"
                 // might cut "this is the final round" short)
-                case FightEventType.Callout: if (e.text == "FIGHT!") voice.After(Announcer.RefFight); break;
+                case FightEventType.Callout: if (e.text == "FIGHT!") voice.After(Announcer.RefFight); else if (e.text == "TAKES HIS BACK ON THE FENCE!") voice.Chime(Announcer.CageBack); break; // Build 017: the back on the fence
                 case FightEventType.RoundEnd: voice.Say(Sim.round >= Sim.config.rounds ? Announcer.FinalBell : Announcer.EndOfRound); break;
                 case FightEventType.FightEnd: if (e.attacker < 0) voice.After(Announcer.Draw); break; // (a winner is named by the verdict)
                 case FightEventType.Knockdown: voice.Say(Announcer.Knockdown); break;
@@ -71,7 +79,8 @@ namespace TBC.Octagon
                     voice.Say(r != null && r.method == FightMethod.TKO ? Announcer.TKO : r != null && r.flash ? Announcer.FlashKO : Announcer.KO);
                     break;
                 case FightEventType.TKO: voice.Say(Announcer.RefStop, Announcer.TKO); break; // the referee waves it off
-                case FightEventType.TakedownLanded: voice.Chime(Announcer.Takedown); break;
+                case FightEventType.TakedownLanded: voice.Chime(e.text != null && e.text.Contains("FENCE") ? Announcer.CageSlam : Announcer.Takedown); break; // Build 017
+                case FightEventType.ClinchReversal: if (e.text != null && e.text.Contains("SWITCHES")) voice.Chime(Announcer.CageReversal); break;
                 case FightEventType.SubAttempt: voice.Say(Announcer.SubAttempt); break;
                 case FightEventType.SubEscape: voice.Say(Announcer.Escape); break;
                 case FightEventType.SubTap: voice.Say(Announcer.Tap); break;

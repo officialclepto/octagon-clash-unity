@@ -73,11 +73,16 @@ namespace TBC.Octagon
                         : e.type == FightEventType.SubTap ? "THE TAP" : e.type == FightEventType.KO ? "KNOCKOUT" : "TKO";
                     break;
                 }
-                case FightEventType.TakedownLanded: kind = "takedown"; score = 35; title = "TAKEDOWN"; break;
+                case FightEventType.TakedownLanded: // Build 017: a slam into the fence is worth more
+                    bool cage = e.text != null && e.text.Contains("FENCE");
+                    kind = "takedown"; score = cage ? 45 : 35; title = cage ? "CAGE SLAM" : "TAKEDOWN"; break;
+                case FightEventType.Callout when e.text == "TAKES HIS BACK ON THE FENCE!": kind = "back"; score = 40; title = "BACK TAKEN ON THE FENCE"; break;
                 case FightEventType.SubAttempt: kind = "sub"; score = 30; title = Sim.hold != null ? HoldLine(Sim.hold).ToUpperInvariant() : "SUBMISSION ATTEMPT"; break;
                 case FightEventType.SubEscape: kind = "escape"; score = 45; title = "SUBMISSION ESCAPE"; break;
                 case FightEventType.Sweep: kind = "sweep"; score = 30; title = "SWEEP"; break;
-                case FightEventType.ClinchReversal: kind = "reversal"; score = 25; title = "CLINCH REVERSAL"; break;
+                case FightEventType.ClinchReversal:
+                    bool sw = e.text != null && e.text.Contains("SWITCHES"); // Build 017: turned round on the fence
+                    kind = "reversal"; score = sw ? 38 : 25; title = sw ? "REVERSAL ON THE FENCE" : "CLINCH REVERSAL"; break;
                 case FightEventType.BackTake: kind = "back"; score = 30; title = "TAKES THE BACK"; break;
                 case FightEventType.Cut: kind = "cut"; score = 25; title = "CUT OPENED"; break;
                 default: return;
