@@ -22,6 +22,10 @@ namespace TBC.Octagon
     public sealed class SubmissionState
     {
         public SubHold hold;
+        /// <summary>Build 016: the hold's own name when it is one of the family of another (the D'Arce is held as the guillotine is, from the
+        /// front headlock; the Brabo as the arm-triangle is): <see cref="hold"/> is the shape, which the bodies, the escapes and the poses follow.</summary>
+        public SubHold named;
+        public SubHold Named => named != SubHold.None ? named : hold;
         public int attacker;
         public float timer, limit = FightSim.HoldLimit;
         public bool standing, tight;
@@ -57,19 +61,25 @@ namespace TBC.Octagon
         {
             SubHold.RearNaked => "REAR-NAKED CHOKE", SubHold.Armbar => "ARMBAR", SubHold.Triangle => "TRIANGLE CHOKE",
             SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLOTINE",
-            SubHold.ArmTriangle => "ARM-TRIANGLE", SubHold.Americana => "AMERICANA", _ => "" // Build 012
+            SubHold.ArmTriangle => "ARM-TRIANGLE", SubHold.Americana => "AMERICANA", // Build 012
+            SubHold.Darce => "D'ARCE CHOKE", SubHold.Brabo => "BRABO CHOKE", _ => "" // Build 016
         };
+
+        /// <summary>Build 016: the hold whose shape a hold takes (the D'Arce from the front headlock is held as the guillotine, the Brabo from
+        /// half guard as the arm-triangle). Every other hold is its own shape.</summary>
+        public static SubHold Shape(SubHold h) => h switch { SubHold.Darce => SubHold.Guillotine, SubHold.Brabo => SubHold.ArmTriangle, _ => h };
 
         /// <summary>The word on the SUB button.</summary>
         public static string HoldButton(SubHold h) => h switch
         {
             SubHold.RearNaked => "CHOKE", SubHold.Armbar => "ARMBAR", SubHold.Triangle => "TRIANGLE",
             SubHold.Kimura => "KIMURA", SubHold.Guillotine => "GUILLO-\nTINE",
-            SubHold.ArmTriangle => "ARM\nTRIANGLE", SubHold.Americana => "AMERI-\nCANA", _ => "SUB" // Build 012
+            SubHold.ArmTriangle => "ARM\nTRIANGLE", SubHold.Americana => "AMERI-\nCANA", // Build 012
+            SubHold.Darce => "D'ARCE", SubHold.Brabo => "BRABO", _ => "SUB" // Build 016
         };
 
         /// <summary>How a fighter lies when a hold ends, for the way they get up: Top = off the knees, Bottom = off the back, None = on the feet.</summary>
-        public static GrappleRole HoldLies(SubHold h, bool attacker) => h switch
+        public static GrappleRole HoldLies(SubHold h, bool attacker) => Shape(h) switch
         {
             SubHold.RearNaked => GrappleRole.Top, // both on their knees: they get up off the knees
             SubHold.Armbar => GrappleRole.Bottom,
@@ -99,7 +109,8 @@ namespace TBC.Octagon
                 if (ground.top == s.index) return ground.position switch
                 {
                     GroundPosition.Mount => SubHold.Armbar, GroundPosition.Back => SubHold.RearNaked,
-                    GroundPosition.SideControl => level ? SubHold.ArmTriangle : SubHold.Americana, GroundPosition.HalfGuard => SubHold.ArmTriangle,
+                    GroundPosition.SideControl => level ? SubHold.ArmTriangle : SubHold.Americana,
+                    GroundPosition.HalfGuard => level && !DebugNo016 ? SubHold.Brabo : SubHold.ArmTriangle, // Build 016: with LEVEL the Brabo
                     _ => SubHold.None
                 };
                 return ground.position == GroundPosition.Guard ? (level ? SubHold.Kimura : SubHold.Triangle) : ground.position == GroundPosition.HalfGuard ? SubHold.Kimura : SubHold.None;
@@ -107,7 +118,7 @@ namespace TBC.Octagon
             if (clinch != null)
                 return s.mode == FighterMode.Clinch && s.role == GrappleRole.Controlled && (anyway || s.move == null) ? SubHold.Guillotine : SubHold.None;
             if (neckWindow[s.index] > 0f && o.mode == FighterMode.Stuffed && (s.mode == FighterMode.Neutral || s.mode == FighterMode.Sprawl) && Distance < 1.25f)
-                return SubHold.Guillotine;
+                return level && !DebugNo016 ? SubHold.Darce : SubHold.Guillotine; // Build 016: with LEVEL the arm goes under his and it is the D'Arce
             return SubHold.None;
         }
 
@@ -127,17 +138,18 @@ namespace TBC.Octagon
                 }
                 return false;
             }
-            StartHold(s, o, h, h != SubHold.Guillotine || neckWindow[s.index] > 0f);
+            StartHold(s, o, h, Shape(h) != SubHold.Guillotine || neckWindow[s.index] > 0f);
             return true;
         }
 
         void StartHold(FighterState att, FighterState def, SubHold h, bool tight)
         {
+            SubHold named = h; h = Shape(h); // Build 016: the D'Arce and the Brabo are held as the guillotine and the arm-triangle are
             att.stamina = Mathf.Max(0, att.stamina - 8f);
             att.stats.subAttempts++;
-            if (lessonMove != null && LessonHold(lessonMove) == h) att.stats.lessonThrown++; // Build 013
+            if (lessonMove != null && LessonHold(lessonMove) == named) att.stats.lessonThrown++; // Build 013
             bool standing = h == SubHold.Guillotine;
-            var hs = new SubmissionState { hold = h, attacker = att.index, standing = standing, tight = tight, g = ground };
+            var hs = new SubmissionState { hold = h, named = named != h ? named : SubHold.None, attacker = att.index, standing = standing, tight = tight, g = ground };
             if (standing)
             {
                 clinch = null;
@@ -169,7 +181,7 @@ namespace TBC.Octagon
             SetupGauges(hs, att, def);
             LessonGauge(hs);
             hitstopTicks = Mathf.Max(hitstopTicks, 3);
-            Emit(FightEventType.SubAttempt, att.index, def.index, text: HoldName(h) + "!");
+            Emit(FightEventType.SubAttempt, att.index, def.index, text: HoldName(named) + "!");
         }
 
         /// <summary>How wide the gold is for each side: submission skill against the other one's ground game, stamina, damage taken, the
@@ -182,13 +194,13 @@ namespace TBC.Octagon
             float pos = hs.hold switch
             {
                 SubHold.RearNaked => 1.18f, SubHold.Armbar => 1.10f, SubHold.Triangle => 1.0f, SubHold.Kimura => .96f,
-                SubHold.ArmTriangle => 1.06f, SubHold.Americana => .98f, // Build 012
-                _ => hs.tight ? 1.04f : .78f
+                SubHold.ArmTriangle => hs.named == SubHold.Brabo ? 1.10f : 1.06f, SubHold.Americana => .98f, // Build 012; Build 016: the Brabo bites a little deeper
+                _ => hs.named == SubHold.Darce ? (hs.tight ? 1.08f : .82f) : hs.tight ? 1.04f : .78f
             };
             float Fit(FighterState s) => Mathf.Lerp(.62f, 1.1f, s.stamina / 100f) * Mathf.Lerp(.72f, 1.05f, s.hp / 100f);
             float a = .17f * Mathf.Pow(skill, .6f) * Fit(att) * pos, d = .17f * Mathf.Pow(1f / skill, .6f) * Fit(def);
             if (def.daze > 40f) { a *= 1.2f; d *= .8f; }
-            a *= MoveBook.Gold(MoveBook.Level(att.def, hs.hold)); // Build 013: the level of a learned hold (the armbar and the choke: as before)
+            a *= MoveBook.Gold(MoveBook.Level(att.def, hs.Named)); // Build 013: the level of a learned hold (the armbar and the choke: as before)
             hs.gauge[att.index].width = Mathf.Clamp(a, .07f, .34f);
             hs.gauge[def.index].width = Mathf.Clamp(d, .07f, .34f);
             foreach (var gg in hs.gauge)
@@ -342,14 +354,14 @@ namespace TBC.Octagon
             att.holdTap = def.holdTap = 0f;
             hitstopTicks = Mathf.Max(hitstopTicks, 6);
             att.stats.subs++; // Build 009: in training too (the career's jiu-jitsu roll grades the taps and always counted none)
-            if (lessonMove != null && LessonHold(lessonMove) == hs.hold) att.stats.lessonLanded++; // Build 013
+            if (lessonMove != null && LessonHold(lessonMove) == hs.Named) att.stats.lessonLanded++; // Build 013
             if (Training)
             {
-                Emit(FightEventType.SubTap, att.index, def.index, text: "TAPPED! " + HoldName(hs.hold));
+                Emit(FightEventType.SubTap, att.index, def.index, text: "TAPPED! " + HoldName(hs.Named));
                 return;
             }
-            Emit(FightEventType.SubTap, att.index, def.index, text: "TAP! " + HoldName(hs.hold) + "!");
-            Finish(att.index, FightMethod.Submission, "SUBMISSION · " + HoldName(hs.hold));
+            Emit(FightEventType.SubTap, att.index, def.index, text: "TAP! " + HoldName(hs.Named) + "!");
+            Finish(att.index, FightMethod.Submission, "SUBMISSION · " + HoldName(hs.Named));
         }
 
         static void ClearHold(FighterState s)
@@ -366,7 +378,7 @@ namespace TBC.Octagon
             ClearHold(att); ClearHold(def);
             att.subCooldown = SubCooldown;
             att.stamina = Mathf.Max(0f, att.stamina - 15f);
-            Emit(FightEventType.SubEscape, def.index, att.index, text: (survived ? "SURVIVED THE " : "ESCAPED THE ") + HoldName(hs.hold));
+            Emit(FightEventType.SubEscape, def.index, att.index, text: (survived ? "SURVIVED THE " : "ESCAPED THE ") + HoldName(hs.Named));
             switch (hs.hold)
             {
                 case SubHold.Guillotine:
@@ -482,6 +494,16 @@ namespace TBC.Octagon
 
         // ------------------------------------------------------------------ tests
         /// <summary>Tests/captures: put the pair straight into a hold (on the mat in the position it comes from, or on the feet).</summary>
+        /// <summary>Build 016, FIRST NIGHT: the sparring partner lets go of a hold (as if it was escaped); the tutorial never finishes the player.</summary>
+        public void LetGo(int attacker)
+        {
+            if (hold == null || hold.attacker != attacker) return;
+            Escape(hold, f[attacker], f[1 - attacker], true);
+        }
+
+        /// <summary>Who is on top on the mat (-1: nobody is down there).</summary>
+        public int TopNow => ground != null ? ground.top : -1;
+
         public void DebugStartHold(int attacker, SubHold h)
         {
             var a = f[attacker]; var d = f[1 - attacker];

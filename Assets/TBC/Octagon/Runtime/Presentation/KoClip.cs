@@ -46,6 +46,16 @@ namespace TBC.Octagon
         static IWriter Writer => TestWriter ?? NativeWriter;
         static ISharer Sharer => TestSharer ?? NativeSharer;
 
+        /// <summary>Build 016: this device has a share sheet (photo mode's pictures).</summary>
+        public static bool CanShare
+        {
+            get
+            {
+                try { var s = Sharer; return s != null && s.Available; }
+                catch (Exception) { return false; }
+            }
+        }
+
         /// <summary>This device can make the clip and share it.</summary>
         public static bool Supported
         {

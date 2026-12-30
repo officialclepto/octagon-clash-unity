@@ -141,11 +141,11 @@ namespace TBC.Octagon
             int me = 0;
             var gg = hs.gauge[me];
             bool att = hs.attacker == me;
-            string key = hs.hold + (att ? "a" : "d");
+            string key = hs.Named + (att ? "a" : "d");
             if (key != holdKey)
             {
                 holdKey = key; holdTaps = gg.taps;
-                holdTitle.text = FightSim.HoldName(hs.hold);
+                holdTitle.text = FightSim.HoldName(hs.Named);
                 holdRole.text = watching ? "" : att ? "CRANK IT" : "FIGHT IT";
                 holdBarT[0].color = Corner(hs.attacker); holdBarT[1].color = Corner(1 - hs.attacker);
                 holdFill[0].GetComponent<Image>().color = Corner(hs.attacker);

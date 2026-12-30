@@ -166,6 +166,8 @@ namespace TBC.Octagon
         }
 
         public void SetSweat(float wet) => rig?.SetSweat(wet);
+        /// <summary>Build 016: forget the knockout fall kept for the replays.</summary>
+        public void ForgetKo() => rig?.ForgetKo();
 
         /// <summary>Walkout / celebration clip override (null clears). Only owner models with the clip respond.</summary>
         public void Override(string clip, float time) { if (rig != null) { rig.OverrideClip = clip; rig.OverrideTime = time; } }

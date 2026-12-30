@@ -580,6 +580,9 @@ namespace TBC.Octagon
             return null;
         }
 
+        /// <summary>Build 016: LEVEL + LOW KICK: the calf kick, for who has learned it.</summary>
+        bool CalfKick(FighterState s, ActionRequest req, bool level) => !DebugNo016 && req == ActionRequest.LowKick && level && Knows(s, "calf_kick") && data.Move("calf_kick") != null;
+
         void HandleCommand(FighterState s, in FighterCommand c, FighterState o)
         {
             int i = s.index;
@@ -607,7 +610,8 @@ namespace TBC.Octagon
             }
 
             // Build 008: SUB (the kick) on a head that came in low and was stopped: the guillotine
-            if (c.kick && SubFor(s, c.level) == SubHold.Guillotine) { StartHold(s, o, SubHold.Guillotine, true); return; }
+            // Build 016: with LEVEL held it is the D'Arce (the same front headlock, the arm threaded under his)
+            if (c.kick) { var neck = SubFor(s, c.level); if (Shape(neck) == SubHold.Guillotine && neck != SubHold.None) { StartHold(s, o, neck, true); return; } }
 
             // Sprawl reacts to a visible level change.
             if (o.mode == FighterMode.Shoot && (c.grapple || lowGuardEdge) && CanReact(s))
@@ -673,11 +677,11 @@ namespace TBC.Octagon
             // Build 010: the leaps, the knee into the shot and the spin come before the ordinary strike the button means
             var special = Special(s, o, req, level, neutral);
             if (special != null) { s.moveButton = req; return StartMove(s, o, special); }
-            var move = ResolveMove(req, level);
+            var move = CalfKick(s, req, level) ? data.Move("calf_kick") : ResolveMove(req, level); // Build 016
             if (move == null) return false;
             if (neutral) { s.moveButton = req; return StartMove(s, o, move); }
             // Combo route: cancel recovery into a listed follow-up. On contact it is immediate; on a whiff only late in recovery.
-            if (s.mode == FighterMode.Attack && s.move != null && s.InRecovery && Array.IndexOf(s.move.chainsTo, move.id) >= 0)
+            if (s.mode == FighterMode.Attack && s.move != null && s.InRecovery && Array.IndexOf(s.move.chainsTo, move.id == "calf_kick" ? "low_kick" : move.id) >= 0)
             {
                 float recT = (s.moveTime - s.ActiveEnd) / Mathf.Max(.001f, s.TotalTime - s.ActiveEnd);
                 bool landed = s.moveContact;
@@ -708,6 +712,10 @@ namespace TBC.Octagon
             if (req == ActionRequest.Hook && !level && s.spinWindow > 0f && d < 1.9f && Knows(s, "spinning_backfist") &&
                 (neutral || s.mode == FighterMode.Attack && s.move != null && s.InRecovery && !s.moveContact && s.move.Path != StrikePath.Spin))
                 return data.Move("spinning_backfist");
+            // Build 016: KICK straight after a miss: the spinning back kick
+            if (!DebugNo016 && req == ActionRequest.Kick && !level && s.spinWindow > 0f && d < 2.0f && Knows(s, "spinning_back_kick") &&
+                (neutral || s.mode == FighterMode.Attack && s.move != null && s.InRecovery && !s.moveContact && s.move.id != "spinning_back_kick" && s.move.Path != StrikePath.Spin))
+                return data.Move("spinning_back_kick");
             return null;
         }
 
@@ -737,7 +745,7 @@ namespace TBC.Octagon
 
         /// <summary>Build 010: the strikes Special throws.</summary>
         public static bool IsSpecial(MoveDef m) =>
-            m != null && (m.id == "flying_knee" || m.id == "superman_punch" || m.id == "spinning_backfist" || m.id == "shot_knee");
+            m != null && (m.id == "flying_knee" || m.id == "superman_punch" || m.id == "spinning_backfist" || m.id == "shot_knee" || m.id == "spinning_back_kick");
 
         /// <summary>Build 010: how close a leap carries the one who throws it (m at scale 1; 0 = not a leap).</summary>
         static float LeapStop(MoveDef m) => m == null ? 0f : m.id == "flying_knee" ? .62f : m.id == "superman_punch" ? .80f : 0f;
@@ -746,6 +754,21 @@ namespace TBC.Octagon
         float Chin(FighterState o) => (o.def != null ? o.def.chin : 1f) * (Off(Debug010.Chin) ? 1f : Mathf.Max(.6f, 1f - .10f * o.knockdownsTotal));
 
         /// <summary>Tests: parts of Build 010's harder hitting that can be switched off, to measure what each one does to how fights end.</summary>
+        // ---- Build 016: weight in the hits
+        /// <summary>Tests: Build 016's rules off (the planted bonus, the leg that goes, the rocked call), to compare with Build 015.</summary>
+        public static bool DebugNo016;
+        public const float RockedAt = 62f, LegGoneAt = 70f;
+        readonly float[] rockCalledAt = { -99f, -99f };
+        bool legGone;
+        /// <summary>Build 016: a stand-up strike thrown with the feet planted hits 8% harder; one thrown on the run (over 1.4 m/s) 7% softer.
+        /// The leaps and spins are thrown on the move by design and keep their own numbers.</summary>
+        public float Planted(FighterState s, MoveDef m)
+        {
+            if (DebugNo016 || m == null || m.Context != MoveContext.Stand || IsSpecial(m)) return 1f;
+            float speed = CombatGeometry.Flat(s.vel).magnitude;
+            return speed < .35f ? 1.08f : speed > 1.4f ? .93f : 1f;
+        }
+
         [System.Flags] public enum Debug010 { None = 0, ComboDaze = 1, Chin = 2, GuardWear = 4, Bonuses = 8, FastFollow = 16, All = 31 }
         public static Debug010 DebugOff;
         static bool Off(Debug010 part) => (DebugOff & part) != 0;
@@ -1092,6 +1115,8 @@ namespace TBC.Octagon
             bool special = IsSpecial(m);
             float pw = s.power; // Build 007: a loaded punch (hold the button) hits harder, rocks more and drives him back
             float dmg = m.damage * PowerMult(s, m) * (1f + .75f * pw) * s.repeatMult * KoBoost;
+            float feet = Planted(s, m); // Build 016: thrown with the feet under him, or on the run
+            dmg *= feet;
             if (counter) dmg *= m.counterMult;
             if (turned) dmg *= 1.25f;
             if (!squared) dmg *= 1.15f;
@@ -1100,7 +1125,7 @@ namespace TBC.Octagon
             o.lastHitTime = time; o.lastHitLevel = m.Level;
 
             // check kick
-            if (m.Level == StrikeLevel.Leg && o.mode == FighterMode.Check && squared)
+            if (m.Level == StrikeLevel.Leg && o.mode == FighterMode.Check && squared && !(m.id == "calf_kick" && Rand < .5f)) // Build 016: half the calf kicks slip under it
             {
                 float back = m.damage * .6f;
                 s.hp = Mathf.Max(Training ? 1 : 0, s.hp - back * data.rules.damageScale);
@@ -1194,19 +1219,36 @@ namespace TBC.Octagon
                 case StrikeLevel.Head:
                     bool bonus = !Off(Debug010.Bonuses);
                     o.daze += m.daze * (counter ? 1.55f : 1f) * (1f + 1.2f * pw) / Chin(o) * (Off(Debug010.ComboDaze) ? 1f : ComboDaze(n)) *
-                              (perfect && bonus ? 1.25f : 1f) * (switched ? 1.2f : 1f) * (signature && bonus ? 1.3f : 1f) * (turned && bonus ? 1.4f : 1f) * s.repeatMult * KoBoost;
+                              (perfect && bonus ? 1.25f : 1f) * (switched ? 1.2f : 1f) * (signature && bonus ? 1.3f : 1f) * (turned && bonus ? 1.4f : 1f) * s.repeatMult * KoBoost * feet;
                     s.stats.headLanded++;
                     MarkFace(s, o, m, dmg, pw, counter, LimbX(s, m)); // Build 011
                     break;
                 case StrikeLevel.Body:
                     o.bodyDamage += dmg; o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f);
                     o.stamina = Mathf.Max(0, o.stamina - dmg * 1.25f); s.stats.bodyLanded++; break;
-                case StrikeLevel.Leg: o.legDamage = Mathf.Min(100, o.legDamage + dmg * 2.3f); s.stats.legLanded++; break;
+                case StrikeLevel.Leg:
+                {
+                    float leg = dmg * (m.id == "calf_kick" ? 3.4f : 2.3f); // Build 016: the calf kick takes the leg sooner
+                    legGone = !DebugNo016 && o.legDamage < LegGoneAt && o.legDamage + leg >= LegGoneAt; // Build 016
+                    o.legDamage = Mathf.Min(100, o.legDamage + leg); s.stats.legLanded++; break;
+                }
+            }
+            // Build 016: the moment a fighter is hurt is called (once in a while, not on every shot while he is)
+            if (!DebugNo016 && m.Level == StrikeLevel.Head && !rocked && o.daze >= RockedAt && o.daze < 100f && time - rockCalledAt[o.index] > 8f && !Training)
+            {
+                rockCalledAt[o.index] = (float)time;
+                Emit(FightEventType.Callout, i, o.index, text: o.def.name + " IS ROCKED!");
             }
             bool wasShooting = o.mode == FighterMode.Shoot;
             SetMode(o, FighterMode.Hitstun, m.hitstun * (counter ? 1.4f : 1f) * (1f + .5f * pw));
             o.buffer = ActionRequest.None;
             o.vel += -toAtt * m.push * 3f * (1f + .8f * pw);
+            if (legGone) // Build 016: the leg gives way: a long stumble, the step taken out of him
+            {
+                o.modeDuration = Mathf.Max(o.modeDuration, .8f); o.vel *= .3f; s.stats.legsGone++;
+                Emit(FightEventType.Callout, i, o.index, text: "THE LEG IS GONE!");
+                legGone = false;
+            }
             s.stats.landed++; s.stats.damage += dmg; s.roundDamageDealt += dmg; s.roundSigLanded++;
             if (counter) s.stats.counters++;
             s.stats.combo++; s.stats.bestCombo = Mathf.Max(s.stats.bestCombo, s.stats.combo);
@@ -1240,7 +1282,8 @@ namespace TBC.Octagon
         {
             "jab" => "1", "cross" => "2", "hook" => "3", "uppercut" => "6", "body_hook" => "B", "rear_body_hook" => "B",
             "body_jab" => "b", "body_cross" => "b", "low_kick" => "L", "body_kick" => "K", "head_kick" => "H",
-            "superman_punch" => "S", "spinning_backfist" => "F", "flying_knee" => "N", "shot_knee" => "N", _ => "x" // Build 010
+            "superman_punch" => "S", "spinning_backfist" => "F", "flying_knee" => "N", "shot_knee" => "N", // Build 010
+            "calf_kick" => "L", "spinning_back_kick" => "K", _ => "x" // Build 016
         };
 
         /// <summary>The last four strikes of this run with m added (1 jab, 2 cross, 3 hook, 6 uppercut, B body hook, b body punch, L low kick,
@@ -1436,6 +1479,14 @@ namespace TBC.Octagon
         public void DebugStartTakedown(int top) => StartTakedown(f[top], f[1 - top], false, 0, false, "TAKEDOWN");
         /// <summary>For the tests: the next roll of the dice comes out below 0.02, so whatever is tried next works.</summary>
         public void DebugLuckyRoll() { int seed = 1; while (new System.Random(seed).NextDouble() >= .02) seed++; rng = new System.Random(seed); }
+
+        /// <summary>Build 016, FIRST NIGHT: the coach gives this fighter the dominant tie (there the KICK is a knee, not the guillotine).</summary>
+        public void CoachTie(int dominant)
+        {
+            if (clinch == null || hold != null || clinch.dominant == dominant) return;
+            clinch.dominant = dominant;
+            f[dominant].role = GrappleRole.Dominant; f[1 - dominant].role = GrappleRole.Controlled;
+        }
 
         void StartClinch(FighterState dom, FighterState other)
         {
@@ -1723,6 +1774,14 @@ namespace TBC.Octagon
         }
 
         public void DebugReverse() { if (ground != null) Reverse(f[1 - ground.top], f[ground.top]); }
+
+        /// <summary>Build 016: the tutorial puts both back on their feet between steps.</summary>
+        public void BackToTheFeet()
+        {
+            if (hold != null) return;
+            if (ground != null) EndGround("BACK TO THE FEET");
+            else if (clinch != null) EndClinch("BREAK");
+        }
 
         void EndGround(string text)
         {

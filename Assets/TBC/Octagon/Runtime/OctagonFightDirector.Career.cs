@@ -685,6 +685,7 @@ namespace TBC.Octagon
         // ---- hair and shorts: rows of the create screen and of CHANGE LOOK
         void LookItems(OctagonHud.CareerView v)
         {
+            Item(v, "skin", "SKIN TONE", FighterLook.Name(FighterLook.SkinToneNames, spec.skin), "Skin tone, from light to deep", true, true); // Build 016
             Item(v, "hair", "HAIR", FighterLook.Name(FighterLook.HairStyles, spec.hair), "Hair style, from clippers to an afro", true, true);
             Item(v, "haircolor", "HAIR COLOR", FighterLook.Name(FighterLook.HairColorNames, spec.hairColor), "Hair color", spec.hair > 0, true);
             Item(v, "shorts", "SHORTS", FighterLook.Name(FighterLook.ShortsColorNames, spec.shorts), "Fight shorts color (your glove straps match)", true, true);
@@ -697,6 +698,7 @@ namespace TBC.Octagon
         {
             switch (id)
             {
+                case "skin": spec.skin = Wrap(spec.skin, dir, FighterLook.SkinTones.Length); break;
                 case "hair": spec.hair = Wrap(spec.hair, dir, FighterLook.HairStyles.Length); break;
                 case "haircolor": spec.hairColor = Wrap(spec.hairColor, dir, FighterLook.HairColors.Length); break;
                 case "shorts": spec.shorts = Wrap(spec.shorts, dir, FighterLook.ShortsColors.Length); if (spec.trim == spec.shorts) spec.trim = Wrap(spec.trim, dir, FighterLook.ShortsColors.Length); break;
@@ -715,7 +717,7 @@ namespace TBC.Octagon
             spec = new CareerCreateSpec
             {
                 first = me.first, last = me.last, nickname = me.nickname, hometown = me.hometown, model = me.model, style = me.style, stance = me.stance,
-                hair = me.hair, hairColor = me.hairColor, shorts = me.shorts, trim = me.trim, shortsStyle = me.shortsStyle,
+                hair = me.hair, hairColor = me.hairColor, shorts = me.shorts, trim = me.trim, shortsStyle = me.shortsStyle, skin = me.skin,
             };
             PreviewCreated();
             cFocus[(int)CScreen.Look] = 0;
@@ -955,6 +957,7 @@ namespace TBC.Octagon
         {
             int unspent = CareerData.CreatePoints - spec.Spent;
             career = CareerEngine.Create(spec, Random.Range(1, int.MaxValue), Data.fighters);
+            DropOtherCareersReels(); // Build 016: the career this one replaces leaves no reels behind
             career.S.points += unspent;
             career.Save();
             PhotographMe(); // Build 007: career mode shows this fighter, not the stock picture of the body

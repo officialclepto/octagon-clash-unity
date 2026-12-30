@@ -292,6 +292,7 @@ namespace TBC.Octagon
 
             BuildPause();
             BuildFrontEnd(canvasGo.transform as RectTransform);
+            BuildChase(); // Build 016
             BuildBroadcast();
             BuildCareer();
             StyleTouch();
@@ -440,6 +441,7 @@ namespace TBC.Octagon
             if (s == "pause") LayoutPause();
             touchRoot.SetActive(TouchOn(s));
             pauseRoot.SetActive(s == "pause");
+            if (photoRoot != null) photoRoot.SetActive(s == "photo"); // Build 016
             resultRoot.SetActive(s == "results");
             breakRoot.SetActive(s == "break");
             foreach (var b in fightButtons) { b.held = b.wasHeld = false; b.pointer = int.MinValue; }
@@ -677,7 +679,7 @@ namespace TBC.Octagon
             bKick.label.text = onBack ? "UP\nKICK" : inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? (LevelOn ? "HEAD\nKNEE" : "KNEE") : "—") : ground ? "—" : shotComing && !LevelOn || rushing ? "KNEE" : "KICK";
             var icon = inHold || sub != SubHold.None ? subIcon : kickIcon;
             if (bKick.icon != null && icon != null && bKick.icon.sprite != icon) bKick.icon.sprite = icon;
-            bLow.label.text = onBack ? "UP\nKICK" : side && top ? "KNEE" : clinch || ground ? "—" : "LOW\nKICK";
+            bLow.label.text = onBack ? "UP\nKICK" : side && top ? "KNEE" : clinch || ground ? "—" : LevelOn && FightSim.Knows(me, "calf_kick") ? "CALF\nKICK" : "LOW\nKICK"; // Build 016
             bool guardBottom = ground && !top && (g == null || g.position == GroundPosition.Guard || g.position == GroundPosition.HalfGuard);
             if (wall || onBack) top = guardBottom = false; // nobody strikes on the way up the fence or from the back with the feet up
             bool down = ground || onBack;

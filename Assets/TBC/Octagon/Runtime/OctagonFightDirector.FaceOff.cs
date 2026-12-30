@@ -18,8 +18,9 @@ namespace TBC.Octagon
         /// <summary>The cuts: the two-shot, over the blue corner's shoulder onto the red corner, over the red corner's onto the blue.</summary>
         public const float FaceOffCut1 = 2.2f, FaceOffCut2 = 3.7f;
         /// <summary>Centre to centre, metres (for fighters of 1.8 m): their faces a hand apart. (Measured with faceprobe014 in the upright
-        /// idle: at .36 their heads were .40 m apart with 13 cm between them, so .32 leaves about 9 cm.)</summary>
-        public const float FaceOffGap = .32f;
+        /// idle: at .36 their heads were .40 m apart with 13 cm between them.) Build 016: .32 left about 9 cm and looked odd on the
+        /// phone; .50 leaves about a forearm, 27 cm, between the faces.</summary>
+        public const float FaceOffGap = .50f;
         const string FaceOffClip = "Breathing_Idle";
         /// <summary>Tests: another clip or gap for the face-off (null / 0: the game's).</summary>
         public static string DebugFaceOffClip;

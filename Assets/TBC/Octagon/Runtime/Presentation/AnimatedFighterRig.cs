@@ -511,6 +511,7 @@ namespace TBC.Octagon
                     string n = StrikeClip(s.move);
                     var c = n != null ? lib.Variant(n, DebugStrikeTake >= 0 ? DebugStrikeTake : s.moveInstance) : null;
                     if (c == null && n == FlyingKneeClip) c = lib.Variant("Knee_Kick_Lead", s.moveInstance); // a library from before Build 015
+                    if (s.move.id == "spinning_back_kick") c = lib.Clip("Roundhouse_Kick" + OctagonAnimLibrary.VariantMark + "spin") ?? lib.Variant("Mma_Kick_2", s.moveInstance); // Build 016: the take that turns right round
                     if (c == null) { wantProc = 1; return default; }
                     var ch = Hold(s, c.name, StrikeTime(s, c), .07f, s.move.Limb);
                     return ch;
@@ -646,6 +647,7 @@ namespace TBC.Octagon
         public void Render(FighterState s, FighterState other, Pose proc, FighterPoser poser, float dt)
         {
             if (!Valid) return;
+            if (KoPhysics(s, other)) return; // Build 016: a knockout falls with physics (and its replays show the same fall)
             pouncing = s.mode == FighterMode.Takedown && s.role == GrappleRole.Top && other.downed;
             UpdateShot(s, dt);
             Vector3 v = Vector3.zero;
@@ -803,6 +805,7 @@ namespace TBC.Octagon
                 KickIk(s, other, clipW, dt);
                 LiftShin(s, clipW, dt);
                 Condition(s, dt, clipW);
+                Limp(s, dt, clipW); // Build 016
                 if (walkingNow) ApplyWalkAct();
             }
             ApplyReactions(dt);
@@ -961,6 +964,70 @@ namespace TBC.Octagon
                 hips.position += Vector3.down * rocked * (.035f + .02f * (1 + b) * .5f) + root.right * a * rocked * .03f;
             }
         }
+
+        // ---- Build 016: the knockout fall with weight (KoRagdoll), and the same fall in the replays (KoRecording)
+        /// <summary>Set by the director: a replay is showing (the bones of a knockout come from the recording, not from physics).</summary>
+        public static bool Replaying;
+        KoRagdoll doll; KoRecording koRec; float dollSimTime;
+        /// <summary>Tests: the fall in progress, and the one kept.</summary>
+        public KoRagdoll Doll => doll;
+        public KoRecording KoFall => koRec;
+
+        bool KoPhysics(FighterState s, FighterState other)
+        {
+            if (s.mode != FighterMode.KO || s.offMat != GrappleRole.None || KoRagdoll.DebugOff)
+            {
+                if (doll != null) { doll.Dispose(); doll = null; }
+                return false;
+            }
+            if (Replaying)
+            {
+                if (doll != null) { doll.Dispose(); doll = null; } // the replay rewinds; the fall is posed from what was kept
+                if (koRec == null || koRec.Frames == 0) return false;
+                koRec.Pose(s.modeTime);
+                return true;
+            }
+            if (doll == null)
+            {
+                if (koRec != null && koRec.Frames > 1) { koRec.Pose(s.modeTime); return true; } // back from a replay: as it lay
+                var push = new Vector3(Mathf.Sin(s.hitReactYaw), 0f, Mathf.Cos(s.hitReactYaw));
+                float power = other != null ? Mathf.Clamp01(other.power + .35f) : .5f;
+                doll = KoRagdoll.Start(animator, root, push, s.lastHitLevel == StrikeLevel.Head, CombatGeometry.Flat(s.vel) * .5f, power);
+                if (doll == null) return false;
+                koRec = new KoRecording(animator);
+                koRec.Keep(0f);
+                dollSimTime = s.modeTime;
+            }
+            // the fall runs on the fight's clock: still in the hit freeze, slow in slow motion
+            float step = s.modeTime - dollSimTime; dollSimTime = s.modeTime;
+            if (step > 0f) { doll.Tick(step, s.pos); koRec.Keep(s.modeTime); }
+            return true;
+        }
+
+        /// <summary>A fall from another fight must not be posed (a reel from the record book).</summary>
+        public void ForgetKo() { if (doll != null) doll.Dispose(); doll = null; koRec = null; }
+
+        /// <summary>Build 016: a hurt lead leg (the low kicks land on it). Standing, the weight comes off it: the hips sit over the good
+        /// leg and the body leans that way. Moving, the hips drop each time the hurt leg takes the weight. The feet stay planted
+        /// (GroundFeet), so the knees do the bending.</summary>
+        void Limp(FighterState s, float dt, float weight)
+        {
+            float hurt = Mathf.Clamp01((s.legDamage - 30f) / 50f) * weight;
+            LimpNow = hurt;
+            if (hurt < .01f || s.mode == FighterMode.Attack) return;
+            float lead = s.LeadSide; // the lead leg's side in local x
+            float speed = CombatGeometry.Flat(s.vel).magnitude;
+            limpPhase += dt * Mathf.PI * 2f * Mathf.Lerp(.9f, 1.9f, Mathf.Clamp01(speed / 1.6f));
+            float moving = Mathf.Clamp01(speed / .5f);
+            float onHurt = Mathf.Max(0f, Mathf.Sin(limpPhase)); // half of each stride is on the hurt leg
+            hips.position += root.right * (-lead) * hurt * .035f * (1f - .5f * moving)          // the weight on the good leg
+                + Vector3.down * hurt * (.012f + moving * .045f * onHurt);                          // the dip on the hurt one
+            Rot(spine, root.forward, lead * hurt * (5f + moving * 6f * onHurt));                   // the shoulders lean over the good leg
+            if (head != null) Rot(head, root.forward, -lead * hurt * 3f);                           // and the head stays level
+        }
+        float limpPhase;
+        /// <summary>Tests: how much the fighter limps now (0..1).</summary>
+        public float LimpNow { get; private set; }
 
         /// <summary>0 = dry (fight start) .. 1 = soaked (late rounds, gassed). Raises skin smoothness for a sweat sheen.</summary>
         public void SetSweat(float wet)
@@ -1243,6 +1310,7 @@ namespace TBC.Octagon
                         if (m.GetTexture("_BaseMap") == bareSkin) skinWears.Add(m);
                     }
                 }
+            gloves?.SetSkin(FighterLook.FingerSkin(def.skinTone)); // Build 016
             if (ready == null) { ready = FighterLook.Begin(bareSkin, charKey, def); ready?.Work(); }
             if (Hair != null) { Hair.SetActive(false); OctagonUtil.Kill(Hair); Hair = null; }
             foreach (var m in skinWears) m.SetTexture("_BaseMap", bareSkin);

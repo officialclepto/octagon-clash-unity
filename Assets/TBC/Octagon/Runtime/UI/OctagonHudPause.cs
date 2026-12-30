@@ -12,7 +12,7 @@ namespace TBC.Octagon
     public sealed partial class OctagonHud
     {
         readonly Btn[] pauseBtns = new Btn[3];
-        Btn pQuality, pSound, pControls, pLayout;
+        Btn pQuality, pSound, pControls, pLayout, pPhoto; // Build 016: PHOTO MODE
         RectTransform pausePanel;
         Text pauseTitle, pauseHelpTitle, pauseHelp;
 
@@ -34,6 +34,7 @@ namespace TBC.Octagon
             pSound = Row("SOUND", "mute", 20);
             pControls = Row("CONTROLS", "controls", 20);
             pLayout = Row("EDIT TOUCH LAYOUT", "layout", 20);
+            pPhoto = Row("PHOTO MODE", "photo", 20);
 
             pausePanel = Anchored(pauseRoot.transform, "How to fight", new Vector2(.5f, 1), Vector2.zero, new Vector2(820, 640));
             var glass = Img(pausePanel, "Glass", new Color(.012f, .016f, .03f, .86f), rounded); Stretch(glass.rectTransform, 0, 0, 0, 0);
@@ -57,13 +58,13 @@ namespace TBC.Octagon
             float col = Mathf.Clamp(w * .31f, 270f, 390f), gap = 26f, x = -w * .5f + col * .5f;
             Place(pauseTitle.rectTransform, new Vector2(.5f, 1), new Vector2(x, -54), new Vector2(col, 60));
             float y = 96f;
-            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pQuality, pSound, pControls, pLayout })
+            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pPhoto, pQuality, pSound, pControls, pLayout })
             {
                 if (!b.rt.gameObject.activeSelf) continue; // a career fight has no RESTART
                 bool main = b == pauseBtns[0] || b == pauseBtns[1] || b == pauseBtns[2];
-                float tall = main ? 72f : 62f;
+                float tall = main ? 68f : 56f;
                 Place(b.rt, new Vector2(.5f, 1), new Vector2(x, -y - tall * .5f), new Vector2(col, tall));
-                y += tall + (b == pauseBtns[2] ? 24f : 10f);
+                y += tall + (b == pauseBtns[2] ? 18f : 8f);
             }
             float wide = w - col - gap, high = Mathf.Min(h - 56f, 660f);
             Place(pausePanel, new Vector2(.5f, 1), new Vector2(w * .5f - wide * .5f, -28f - high * .5f), new Vector2(wide, high));
@@ -137,14 +138,15 @@ namespace TBC.Octagon
             string upperKey = device == PromptDevice.Touch ? "UPPER" : device == PromptDevice.Gamepad ? "RB" : "I";
             string levelKey = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             P("BIG SHOTS", "Rush in (" + rush + "), then " + kickKey + ": FLYING KNEE, or " + crossKey + ": SUPERMAN PUNCH. " +
-              kickKey + " as he shoots, or dips to: KNEE. " + hookKey + " right after a miss: SPINNING BACK FIST.");
+              kickKey + " as he shoots, or dips to: KNEE. " + hookKey + " right after a miss: SPINNING BACK FIST, " + kickKey + ": SPINNING BACK KICK. " +
+              levelKey + " + LOW KICK: CALF KICK."); // Build 016
             P("CLINCH", kickKey + ": knee. With " + levelKey + ": knee to the head. " + upperKey + ": uppercut. " + hookKey + ": elbow. Jab, cross: short punches.");
             P("KNOCKOUTS", "A counter right as he starts, a loaded punch, a leap or spin that lands, or a knee into his shot can end it at once." +
               (string.IsNullOrEmpty(combo) ? "" : " Your combo: " + combo + "."));
             // Build 008: submissions
             string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";
-            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, americana from side control (with " + level + ": arm-triangle), triangle off your back (with " + level + ": kimura). When his neck is there after a sprawl or in the clinch: guillotine. If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all seven."); // Build 012
+            P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, americana from side control (with " + level + ": arm-triangle), triangle off your back (with " + level + ": kimura). Half guard on top: arm-triangle (with " + level + ": Brabo). When his neck is there after a sprawl or in the clinch: guillotine (after a sprawl with " + level + ": D'Arce). If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all seven."); // Build 012
             P("GRIP BATTLE", "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips. Fill it first to make him tap, or to get out. A hold that fails costs you.");
             return s.ToString();
         }
@@ -311,7 +313,7 @@ namespace TBC.Octagon
             void Inside(string name, Rect r) { if (r.xMin < full.xMin - 1 || r.xMax > full.xMax + 1 || r.yMin < full.yMin - 1 || r.yMax > full.yMax + 1) bad.Append(name).Append(" off screen; "); }
             Inside("help", panel);
             Rect last = default;
-            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pQuality, pSound, pControls, pLayout })
+            foreach (var b in new[] { pauseBtns[0], pauseBtns[1], pauseBtns[2], pPhoto, pQuality, pSound, pControls, pLayout })
             {
                 if (!b.rt.gameObject.activeSelf) continue;
                 var r = InSafe(b.rt);

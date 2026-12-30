@@ -124,6 +124,10 @@ namespace TBC.Octagon
             { .45f, .15f, .30f, .65f }, // guillotine
             { .40f, .10f, .20f, .60f }, // americana
             { .35f, .05f, .15f, .60f }, // arm-triangle
+            { .30f, .05f, .55f, .05f }, // spinning back kick (Build 016)
+            { .55f, .25f, .80f, .30f }, // calf kick
+            { .30f, .05f, .10f, .55f }, // D'Arce
+            { .25f, .05f, .10f, .45f }, // Brabo
         };
 
         /// <summary>Someone else's moves, from their id: the same opponent always has the same set, and the career's random numbers are not

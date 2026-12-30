@@ -12,7 +12,7 @@ namespace TBC.Octagon
     }
 
     /// <summary>Build 008: the five holds; Build 012: and the arm-triangle and the americana from side control. None = no hold.</summary>
-    public enum SubHold { None, RearNaked, Armbar, Triangle, Kimura, Guillotine, ArmTriangle, Americana }
+    public enum SubHold { None, RearNaked, Armbar, Triangle, Kimura, Guillotine, ArmTriangle, Americana, Darce, Brabo } // Build 016: D'Arce, Brabo
 
     public enum GuardLevel { None, High, Low }
     public enum GrappleRole { None, Dominant, Controlled, Top, Bottom }
@@ -60,6 +60,7 @@ namespace TBC.Octagon
         public int subAttempts, subs, backTakes; // Build 008
         public int specials, specialsLanded, flashDowns, signatures; // Build 010: flying knees, superman punches, spinning back fists, knees to the shot; flash knockdowns scored
         public int lessonThrown, lessonLanded; // Build 013: the move of a career lesson (FightSim.lessonMove): thrown or put on, landed or tapped
+        public int legsGone; // Build 016: times this fighter's kicks took the other's leg away
         public float damage, controlTime;
         public float Accuracy => thrown > 0 ? (float)landed / thrown : 0f;
     }

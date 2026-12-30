@@ -43,6 +43,15 @@ namespace TBC.Octagon
                 how = "In side control, SUB: the arm bent back on the mat." },
             new Entry { id = "arm_triangle", name = "ARM-TRIANGLE", needs = CareerAttr.Submissions, needsValue = 60, hold = true, sub = SubHold.ArmTriangle,
                 how = "From half guard SUB, or in side control hold LEVEL and press SUB: the head and one arm in a choke." },
+            // Build 016: two more moves (new ones go at the end: a save's levels are in this order)
+            new Entry { id = "spinning_back_kick", name = "SPINNING BACK KICK", needs = CareerAttr.Kicking, needsValue = 60,
+                how = "When a punch or a kick misses, KICK straight away: you turn your back and drive the heel into the body." },
+            new Entry { id = "calf_kick", name = "CALF KICK", needs = CareerAttr.Kicking, needsValue = 45,
+                how = "Hold LEVEL and press LOW KICK: a short kick to the calf. Hard to check, and a few of them take the leg away." },
+            new Entry { id = "darce", name = "D'ARCE CHOKE", needs = CareerAttr.Submissions, needsValue = 60, hold = true, sub = SubHold.Darce,
+                how = "When you stop their shot and the head is there, hold LEVEL and press SUB: your arm goes under theirs and round the neck." },
+            new Entry { id = "brabo", name = "BRABO CHOKE", needs = CareerAttr.Submissions, needsValue = 65, hold = true, sub = SubHold.Brabo,
+                how = "On top in half guard, hold LEVEL and press SUB: the head and the arm squeezed together." },
         };
 
         public const int MaxLevel = 3;

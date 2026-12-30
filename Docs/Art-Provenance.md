@@ -114,5 +114,11 @@ Anton Regular and Barlow Condensed Bold (SIL Open Font License 1.1), the Babylon
 | `Art/Fighters/tp/tp.fbx` and its three maps | **The owner's new Meshy model of Tony "TP" Phillips**, sent on 2026-12-22: `updated to mma.zip` (213.8 MB, SHA-1 `0dffb1c1e589…`), the same kind of export (`base.fbx` 48.2 MB). The same steps, from about 1.2 million triangles to 40,000. |
 | 15 clips in `Art/Animations/`: `Downed_Roll`, `Duck_Under`, `Flying_Knee`, `Head_Hit__2`, `Idle_Casual`, `Idle_Gesture`, `Roundhouse_Kick__2`, `Step_Punch`, `Victory__2`, `Walk_Stride` (from Clepto's `base.fbx`) and `Kip_Up`, `Ready_Stance`, `Jumping_Head_Kick`, `Roundhouse_Kick__spin`, `Shadow_Punch` (from TP's) | **The owner's animations**, the takes in the two `base.fbx` files, named for the game. `Tools/meshy_rig_to_fbx.py takes` writes each one as an armature-only FBX on the same T-pose rest, with the motion unchanged (worst joint error read back: 0.0 mm), except where the game moves the fighter itself: `Walk_Stride` is put on the spot (it walked 1.7 m), `Roundhouse_Kick__2` and `Roundhouse_Kick__spin` keep the hips over their spot (they lunged 0.46 and 0.61 m), and `Flying_Knee` keeps the hips where they start, height and all (it leapt 2 m forward: the game makes the leap). |
 
+## Build 016 — recorded hit sounds
+
+- `Assets/TBC/Octagon/Resources/Octagon/Audio/Hits/*.ogg` (25 files, 188 KB, in LFS): Kenney, "Impact Sounds" 1.0, CC0 1.0
+  (public domain), downloaded from https://kenney.nl/assets/impact-sounds on 2026-12-29 with the owner's permission. Unchanged.
+  Credited in CREDITS.txt. No other binary assets were added in Build 016 (the skin tones, the knockout physics and the tutorial are code).
+
 ## Not used
 - `E:\UNITY GAMES\TBC-Legacy-Staging\Unleashed` GLBs, `Downloads\Clepto07` and `Clepto_Rig0x`. These belong to the Unleashed project (Clepto in street clothes), not Octagon Clash.

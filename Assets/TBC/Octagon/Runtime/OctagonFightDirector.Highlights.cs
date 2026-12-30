@@ -204,6 +204,7 @@ namespace TBC.Octagon
         void PlayReel(List<HighlightMoment> play, bool fromBook)
         {
             reelPlay = play; reelIndex = -1; reelOn = true; reelFromBook = fromBook;
+            if (fromBook) for (int i = 0; i < 2; i++) views[i]?.ForgetKo(); // Build 016: another fight's knockout falls as it did then (the clip)
             state = AppState.Replay;
             HideOfficials();
             if (arena?.followSpot != null) arena.followSpot.enabled = false;
@@ -306,6 +307,19 @@ namespace TBC.Octagon
                 PruneReels();
             }
             catch (System.Exception ex) { Debug.LogWarning("Octagon highlights: could not keep the reel: " + ex.Message); }
+        }
+
+        /// <summary>Build 016: a new career replaces the old one: the old one's reels go (PruneReels only knows the running one's).</summary>
+        void DropOtherCareersReels()
+        {
+            try
+            {
+                if (career == null || !Directory.Exists(ReelFolder)) return;
+                string mine = "career_" + career.S.seed + "_";
+                foreach (var f in Directory.GetFiles(ReelFolder, "career_*.reel"))
+                    if (!Path.GetFileName(f).StartsWith(mine)) { try { File.Delete(f); } catch { } }
+            }
+            catch (System.Exception) { }
         }
 
         /// <summary>Only the reels the record book still names, the newest <see cref="ReelFilesKept"/> of them.</summary>

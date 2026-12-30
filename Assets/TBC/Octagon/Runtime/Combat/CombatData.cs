@@ -84,6 +84,7 @@ namespace TBC.Octagon
         public int hairStyle, shortsStyle;
         public Color hair = new Color(.035f, .03f, .028f), shortsTrim = new Color(.93f, .93f, .92f);
         public bool paintShorts;
+        public int skinTone; // Build 016: FighterLook.SkinTones (0: the body's own)
         // Build 009: the fighter of a finished career (CareerLegends), made at the start of the game and never in CombatData.json
         [NonSerialized] public bool fromCareer;
         [NonSerialized] public string honors = "";
@@ -123,7 +124,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 6; // 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
+        public const int CurrentVersion = 7; // 7 = Build 016 calf kick and spinning back kick; 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -268,6 +269,11 @@ namespace TBC.Octagon
                 // Build 012: from side control LOW KICK drives a knee into the ribs; on the back with the other one standing, KICK is the up-kick
                 M("ground_knee", "KNEE TO THE BODY", "RearLeg", "Body", "Knee", .22f, .06f, .32f, 5.5f, 7, .50f, .30f, .18f, 0, 0),
                 M("up_kick", "UP-KICK", "RearLeg", "Head", "UpKick", .15f, .07f, .38f, 11f, 9, 1.0f, .50f, .26f, 0, 32),
+                // Build 016: LEVEL + LOW KICK is the calf kick (quicker and shorter than the low kick, the leg goes sooner, and half of
+                // them slip under a check); KICK straight after a miss is the spinning back kick (the heel driven into the body)
+                M("calf_kick", "CALF KICK", "RearLeg", "Leg", "LowKick", .15f, .06f, .28f, 4.5f, 5, .92f, .26f, .14f, .08f, 0,
+                    "cross", "jab"),
+                M("spinning_back_kick", "SPINNING BACK KICK", "RearLeg", "Body", "Roundhouse", .32f, .07f, .42f, 13f, 12, 1.08f, .52f, .26f, .16f, 0),
             };
             foreach (var m in moves)
             {
@@ -312,7 +318,7 @@ namespace TBC.Octagon
                 P("tp", "TP", "TP", "\"Tone\"", "tp", "boxer", "Orthodox", "6'4\"", 1.93f, "235 lb", "Heavyweight", "", 1.12f, .95f, 1.08f, .96f, 1.04f, blue),
                 P("sparring_mt", "NAK MUAY", "TRAINING PARTNER", "Muay Thai", "cf_lean", "muaythai", "Southpaw", "5'11\"", 1.80f, "165 lb", "Training partner", "", 1.0f, .98f, 1.0f, 1.05f, 1.04f, gold, true),
                 P("sparring_wr", "GRAPPLER", "TRAINING PARTNER", "Wrestler", "cf_heavy", "wrestler", "Orthodox", "5'10\"", 1.77f, "205 lb", "Training partner", "", 1.03f, .97f, 1.05f, 1.08f, .96f, green, true),
-                P("ben", "BEN KENNY", "BEN KENNY", "Lightweight Champion", "ben", "balanced", "Orthodox", "6'0\"", 1.83f, "155 lb", "Lightweight", "", 1.06f, 1.04f, 1.06f, 1.06f, 1.03f, red),
+                P("ben", "BEN KENNY", "BEN KENNY", "Middleweight Champion", "ben", "balanced", "Orthodox", "6'0\"", 1.83f, "185 lb", "Middleweight", "", 1.06f, 1.04f, 1.06f, 1.06f, 1.03f, red),
                 P("shane", "SHANE KENNY", "SHANE KENNY", "Kickboxer", "shane", "muaythai", "Southpaw", "6'0\"", 1.83f, "145 lb", "Featherweight", "1-1-1", 1.02f, 1.06f, 1.0f, 1.05f, 1.04f, blue),
                 P("hayden", "HAYDEN SMITH", "HAYDEN SMITH", "Speed striker", "hayden", "boxer", "Southpaw", "5'4\"", 1.63f, "125 lb", "Flyweight", "1-1", .92f, 1.12f, .96f, 1.10f, .94f, red),
                 P("joseph", "JOSEPH HAYDEN", "JOSEPH HAYDEN", "Pressure fighter", "joseph", "balanced", "Orthodox", "5'7\"", 1.70f, "135 lb", "Bantamweight", "1-2", 1.0f, 1.04f, .98f, 1.0f, .97f, blue),

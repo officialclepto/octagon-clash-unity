@@ -594,6 +594,28 @@ namespace TBC.Octagon
         readonly AudioClip punch, heavy, body, kick, block, bell, thud, check, boom, slap;
         readonly List<AudioClip> clips = new List<AudioClip>();
         public bool Muted;
+        // Build 016: recorded hits (Kenney's Impact Sounds, CC0) on top of the synthesised thump: the leather and skin of a real
+        // punch, five takes of each so no two hits sound the same. Missing files leave the synthesised sounds alone.
+        AudioClip[] recPunch, recHeavy, recBody, recBlock, recSlap;
+        readonly System.Random pick = new System.Random(16);
+        /// <summary>Tests: no recorded hits (the synthesised ones only).</summary>
+        public static bool DebugNoRecorded;
+        public int RecordedCount => (recPunch?.Length ?? 0) + (recHeavy?.Length ?? 0) + (recBody?.Length ?? 0) + (recBlock?.Length ?? 0) + (recSlap?.Length ?? 0);
+        bool Recorded => !DebugNoRecorded && RecordedCount > 0;
+
+        static AudioClip[] Takes(AudioClip[] all, string prefix)
+        {
+            var l = new List<AudioClip>();
+            foreach (var c in all) if (c != null && c.name.StartsWith(prefix)) l.Add(c);
+            l.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return l.ToArray();
+        }
+
+        void PlayTake(AudioClip[] takes, float vol, float pitch, float pan)
+        {
+            if (takes == null || takes.Length == 0) return;
+            Play(takes[pick.Next(takes.Length)], vol, pitch, pan);
+        }
 
         public FightAudio(Transform parent)
         {
@@ -610,6 +632,9 @@ namespace TBC.Octagon
             thud = Make("thud", .40f, (t, n) => Mathf.Exp(-t * 9f) * (.35f * n(rnd) * Mathf.Exp(-t * 20f) + Mathf.Sin(2 * Mathf.PI * 52f * t)));
             boom = Make("boom", 1.6f, (t, n) => Mathf.Exp(-t * 2.4f) * (.9f * Mathf.Sin(2 * Mathf.PI * (52f - t * 14f) * t) + .25f * n(rnd) * Mathf.Exp(-t * 12f)));
             slap = Make("slap", .07f, (t, n) => Mathf.Exp(-t * 75f) * (.85f * n(rnd) + .25f * Mathf.Sin(2 * Mathf.PI * 330f * t))); // Build 008: a hand slapping skin or canvas
+            var rec = Resources.LoadAll<AudioClip>("Octagon/Audio/Hits");
+            recPunch = Takes(rec, "impactPunch_medium"); recHeavy = Takes(rec, "impactPunch_heavy"); recBody = Takes(rec, "impactSoft_heavy");
+            recBlock = Takes(rec, "impactSoft_medium"); recSlap = Takes(rec, "impactGeneric_light");
             bell = Make("bell", 1.8f, (t, n) => Mathf.Exp(-t * 2.2f) * (.55f * Mathf.Sin(2 * Mathf.PI * 880f * t) + .30f * Mathf.Sin(2 * Mathf.PI * 2420f * t) * Mathf.Exp(-t * 3f) + .18f * Mathf.Sin(2 * Mathf.PI * 4750f * t) * Mathf.Exp(-t * 6f)));
         }
 
@@ -648,7 +673,7 @@ namespace TBC.Octagon
         /// <summary>Build 007: a body lands on the canvas.</summary>
         public void Mat(float vol, float pan) => Play(thud, vol, 1f, pan);
         /// <summary>Build 008: one slap of a hand that taps out.</summary>
-        public void Tap(float pan) => Play(slap, .42f, 1f, pan);
+        public void Tap(float pan) { if (Recorded) PlayTake(recSlap, .5f, 1f, pan); else Play(slap, .42f, 1f, pan); }
         /// <summary>Walkout / finish sub boom.</summary>
         public void Boom(float vol = .7f) => Play(boom, vol, 1f);
         /// <summary>Stereo position of a world point on screen (-1 left .. 1 right).</summary>
@@ -665,18 +690,26 @@ namespace TBC.Octagon
                     bool isKick = e.move != null && e.move.IsKick;
                     bool toBody = e.move != null && e.move.Level == StrikeLevel.Body;
                     var c = isKick ? kick : toBody ? body : big ? heavy : punch;
-                    Play(c, big ? .9f : .65f, isKick ? .9f : 1f, pan);
+                    if (Recorded)
+                    {
+                        // the recorded crack on top, the synthesised thump under it for the weight
+                        Play(c, big ? .55f : .38f, isKick ? .9f : 1f, pan);
+                        PlayTake(isKick ? recHeavy : toBody ? recBody : big ? recHeavy : recPunch, big ? 1f : .8f, isKick ? .86f : toBody ? .92f : 1f, pan);
+                    }
+                    else Play(c, big ? .9f : .65f, isKick ? .9f : 1f, pan);
                     break;
                 }
-                case FightEventType.Blocked: Play(block, .45f, 1, pan); break;
-                case FightEventType.Checked: Play(check, .7f, 1, pan); break;
+                case FightEventType.Blocked:
+                    if (Recorded) { PlayTake(recBlock, .6f, 1.05f, pan); Play(block, .25f, 1, pan); } else Play(block, .45f, 1, pan);
+                    break;
+                case FightEventType.Checked: Play(check, .7f, 1, pan); if (Recorded) PlayTake(recBody, .55f, 1.25f, pan); break;
                 case FightEventType.TakedownLanded: case FightEventType.Sweep: Play(block, .35f, .75f, pan); break; // the grab; the mat answers when the body gets there (Mat)
-                case FightEventType.Knockdown: Play(heavy, .95f, .8f, pan); break;
-                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(boom, .7f); break;
+                case FightEventType.Knockdown: Play(heavy, .95f, .8f, pan); if (Recorded) PlayTake(recHeavy, 1f, .8f, pan); break;
+                case FightEventType.KO: case FightEventType.TKO: Play(heavy, 1f, .7f, pan); Play(boom, .7f); if (Recorded) PlayTake(recHeavy, 1f, .72f, pan); break;
                 case FightEventType.Bell: Play(bell, .6f); break;
                 case FightEventType.ClinchStart: Play(block, .3f, .7f, pan); break;
                 // Build 007: a parry is a sharp leather slap; releasing a loaded punch is a short grunt of a stamp
-                case FightEventType.Parry: Play(check, .7f, 1.3f, pan); Play(block, .45f, 1.45f, pan); break;
+                case FightEventType.Parry: Play(check, .7f, 1.3f, pan); Play(block, .45f, 1.45f, pan); if (Recorded) PlayTake(recSlap, .7f, 1.15f, pan); break;
                 case FightEventType.PowerShot: Play(thud, .28f, 1.55f, pan); break;
                 // Build 008: a hold is grabbed and locked on; the tap-out ends on the finish boom (the taps themselves come from the hand, see FighterView)
                 case FightEventType.SubAttempt: Play(block, .32f, .7f, pan); break;

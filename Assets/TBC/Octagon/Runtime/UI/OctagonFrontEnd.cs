@@ -19,16 +19,19 @@ namespace TBC.Octagon
         RectTransform titleBadge, titleBgRt;
 
         // main
-        public const int MainItemCount = 6;
+        public const int MainItemCount = 8; // Build 016: CHALLENGES and FIRST NIGHT
         readonly Btn[] mainItems = new Btn[MainItemCount];
         /// <summary>Main menu action ids in display order (keyboard / gamepad focus index → action).</summary>
-        public static readonly string[] MainIds = { "career", "fightnight", "titlefight", "training", "watch", "settings" };
-        static readonly string[] MainLabels = { "CAREER", "FIGHT NIGHT", "TITLE FIGHT", "TRAINING CAMP", "WATCH CPU vs CPU", "SETTINGS" };
+        public static readonly string[] MainIds = { "career", "fightnight", "titlefight", "chase", "firstnight", "training", "watch", "settings" };
+        static readonly string[] MainLabels = { "CAREER", "FIGHT NIGHT", "TITLE FIGHT", "CHALLENGES", "FIRST NIGHT", "TRAINING CAMP", "WATCH CPU vs CPU", "SETTINGS" };
+        static readonly int FirstNightItem = System.Array.IndexOf(MainIds, "firstnight");
         static readonly string[] MainHints =
         {
             "Create a fighter · Fight House · rankings · become a superstar",
             "Quick fight · pick any two fighters · 3 rounds",
             "Five rounds for the belt",
+            "Today's challenge, the eight-man Grand Prix and your trophy case",
+            "New here? The coach walks you through every move, then one real round",
             "A submission class, sparring, defence drill, pads",
             "Two CPUs fight while you watch",
             "Difficulty, rounds, quality, sound, controls, haptics, frame rate"
@@ -207,7 +210,7 @@ namespace TBC.Octagon
             Place(ms.rectTransform, new Vector2(0, 1), new Vector2(250, -248), new Vector2(440, 30));
             for (int i = 0; i < MainItemCount; i++)
             {
-                mainItems[i] = MenuButton(mainRoot.transform, MainLabels[i], new Vector2(0, 1), new Vector2(250, -300 - i * 64), new Vector2(380, 56), 28, MainIds[i]);
+                mainItems[i] = MenuButton(mainRoot.transform, MainLabels[i], new Vector2(0, 1), new Vector2(250, -294 - i * 52), new Vector2(380, 46), 25, MainIds[i]); // Build 016: eight lines in the room of six
                 mainItems[i].idle = i == 0 ? new Color(.32f, .05f, .08f, .92f) : new Color(.08f, .10f, .15f, .9f);
                 mainItems[i].bg.color = mainItems[i].idle;
                 mainItems[i].active = Red;
@@ -400,7 +403,7 @@ namespace TBC.Octagon
         public Rect MenuStageArea(float aspect) => Rect.MinMaxRect(safe.anchorMin.x + MenuColumn / (RefHeight * aspect), 0, safe.anchorMax.x, 1);
 
         /// <summary>The hint stays under the last button of the menu, also where a home bar makes the screen shorter.</summary>
-        void LayoutMain() => mainHint.rectTransform.anchoredPosition = new Vector2(250, Mathf.Min(56f, safe.rect.height - 681f));
+        void LayoutMain() => mainHint.rectTransform.anchoredPosition = new Vector2(250, Mathf.Min(56f, safe.rect.height - 711f));
 
         /// <summary>Both corners slide in (k 0..1) and leave room for what stands between them: on a narrow screen it all gets smaller together. The
         /// full-body pictures end below the top edge.</summary>
@@ -422,6 +425,9 @@ namespace TBC.Octagon
             sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps; sRules.label.text = rules;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;
+            // Build 016: FIRST NIGHT is lit in gold until it has been finished once
+            var fn = mainItems[FirstNightItem]; fn.idle = OctagonFightDirector.FirstNightDone ? new Color(.08f, .10f, .15f, .9f) : new Color(.45f, .33f, .06f, .95f);
+            if (fn.pointer == int.MinValue && focus != FirstNightItem) fn.bg.color = fn.idle;
             mainHint.text = settingsOpen ? Device == PromptDevice.Touch ? "Tap a line to change it · SETTINGS closes" : "UP / DOWN choose · CONFIRM change · BACK close" : focus >= 0 && focus < MainItemCount ? MainHints[focus] : "";
             settingsPanel.SetActive(settingsOpen);
             sDiff.label.text = diff; sRounds.label.text = rounds; sQuality.label.text = quality; sSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";

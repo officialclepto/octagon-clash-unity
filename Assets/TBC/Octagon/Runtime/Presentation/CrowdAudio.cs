@@ -18,6 +18,8 @@ namespace TBC.Octagon
         int nextShot;
         readonly AudioClip cheer, cheerBig, cheerSoft, roar;
         float heat, wait;
+        // Build 016: an exchange: clean shots close together (both ways) lift the room more than the same shots spread out
+        float flurryAt = -9f, clock; int flurry;
         public bool Muted;
         /// <summary>Training: the same room, a quieter crowd.</summary>
         public bool Calm;
@@ -53,6 +55,7 @@ namespace TBC.Octagon
         /// <paramref name="paused"/>: the pause menu is up (the room goes on, further away).</summary>
         public void Update(float dt, bool live, bool hold, bool walkout, bool paused)
         {
+            clock += dt; // Build 016
             heat = Mathf.MoveTowards(heat * Mathf.Exp(-dt / 7f), 0f, dt * .004f); // a big moment fades over several seconds, the way a room calms
             wait -= dt;
             bool on = live && !Muted;
@@ -85,7 +88,12 @@ namespace TBC.Octagon
                 case FightEventType.Counter:
                     if (e.damage >= 9f || e.counter) { heat += .14f; Shot(cheer, .62f); }
                     else heat += .02f;
+                    // Build 016: four or more clean shots in two seconds is a war: the room comes up with it
+                    flurry = clock - flurryAt < 2f ? flurry + 1 : 1; flurryAt = clock;
+                    if (flurry == 4) { heat += .16f; Shot(cheer, .58f); }
                     break;
+                case FightEventType.Callout when e.text != null && (e.text.EndsWith(" IS ROCKED!") || e.text == "THE LEG IS GONE!"):
+                    heat += .20f; Shot(cheer, .66f); break; // Build 016: the room sees him hurt
                 case FightEventType.Parry: heat += .04f; break;
                 case FightEventType.Knockdown: heat += .35f; Shot(cheerBig, .80f, true); break;
                 case FightEventType.KO: case FightEventType.TKO: case FightEventType.SubTap: heat = 1f; Shot(roar, .95f, true); break;

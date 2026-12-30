@@ -1,4 +1,53 @@
 # Changes
+## Build 016 — Main Event 0.16.0 (preview branch `build-016/main-event`, from Build 015 `addd27c`)
+One big build to play for a while: the owner's four fixes from the Build 015 phone test, the hits with weight, a tutorial, the recorded sound, a smarter CPU, the new moves, things to chase outside the career, and skin tones for the fighter you create. The scan the owner's Gemini prompt asked for, and what was taken from the two guides, is in `Docs/Research-Build016.md`. The rebuilt models wait for the owner, as asked.
+
+### The four fixes
+- **The face-off** stood the fighters too close together: they are now half a metre apart, nose to nose without touching (`OctagonFightDirector.FaceOff.cs`).
+- **The knockdown call** is three original lines (`KnockdownCall`), and the announcer script's knockdown line is original too.
+- **Ben** is a middleweight (185 lb), as on his card.
+- **Career saves:** if the save is missing or broken, the career loads the copy written during the last save. Deleting a career deletes that copy too, and creating a career clears the other careers' highlight reels.
+
+### Hits with weight (`Combat/FightSim.cs`, `Presentation/KoRagdoll.cs`, `Presentation/CrowdAudio.cs`)
+- **A knockout falls for real:** the knocked-out fighter goes limp as a ragdoll with the body's own weight. The knees and elbows bend only the way they bend, the fall stops at the cage floor and fence, and the body comes to rest in about three seconds. The fall is recorded, so the KO replays and highlights show the same fall.
+- **Feet:** a punch from planted feet lands 8 % harder, one thrown on the run 7 % softer.
+- **ROCKED:** a badly hurt fighter is called out ("ROCKED!"), and the crowd comes up.
+- **The leg is gone:** enough leg kicks take the leg away. The fighter stumbles, limps and slows, and it is called ("THE LEG IS GONE!").
+- **The crowd** rises with a flurry: the fourth clean shot inside two seconds.
+
+### FIRST NIGHT, the tutorial (`OctagonFightDirector.FirstNight.cs`)
+- A new item on the main menu, lit gold until it has been finished once. A coach takes you through 15 steps, one thing at a time: move, the jab, a combo, body shots, kicks, a loaded punch, block, slip, counter, check a kick, sprawl, the clinch, a takedown, ground and pound, a submission. Then comes one real round against an easy opponent.
+- Each step says what to press on the device in use (touch, keyboard or gamepad) and is ticked off by the fight's own events. The sparring partner helps: he holds still for the strikes, and throws the punches, straights and low kicks to defend, or shoots for the sprawl. He never finishes you: he lets go of any hold, and if he ends up on top he lets you back up ("BACK UP · TRY AGAIN"). In the knee step you have the dominant tie (with his, KICK is the guillotine). For the submission step, the coach passes his full guard for you, because there is no hold from inside it.
+
+### Recorded sound (`Resources/Octagon/Audio/Hits/`, `Presentation/FightPresentation.cs`)
+- 25 recorded impacts (Kenney's Impact Sounds, CC0, credited in `CREDITS.txt` and `Docs/Art-Provenance.md`). They play under the game's own synth sound on punches, heavy shots, body shots, blocks, checks, parries, knockdowns, knockouts and taps. They are kept in memory, in mono, so each plays the moment the punch lands (`Editor/OctagonArtPipeline.cs` still streams the crowd and the music).
+
+### A smarter CPU (`AI/CpuBrain.FightIQ.cs`)
+- **It learns your habits:** the opener you use most, how often you shoot, and how often you kick the leg. Once it has seen a habit it starts to read it: it slips or counters your favourite opener, sprawls earlier and checks more. A Hard CPU learns faster than an Easy one.
+- **It has a plan for each round:** pressure, chop the leg, body work, take it down, counter, or balanced. The plan comes from the fight so far, and between rounds its corner says it out loud ("HIS PLAN: …").
+- It backs off for real when its stamina is low, and finishes with the new moves (below).
+
+### New moves (`Combat/CombatData.cs`, `Combat/FightSim.Holds.cs`, `Combat/MoveBook.cs`)
+- **The calf kick:** LOW with LEVEL. It takes the leg faster than the low kick, and a check stops only half of them. The button says CALF KICK while LEVEL is held.
+- **The spinning back kick:** KICK straight after a kick that missed.
+- **The D'Arce choke:** a grappler's choke from the front headlock: hold LEVEL for the guillotine's spot.
+- **The Brabo choke:** from top half guard with LEVEL.
+- All four are in the career's MOVES list and taught in camp. Older saves get them, unlearned.
+
+### Things to chase (`OctagonFightDirector.Chase.cs`, `UI/OctagonHudChase.cs`)
+- **CHALLENGES** on the main menu:
+  - **The daily challenge:** one fight a day, the same all day. Its two fighters, the rules (now and then KO MODE or STAND & BANG), the CPU's level and a goal come from the date: win, win by knockout, by submission, inside two rounds, without being knocked down, or on the cards. Days in a row make a streak.
+  - **The Grand Prix:** eight fighters and three fights in a row, the last a five-round final for the belt. The other bouts are settled off screen, and one loss puts you out. NEXT BOUT goes straight on from the results.
+  - **Trophies:** 30 things to do once, kept on the phone and told on the results screen when you earn them (TROPHY: …).
+- **PHOTO MODE** in the pause menu: the fight stands still and one finger moves the camera round the fighters. Pinch (or the wheel, or the gamepad's triggers) comes closer. SNAP saves the picture and opens the share sheet (Save Image on the iPhone).
+
+### Create-a-fighter skin tones (`Presentation/FighterLook.cs`, `Career/CareerEngine.cs`)
+- A SKIN TONE row in the career's look page: LIGHT, OLIVE, TAN, BROWN, DARK BROWN and DEEP. It changes the whole body, the face and the glove's fingers. TAN and BROWN suit a Mexican fighter, DARK BROWN and DEEP an African American one. The created fighter keeps the tone in the career, the Hall of Fame and FIGHTER SELECT.
+
+### Tests
+- A new lab set, `Editor/OctagonCIBuild016.cs` (`-labMoves rules016, iq016, ragdoll016, firstnight016, chase016, skin016, photo016, sound016`).
+- The face-off check (`faceoff014`) now expects the new gap.
+
 ## Build 015 — New Models 0.15.0 (preview branch `build-015/new-models`, from Build 014 `8551801`)
 The owner is rebuilding the fighters' 3D models, starting with Clepto and Tony "TP" Phillips: new Meshy models with a full skeleton, finger bones included. The game's MMA gloves go on their hands and bend with the fingers, and the animations that came with the models are in the game.
 

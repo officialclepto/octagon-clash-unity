@@ -30,6 +30,17 @@ namespace TBC.Octagon
             new Color(.06f, .52f, .24f), new Color(.40f, .14f, .62f), new Color(.95f, .45f, .08f), new Color(.45f, .46f, .48f), new Color(.05f, .55f, .58f),
         };
 
+        /// <summary>Build 016: the skin of a created or career fighter. 0 keeps the body's own light skin; the others recolour the skin in
+        /// the body's texture (its shading kept) and the fingers of the gloves.</summary>
+        public static readonly string[] SkinToneNames = { "LIGHT", "OLIVE", "TAN", "BROWN", "DARK BROWN", "DEEP" };
+        public static readonly Color[] SkinTones =
+        {
+            new Color(.80f, .60f, .50f), new Color(.72f, .55f, .40f), new Color(.64f, .45f, .31f), new Color(.50f, .33f, .22f),
+            new Color(.37f, .23f, .155f), new Color(.255f, .16f, .11f),
+        };
+        /// <summary>The colour the glove fingers take for a tone (null: the body's own).</summary>
+        public static Color? FingerSkin(int tone) => tone > 0 && tone < SkinTones.Length ? SkinTones[tone] : (Color?)null;
+
         public static string Name(string[] list, int i) => list[Mathf.Clamp(i, 0, list.Length - 1)];
         public static Color Pick(Color[] list, int i) => list[Mathf.Clamp(i, 0, list.Length - 1)];
 
@@ -42,6 +53,7 @@ namespace TBC.Octagon
             public int[] cloth; public Color32[] clothMask; public float[] shade;
             public int[] skin; public Vector3[] where; public float[] cover, inside;
             public uint[] bare; // the body's own texture, kept while a fighter is being created
+            public Color skinBase; public bool skinMeasured; // Build 016: the body's own average skin
         }
         static readonly List<BodyMap> maps = new List<BodyMap>(); // the last two bodies (both corners of a fight)
         /// <summary>Tests: how many looks have been started.</summary>
@@ -69,7 +81,7 @@ namespace TBC.Octagon
             internal FighterHair.Scalp scalp;
             internal Texture2D tex;
             internal NativeArray<uint>[] mips;
-            internal bool shorts, roots;
+            internal bool shorts, roots, skin; internal Color skinTone; // Build 016
             internal uint[] bare; // the body's own pixels, when the texture doesn't hold them yet
             internal Color32[] clothMap, scalpMap; internal int cw, ch, sw, sh; // not measured yet
             internal Color main, trim, hairColor; internal int shortsStyle, hairStyle;
@@ -87,11 +99,12 @@ namespace TBC.Octagon
                         {
                             var px = mips[0];
                             if (bare != null) px.CopyFrom(bare);
+                            if (skin) PaintSkin(map, px, skinTone); // before the shorts: coloured shorts are not skin
                             if (shorts) Shorts = map.cloth != null || clothMap != null && MeasureCloth(map, px, clothMap, cw, ch);
                             if (roots) roots = map.skin != null || scalpMap != null && MeasureScalp(map, scalp, scalpMap, sw, sh);
                             if (Shorts) PaintShorts(map, px, main, trim, shortsStyle);
                             if (roots) PaintRoots(map, px, hairStyle, hairColor);
-                            if (Shorts || roots) Smaller(mips, map.w, map.h);
+                            if (Shorts || roots || skin) Smaller(mips, map.w, map.h);
                         }
                     Hair = FighterHair.Work(scalp, hairStyle, hairColor);
                 }
@@ -103,7 +116,7 @@ namespace TBC.Octagon
             {
                 var t = tex; tex = null; mips = null;
                 if (t == null) return null;
-                if (!Shorts && !roots) { OctagonUtil.Kill(t); return null; }
+                if (!Shorts && !roots && !skin) { OctagonUtil.Kill(t); return null; }
                 t.Apply(false, true);
                 return t;
             }
@@ -132,7 +145,7 @@ namespace TBC.Octagon
         /// graphics chip, so the body textures need no readable import. Main thread. Null when there is nothing to make.</summary>
         public static Making Begin(Texture albedo, string body, FighterDef def)
         {
-            if (def == null || string.IsNullOrEmpty(body) || !def.paintShorts && def.hairStyle <= 0) return null;
+            if (def == null || string.IsNullOrEmpty(body) || !def.paintShorts && def.hairStyle <= 0 && def.skinTone <= 0) return null;
             Begun++;
             var k = new Making
             {
@@ -140,7 +153,8 @@ namespace TBC.Octagon
                 hairStyle = def.hairStyle, hairColor = def.hair,
             };
             k.roots = k.scalp != null;
-            if (albedo == null || !k.shorts && !k.roots) return k;
+            k.skin = def.skinTone > 0 && def.skinTone < SkinTones.Length; if (k.skin) k.skinTone = SkinTones[def.skinTone];
+            if (albedo == null || !k.shorts && !k.roots && !k.skin) return k;
             var map = k.map = MapOf(body, albedo.width, albedo.height);
             RenderTexture rt = null;
             var prev = RenderTexture.active;
@@ -171,6 +185,46 @@ namespace TBC.Octagon
             }
             finally { if (rt != null) RenderTexture.ReleaseTemporary(rt); }
             return k;
+        }
+
+        /// <summary>Build 016: how much a texel is skin (0..1): warm, a little saturated, not dark (the black shorts and gloves), not white
+        /// (the eyes and teeth).</summary>
+        static float SkinWeight(int r, int g, int b)
+        {
+            if (r <= 0 || r < g || g < b * .85f) return 0f;
+            float lum = (r * .30f + g * .59f + b * .11f) / 255f;
+            float sat = (r - b) / (float)r;
+            float hue = r - b > 0 ? (g - b) / (float)(r - b) : 0f; // 0 red .. 1 yellow
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.09f, .17f, lum)) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.07f, .15f, sat))
+                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.78f, .92f, sat))) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, .22f, hue));
+        }
+
+        /// <summary>Build 016: the skin of the body's texture in another tone: each texel keeps its shading relative to the body's average skin.</summary>
+        static void PaintSkin(BodyMap m, NativeArray<uint> px, Color tone)
+        {
+            int n = m.w * m.h;
+            if (!m.skinMeasured)
+            {
+                double sr = 0, sg = 0, sb = 0, sw = 0;
+                for (int i = 0; i < n; i += 3)
+                {
+                    uint p = px[i]; int r = (int)(p & 255), g = (int)(p >> 8 & 255), b = (int)(p >> 16 & 255);
+                    float w = SkinWeight(r, g, b); if (w <= 0f) continue;
+                    sr += r * w; sg += g * w; sb += b * w; sw += w;
+                }
+                m.skinBase = sw > 0 ? new Color((float)(sr / sw / 255), (float)(sg / sw / 255), (float)(sb / sw / 255)) : SkinTones[0];
+                m.skinMeasured = true;
+            }
+            float kr = tone.r / Mathf.Max(.05f, m.skinBase.r), kg = tone.g / Mathf.Max(.05f, m.skinBase.g), kb = tone.b / Mathf.Max(.05f, m.skinBase.b);
+            for (int i = 0; i < n; i++)
+            {
+                uint p = px[i]; int r = (int)(p & 255), g = (int)(p >> 8 & 255), b = (int)(p >> 16 & 255);
+                float w = SkinWeight(r, g, b); if (w <= 0f) continue;
+                int nr = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(r, r * kr, w)), 0, 255);
+                int ng = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(g, g * kg, w)), 0, 255);
+                int nb = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(b, b * kb, w)), 0, 255);
+                px[i] = (p & 0xff000000u) | (uint)nr | (uint)ng << 8 | (uint)nb << 16;
+            }
         }
 
         /// <summary>The smaller versions of a texture, each texel the mean of four.</summary>

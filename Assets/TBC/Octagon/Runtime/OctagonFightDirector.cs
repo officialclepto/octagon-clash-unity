@@ -20,8 +20,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "015";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.15.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "016";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.16.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -170,6 +170,7 @@ namespace TBC.Octagon
                 case 3: c.training = true; c.drill = TrainingDrill.Pads; break;
                 case ClassMode: c.training = true; c.drill = TrainingDrill.Submissions; break;
             }
+            ChaseConfig(c); // Build 016: a daily challenge or a Grand Prix bout has rules of its own
             return c;
         }
 
@@ -185,6 +186,7 @@ namespace TBC.Octagon
             finishShot = replayDue = false; hud?.ClearWipe(); fightFx?.CutShow();
             faceOff = false; ResetOfficials(); voice?.Stop(); // Build 014
             Sim = new FightSim(Data, config);
+            calfLanded = 0; photo = false; // Build 016
             for (int i = 0; i < 2; i++)
             {
                 views[i] = new FighterView(transform, Sim.f[i].def, mats, true, LookAhead(Sim.f[i].def));
@@ -230,8 +232,8 @@ namespace TBC.Octagon
 
         public void StartFightFromMenu()
         {
-            careerFight = careerDrill = false;
-            SavePicks();
+            careerFight = careerDrill = false; firstNight = firstNightFight = false;
+            if (chase == ChaseKind.None && picksP < 0) SavePicks(); // Build 016: a challenge's fighters are not the player's picks
             BuildFight(MakeConfig(false), modeIdx == 4);
             if (!Sim.config.training) { BeginWalkout(); return; }
             BeginFight();
@@ -298,7 +300,8 @@ namespace TBC.Octagon
         {
             if (CareerTyping) EndEdit(false);
             if (InCareerBout) titleFight = false;
-            careerFight = careerDrill = false;
+            careerFight = careerDrill = false; firstNight = firstNightFight = false; // Build 016
+            if (screen != "vs") { chase = ChaseKind.None; PutPicksBack(); if (screen != "main") chaseOpen = false; photo = false; }
             state = AppState.Menu;
             HideOfficials(); // Build 014: no referee on the stage
             fe = screen;
@@ -337,6 +340,7 @@ namespace TBC.Octagon
                 "Octagon Clash · " + BuildLabel + " · Motor City MMA\n" + CrowdCredit, fightFx == null || fightFx.Blood, settingsRow,
                 "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode], RulesLabels[rulesIdx]);
             hud.SetSelect(rosterDefs, roster, p, c, pickingOpp, ModeLine(), rounds, diff);
+            RefreshChase(); // Build 016
             hud.SetVersus(p, c, titleFight ? TitleBout(p, c) : modeIdx == 4 ? "EXHIBITION" : InCamp ? "TRAINING CAMP" : "MAIN EVENT",
                 "McMORRAN ARENA\nPORT HURON, MICHIGAN\n" + ModeLine());
             string footer = "KEYS  WASD move · J jab · K cross · U hook · I uppercut · O kick · L low kick · SPACE block · SHIFT level · Q/E slip · G grab · X stance · P pause · R reset · ENTER fight";
@@ -414,6 +418,7 @@ namespace TBC.Octagon
 
         void OnHudAction(string id)
         {
+            if (ChaseAction(id)) return; // Build 016: CHALLENGES and photo mode
             switch (id)
             {
                 case "controls":
@@ -446,7 +451,8 @@ namespace TBC.Octagon
                 case "titlefight": titleFight = true; modeIdx = 0; EnterFrontEnd("select"); break;
                 case "training": titleFight = false; modeIdx = hud.KnowsHolds ? 1 : ClassMode; EnterFrontEnd("select"); break; // Build 009: first the class, for who has never put on a hold
                 case "watch": titleFight = false; modeIdx = 4; EnterFrontEnd("select"); break;
-                case "settings": settingsOpen = !settingsOpen; settingsRow = 0; RefreshMenu(); break;
+                case "firstnight": StartFirstNight(); break; // Build 016: the tutorial
+                case "settings": settingsOpen = !settingsOpen; chaseOpen = false; settingsRow = 0; RefreshMenu(); break;
                 case "tester": // Build 008: five taps on the build line, at most a second apart
                     testerTaps = Time.unscaledTime - testerTapAt < 1f ? testerTaps + 1 : 1;
                     testerTapAt = Time.unscaledTime;
@@ -528,6 +534,7 @@ namespace TBC.Octagon
                     break;
                 case "main":
                     if (settingsOpen) { SettingsNav((int)nav.y, input.ConfirmPressed, input.BackPressed); break; }
+                    if (chaseOpen) { ChaseNav((int)nav.y, input.ConfirmPressed, input.BackPressed); break; } // Build 016
                     if (nav.y != 0) { mainFocus = (mainFocus - (int)Mathf.Sign(nav.y) + OctagonHud.MainItemCount) % OctagonHud.MainItemCount; RefreshMenu(); }
                     if (input.ConfirmPressed) OnHudAction(OctagonHud.MainIds[mainFocus]);
                     if (input.BackPressed) EnterFrontEnd("title");
@@ -764,9 +771,10 @@ namespace TBC.Octagon
                     break;
                 case AppState.Fight:
                     if (input.PausePressed) { PauseFight(); break; }
-                    if (input.ResetPressed && !InCareerBout) { StartFightFromMenu(); break; }
+                    if (input.ResetPressed && !InCareerBout && !firstNight) { StartFightFromMenu(); break; }
                     StepSim(dt, false);
                     UpdateCareerBout();
+                    UpdateFirstNight(dt); // Build 016
                     if (state != AppState.Fight) break;
                     ShowFight(dt);
                     if (Sim.phase == FightPhase.Over) { state = AppState.PostFight; postTimer = 0; UpdateCardGirl(0); }
@@ -774,6 +782,7 @@ namespace TBC.Octagon
                 case AppState.Paused:
                     if (input.PausePressed && !layoutClosed && hud.CurrentScreen == "pause") { OnHudAction("resume"); break; }
                     RenderWorld(0, FightCamera.Shot.Broadcast, 0);
+                    if (photo) UpdatePhoto(dt); // Build 016
                     break;
                 case AppState.PostFight:
                     ShowFinish(dt);
@@ -888,8 +897,8 @@ namespace TBC.Octagon
         static string HoldLine(SubmissionState hs)
         {
             if (hs == null) return "a submission";
-            string n = FightSim.HoldName(hs.hold).ToLowerInvariant();
-            return hs.hold == SubHold.Armbar || hs.hold == SubHold.Kimura || hs.hold == SubHold.Guillotine ? "the " + n : "a " + n;
+            string n = FightSim.HoldName(hs.Named).ToLowerInvariant().Replace("d'arce", "D'Arce").Replace("brabo", "Brabo");
+            return hs.named == SubHold.None && hs.hold == SubHold.Armbar || hs.hold == SubHold.Kimura || hs.hold == SubHold.Guillotine ? "the " + n : "a " + n;
         }
 
         /// <summary>Black bars, a dark grade and the light show in the winner's colour.</summary>
@@ -961,6 +970,7 @@ namespace TBC.Octagon
         void RenderWorld(float dt, FightCamera.Shot shot, float shotTime, float pace = 1f)
         {
             if (Sim == null) return;
+            AnimatedFighterRig.Replaying = state == AppState.Replay; // Build 016: a knockout's bones from the kept fall
             undrawn = false;
             float alpha = Mathf.Clamp01(acc / FightSim.Dt);
             for (int i = 0; i < 2; i++)
@@ -1172,6 +1182,7 @@ namespace TBC.Octagon
             {
                 if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); NoteMoment(e); VoiceEvent(e); } // Build 014: the announcer
                 if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter, 0, e.move));
+                if (!attract) { FirstNightEvent(e); CountChaseEvent(e); } // Build 016: the tutorial ticks its steps off; calf kicks for a trophy
                 bool player = e.attacker == 0;
                 switch (e.type)
                 {
@@ -1221,7 +1232,7 @@ namespace TBC.Octagon
                         if (!attract && e.defender == 0) hud.Callout(e.text, new Color(.6f, .85f, 1f));
                         break;
                     case FightEventType.Knockdown:
-                        if (!attract) { hud.Callout(e.text, new Color(1f, .3f, .25f)); hud.Announce("Down goes " + Sim.f[e.defender].def.name + "!"); fcam.Punch(6); hud.Flash(.6f); look.Flash(.5f); }
+                        if (!attract) { hud.Callout(e.text, new Color(1f, .3f, .25f)); hud.Announce(KnockdownCall(Sim.f[e.defender].def.name, Sim.f[e.defender].knockdownsTotal)); fcam.Punch(6); hud.Flash(.6f); look.Flash(.5f); }
                         arena.crowd.Excite(1f);
                         fightFx.Excite(1f);
                         break;
@@ -1347,6 +1358,7 @@ namespace TBC.Octagon
         }
 
         readonly float[] fallen = new float[2];
+        readonly bool[] dollLanded = new bool[2];
         /// <summary>CI: how many bodies have landed on the mat.</summary>
         public int DebugLandings { get; private set; }
 
@@ -1357,9 +1369,22 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++)
             {
                 var s = i == 0 ? a : b;
-                float at = LandsAfter(s), was = fallen[i];
-                fallen[i] = at > 0 ? s.modeTime : 0;
-                if (at <= 0 || was >= at || s.modeTime < at || s.modeTime > at + .2f) continue;
+                // Build 016: a knocked-out body falls as a ragdoll, and lands when it gets there
+                var doll = s.mode == FighterMode.KO ? views[i]?.rig?.Doll : null;
+                if (doll != null)
+                {
+                    fallen[i] = 0;
+                    if (!doll.Landed || dollLanded[i]) continue;
+                    dollLanded[i] = true;
+                }
+                else
+                {
+                    if (s.mode != FighterMode.KO) dollLanded[i] = false;
+                    if (dollLanded[i]) continue; // the ragdoll's landing was the one
+                    float at = LandsAfter(s), was = fallen[i];
+                    fallen[i] = at > 0 ? s.modeTime : 0;
+                    if (at <= 0 || was >= at || s.modeTime < at || s.modeTime > at + .2f) continue;
+                }
                 DebugLandings++;
                 bool ko = s.mode == FighterMode.KO, taken = s.mode == FighterMode.Takedown;
                 var hips = views[i]?.Bone(HumanBodyBones.Hips);
@@ -1526,8 +1551,19 @@ namespace TBC.Octagon
                 new OctagonHud.Stat("TAKEDOWNS", $"{a.stats.takedowns}/{a.stats.takedownAttempts}", $"{b.stats.takedowns}/{b.stats.takedownAttempts}", a.stats.takedowns, b.stats.takedowns),
                 new OctagonHud.Stat("HEALTH", $"{a.hp:0}", $"{b.hp:0}", a.hp, b.hp),
                 new OctagonHud.Stat("STAMINA", $"{a.stamina:0}", $"{b.stamina:0}", a.stamina, b.stamina),
-            }, card, $"CORNER: {CornerTip(a, b)}   ·   ROUND {Sim.round + 1} IN {Mathf.CeilToInt(Sim.phaseTimer)}");
+            }, card, $"CORNER: {BreakTip(a, b)}   ·   ROUND {Sim.round + 1} IN {Mathf.CeilToInt(Sim.phaseTimer)}");
         }
+
+        /// <summary>Build 016: the corner reads the CPU first (the habit it is waiting for, the plan its corner gave it), then the round.</summary>
+        string BreakTip(FighterState me, FighterState op)
+        {
+            string tip = brainA == null && brainB != null ? brainB.CornerTip(me) : null;
+            if (tip == null) tip = CornerTip(me, op);
+            if (brainA == null && brainB != null && brainB.Plan != CpuBrain.GamePlan.Balanced) tip += "   ·   HIS PLAN: " + CpuBrain.PlanName(brainB.Plan);
+            return tip;
+        }
+        /// <summary>Tests: the CPU's brain (fighter B).</summary>
+        public CpuBrain DebugBrainB => brainB;
 
         /// <summary>Build 010: one word from the corner between rounds, from what the round showed.</summary>
         static string CornerTip(FighterState me, FighterState op)
@@ -1548,7 +1584,7 @@ namespace TBC.Octagon
         string TrainingTextThrottled(float dt)
         {
             trainingAge += dt;
-            if (trainingAge >= .2f) { trainingAge = 0; trainingCache = careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText(); }
+            if (trainingAge >= .2f) { trainingAge = 0; trainingCache = firstNight && !firstNightFight ? FirstNightText() : careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText(); }
             return trainingCache;
         }
 
@@ -1639,6 +1675,10 @@ namespace TBC.Octagon
             if (careerFight) { ApplyCareerFight(); hud.SetResultButtons("CONTINUE", "career-continue", null, null); }
             else hud.SetResultButtons("REMATCH", "rematch", "FIGHTER SELECT", "select");
             hud.SetResultShare(ShareLabel()); hud.SetResultNote(""); // Build 011
+            string chased = FightTrophies(); // Build 016: trophies, the daily challenge, the Grand Prix
+            DebugChased = chased;
+            if (chased.Length > 0) hud.SetResultNote(chased);
+            if (gpNext) { gpNext = false; hud.SetResultButtons("NEXT BOUT", "gp-next", "MAIN MENU", "chase-menu"); }
             CaptureMoments(true); // Build 014: the highlights
             hud.SetResultReel(ReelReady);
             if (careerFight) KeepCareerReel();
@@ -1668,7 +1708,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             if (StageOn) RenderStage(dt); else RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
-            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText());
+            if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, firstNight && !firstNightFight ? FirstNightText() : careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText());
             if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             if (state != AppState.Fight) hud.UpdateBroadcastOnly(dt);
             music.Update(state == AppState.Menu, dt);
@@ -1854,6 +1894,17 @@ namespace TBC.Octagon
 
         /// <summary>A phone call or the home gesture in the middle of a fight: it waits on the pause screen instead of carrying on
         /// the moment the game is back.</summary>
+        /// <summary>Build 016: the announcer's own call for a knockdown (the old one was a famous boxing line).</summary>
+        static string KnockdownCall(string name, int downs)
+        {
+            switch (downs % 3)
+            {
+                case 1: return name + " HITS THE CANVAS!";
+                case 2: return name + " IS DOWN AGAIN!";
+                default: return name + " IS FLAT ON THE MAT!";
+            }
+        }
+
         void OnApplicationPause(bool paused)
         {
             if (!paused) return;

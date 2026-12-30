@@ -8,7 +8,7 @@ namespace TBC.Octagon
     /// readable and beatable: fast strikes thrown inside its reaction window land, telegraphed ones get answered.
     /// </summary>
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // static tuning table is immutable
-    public sealed class CpuBrain
+    public sealed partial class CpuBrain
     {
         struct Seen
         {
@@ -53,6 +53,9 @@ namespace TBC.Octagon
         ActionRequest rushReq;
         int spinRolled = -1;
         public TrainingDrill drill;
+        /// <summary>Build 016: what the FIRST NIGHT partner throws in the defence steps.</summary>
+        public enum Tutor { None, Punches, Straights, LowKick, Takedown }
+        public Tutor tutor;
         public string LastIntent { get; private set; } = "";
 
         public CpuBrain(int selfIndex, Difficulty difficulty, int seed)
@@ -89,6 +92,7 @@ namespace TBC.Octagon
             var me = sim.f[self];
             var op = sim.f[1 - self];
             Record(op);
+            Learn(sim, me, op); // Build 016: the book on him, and the round's plan
             var cmd = new FighterCommand();
             if (sim.phase != FightPhase.Fighting) return cmd;
             float dt = FightSim.Dt;
@@ -154,6 +158,7 @@ namespace TBC.Octagon
 
             // --- defence: a trained fighter reads a windup faster than they make plans (guardReaction < reaction).
             // Jabs (0.09 s) stay faster than any CPU reaction, so they can only be slipped on a read; kicks and hooks are readable.
+            ReadHabit(me, ref cmd); // Build 016: the habit he was waiting for, seen before his reaction time
             var threat = Perceived(t.guardReaction);
             if (threat.mode == FighterMode.Attack && threat.move != null && threat.moveInstance != reactedInstance && threat.moveTime < threat.startup)
             {
@@ -166,7 +171,7 @@ namespace TBC.Octagon
                 reactedShoot = true;
                 // Build 010: a striker meets the shot with a knee now and then (more of them the more he kicks)
                 if (!Off(NewMoves.ShotKnee) && FightSim.Knows(me, "shot_knee") && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
-                else if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f)) { cmd.grapple = true; LastIntent = "sprawl"; }
+                else if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f) * SprawlRead) { cmd.grapple = true; LastIntent = "sprawl"; }
             }
             if (seen.mode != FighterMode.Shoot) reactedShoot = false;
 
@@ -210,6 +215,9 @@ namespace TBC.Octagon
                 spinRolled = me.moveInstance;
                 // rare, as in a real fight (2.8 a fight at first, and they knocked nearly everybody out)
                 if (dist < 1.8f && Rand < .035f * t.combo + .015f) { plan.Clear(); Press(ref cmd, ActionRequest.Hook, false); LastIntent = "spinning back fist"; }
+                // Build 016: a kicker spins the other way, into the back kick
+                else if (!DebugNoIQ && FightSim.Knows(me, "spinning_back_kick") && dist < 1.9f && Rand < (.02f * t.combo + .008f) * (.5f + me.style.kickBias * 2f))
+                { plan.Clear(); Press(ref cmd, ActionRequest.Kick, false); LastIntent = "spinning back kick"; }
             }
 
             // --- combo continuation on contact
@@ -223,7 +231,7 @@ namespace TBC.Octagon
 
             // --- punish a seen whiff/recovery
             if (me.mode == FighterMode.Neutral && seen.mode == FighterMode.Attack && seen.move != null && seen.moveTime >= seen.activeEnd &&
-                dist < 1.35f && Rand < t.punish * .08f)
+                dist < 1.35f && Rand < t.punish * .08f * PlanPunish)
             {
                 Press(ref cmd, Rand < .6f ? ActionRequest.Cross : ActionRequest.Hook, false);
                 LastIntent = "punish";
@@ -248,7 +256,7 @@ namespace TBC.Octagon
             switch (m.Level)
             {
                 case StrikeLevel.Leg:
-                    if (Rand < .65f) { cmd.block = true; cmd.lowKick = true; LastIntent = "check"; }
+                    if (Rand < .65f + CheckRead) { cmd.block = true; cmd.lowKick = true; LastIntent = "check"; }
                     else { blockTimer = .3f; blockLevel = true; }
                     return;
                 case StrikeLevel.Body:
@@ -305,8 +313,9 @@ namespace TBC.Octagon
         void Decide(FightSim sim, FighterState me, FighterState op, Seen seen, float dist, ref FighterCommand cmd)
         {
             var st = me.style;
-            float agg = st.aggression * t.aggression * StaminaFactor(me);
+            float agg = st.aggression * t.aggression * StaminaFactor(me) * PlanAggression;
             if (me.stamina < 18) agg *= .35f;
+            else if (me.stamina < 35f && !DebugNoIQ) agg *= .6f; // Build 016: tired, he backs off to breathe
             // Build 010: now and then he rushes in for a leap: a flying knee (the kickers) or a superman punch (the punchers), more of them on a hurt man
             if (!Off(NewMoves.Rush) && KnowsLeap(me) && dist > 1.5f && dist < 3.0f && me.stamina > 35f && Rand < .035f * agg * (op.daze > 40f ? 2f : 1f))
             {
@@ -338,6 +347,7 @@ namespace TBC.Octagon
                 if (r == ActionRequest.Grapple) reach = lvl ? 2.0f : 1.0f;
                 if (dist > reach) u *= .05f;
                 else if (dist < reach * .45f && r != ActionRequest.Grapple && (r == ActionRequest.Kick || r == ActionRequest.LowKick)) u *= .3f;
+                u *= PlanBias(r, lvl); // Build 016
                 if (u > .001f) options.Add((r, lvl, u, why));
             }
             float punch = 1f - st.kickBias * .5f;
@@ -356,6 +366,8 @@ namespace TBC.Octagon
             Opt(ActionRequest.Jab, true, .20f * st.bodyBias * (opHigh ? 2.2f : 1f), "body jab");
             Opt(ActionRequest.Hook, true, .30f * st.bodyBias * (opHigh ? 2.4f : 1f), "liver hook");
             Opt(ActionRequest.LowKick, false, .40f * st.kickBias * (op.legDamage > 30 ? 1.4f : 1f), "low kick");
+            if (!DebugNoIQ && FightSim.Knows(me, "calf_kick")) // Build 016: the calf kick, more of them on a leg that is going
+                Opt(ActionRequest.LowKick, true, .22f * st.kickBias * (op.legDamage > 30 ? 1.6f : 1f), "calf kick");
             Opt(ActionRequest.Kick, false, .45f * st.kickBias * (opHigh ? 1.6f : 1f), "body kick");
             Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f) * rearHunt, hunting && !leadFinds ? "head kick at the closing eye" : "head kick");
             if (!sim.config.standAndBang) // Build 010: STAND & BANG has no clinch and no takedowns
@@ -492,6 +504,7 @@ namespace TBC.Octagon
                 case "body_hook": return (ActionRequest.Hook, true);
                 case "rear_body_hook": return (ActionRequest.Uppercut, true);
                 case "low_kick": return (ActionRequest.LowKick, false);
+                case "calf_kick": return (ActionRequest.LowKick, true); // Build 016
                 case "body_kick": return (ActionRequest.Kick, false);
                 case "head_kick": return (ActionRequest.Kick, true);
             }
@@ -500,7 +513,7 @@ namespace TBC.Octagon
 
         Vector2 Footwork(FightSim sim, FighterState me, FighterState op, float dist)
         {
-            float want = me.style.preferredRange + (me.stamina < 30 ? .7f : 0f) - (op.hp < 35 ? .15f : 0f);
+            float want = me.style.preferredRange + (me.stamina < (DebugNoIQ ? 30f : 35f) ? .7f : 0f) - (op.hp < 35 ? .15f : 0f) + PlanRange; // Build 016
             if (drill == TrainingDrill.Defense) want = 1.25f;
             float fwd = Mathf.Clamp((dist - want) * 2.2f, -1f, 1f);
             if (Mathf.Abs(dist - want) < .12f) fwd = 0;
@@ -547,6 +560,14 @@ namespace TBC.Octagon
             if (drillTimer > 0 || me.mode != FighterMode.Neutral || dist > 1.6f) return;
             drillTimer = 1.4f + Rand * 1.0f;
             float r = Rand;
+            // Build 016: the FIRST NIGHT partner throws what the step is about
+            switch (tutor)
+            {
+                case Tutor.Punches: r = Rand * .60f; break;
+                case Tutor.Straights: r = Rand * .45f; break;
+                case Tutor.LowKick: r = .62f; break;
+                case Tutor.Takedown: r = .95f; drillTimer += 1.2f; break;
+            }
             if (r < .25f) { cmd.jab = true; LastIntent = "drill: jab — slip or block"; }
             else if (r < .45f) { cmd.cross = true; LastIntent = "drill: cross — slip or block"; }
             else if (r < .60f) { cmd.hook = true; LastIntent = "drill: hook — high guard"; }
@@ -687,7 +708,9 @@ namespace TBC.Octagon
             if (neckAt < 0f) neckAt = Rand < .25f * me.style.subBias * 2f ? sim.time + t.reaction * (.7f + Rand * .5f) : float.MaxValue;
             if (sim.time < neckAt || sim.SubFor(me, false) != SubHold.Guillotine) return false;
             neckAt = float.MaxValue;
-            cmd.kick = true; LastIntent = "guillotine";
+            // Build 016: a grappler threads the arm under his for the D'Arce now and then
+            bool darce = !DebugNoIQ && Rand < .3f + .3f * me.style.grappleBias && sim.SubFor(me, true) == SubHold.Darce;
+            cmd.kick = true; cmd.level = darce; LastIntent = darce ? "d'arce" : "guillotine";
             return true;
         }
 
@@ -699,7 +722,7 @@ namespace TBC.Octagon
             if (hs == null || hs.tapAt >= 0f) return cmd;
             var gg = hs.gauge[self];
             bool att = hs.attacker == self;
-            LastIntent = (att ? "cranks the " : "fights the ") + FightSim.HoldName(hs.hold).ToLowerInvariant();
+            LastIntent = (att ? "cranks the " : "fights the ") + FightSim.HoldName(hs.Named).ToLowerInvariant();
             if (gg.lockout > 0f) { aimSet = false; return cmd; }
             if (!aimSet)
             {
@@ -757,11 +780,11 @@ namespace TBC.Octagon
                     // Build 008: the armbar from the mount (an arm comes up to cover a hurt man), the choke from the back. Build 012: the americana
                     // from side control (with LEVEL the arm-triangle), the arm-triangle from half guard
                     var pos = g != null ? g.position : GroundPosition.Guard;
-                    bool levelSub = pos == GroundPosition.SideControl && Rand < .35f;
+                    bool levelSub = (pos == GroundPosition.SideControl || pos == GroundPosition.HalfGuard && !DebugNoIQ) && Rand < .35f; // Build 016: the Brabo from half guard
                     var hold = sim.SubFor(me, levelSub);
                     float sub = hold == SubHold.Armbar ? .10f * me.style.subBias * (op.daze > 40f || op.blockHeld ? 1.6f : 1f)
                               : hold == SubHold.RearNaked ? .35f * (me.style.subBias + .3f)
-                              : hold == SubHold.ArmTriangle ? .16f * (me.style.subBias + .1f) * (op.daze > 40f ? 1.5f : 1f)
+                              : hold == SubHold.ArmTriangle || hold == SubHold.Brabo ? .16f * (me.style.subBias + .1f) * (op.daze > 40f ? 1.5f : 1f)
                               : hold == SubHold.Americana ? .24f * (me.style.subBias + .15f) : 0f;
                     if (Rand < sub) { cmd.kick = true; cmd.level = levelSub; LastIntent = FightSim.HoldName(hold).ToLowerInvariant(); return cmd; }
                     // PASS one step at a time; a striker who would rather not be down there stands up out of the guard now and then

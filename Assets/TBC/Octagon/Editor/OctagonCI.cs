@@ -521,14 +521,14 @@ namespace TBC.Octagon.Editor
         static ActionRequest ReqFor(string id, out bool level)
         {
             // mirrors FightSim.ResolveMove: LEVEL turns punches to the body, uppercut into the rear body hook, body kick into a head kick
-            level = id == "body_jab" || id == "body_cross" || id == "body_hook" || id == "rear_body_hook" || id == "head_kick";
+            level = id == "body_jab" || id == "body_cross" || id == "body_hook" || id == "rear_body_hook" || id == "head_kick" || id == "calf_kick"; // Build 016: LOW with LEVEL is the calf kick
             switch (id)
             {
                 case "jab": case "body_jab": return ActionRequest.Jab;
                 case "cross": case "body_cross": return ActionRequest.Cross;
                 case "hook": case "body_hook": return ActionRequest.Hook;
                 case "uppercut": case "rear_body_hook": return ActionRequest.Uppercut;
-                case "low_kick": return ActionRequest.LowKick;
+                case "low_kick": case "calf_kick": return ActionRequest.LowKick;
                 default: return ActionRequest.Kick;
             }
         }

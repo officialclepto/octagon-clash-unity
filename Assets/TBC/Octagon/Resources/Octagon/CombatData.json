@@ -1,5 +1,5 @@
 {
-    "version": 6,
+    "version": 7,
     "moves": [
         {
             "id": "jab",
@@ -573,6 +573,53 @@
             "counterMult": 1.5,
             "daze": 32.0,
             "chainsTo": []
+        },
+        {
+            "id": "calf_kick",
+            "name": "CALF KICK",
+            "limb": "RearLeg",
+            "level": "Leg",
+            "path": "LowKick",
+            "context": "Stand",
+            "startup": 0.15000000596046448,
+            "active": 0.05999999865889549,
+            "recovery": 0.2800000011920929,
+            "damage": 4.5,
+            "stamina": 5.0,
+            "reach": 0.9200000166893005,
+            "radius": 0.07999999821186066,
+            "lunge": 0.07999999821186066,
+            "hitstun": 0.25999999046325684,
+            "blockstun": 0.14000000059604645,
+            "push": 0.11400000005960464,
+            "counterMult": 1.5,
+            "daze": 0.0,
+            "chainsTo": [
+                "cross",
+                "jab"
+            ]
+        },
+        {
+            "id": "spinning_back_kick",
+            "name": "SPINNING BACK KICK",
+            "limb": "RearLeg",
+            "level": "Body",
+            "path": "Roundhouse",
+            "context": "Stand",
+            "startup": 0.3199999928474426,
+            "active": 0.07000000029802322,
+            "recovery": 0.41999998688697815,
+            "damage": 13.0,
+            "stamina": 12.0,
+            "reach": 1.0800000429153442,
+            "radius": 0.07999999821186066,
+            "lunge": 0.1599999964237213,
+            "hitstun": 0.5199999809265137,
+            "blockstun": 0.25999999046325684,
+            "push": 0.2160000056028366,
+            "counterMult": 1.5,
+            "daze": 0.0,
+            "chainsTo": []
         }
     ],
     "styles": [
@@ -909,7 +956,7 @@
         {
             "id": "ben",
             "name": "BEN KENNY",
-            "nickname": "Lightweight Champion",
+            "nickname": "Middleweight Champion",
             "style": "balanced",
             "stance": "Orthodox",
             "resource": "Octagon/Characters/ben",
@@ -944,9 +991,9 @@
             "fullName": "BEN KENNY",
             "hometown": "Port Huron, MI",
             "record": "",
-            "weightClass": "Lightweight",
+            "weightClass": "Middleweight",
             "heightText": "6'0\"",
-            "weightText": "155 lb",
+            "weightText": "185 lb",
             "champion": true,
             "trainingPartner": false,
             "hairStyle": 0,

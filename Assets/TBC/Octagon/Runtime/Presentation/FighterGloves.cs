@@ -332,24 +332,23 @@ namespace TBC.Octagon
             {
                 glove = Textured(Color.white, "Glove leather", SkinnedHands.Albedo, SkinnedHands.Normal, SkinnedHands.MetalSmooth);
                 band = Textured(StrapColour(strap), "Glove wrap", SkinnedHands.Albedo, SkinnedHands.Normal, SkinnedHands.MetalSmooth);
-                var skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
-                if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
-                skin.a = 1;
+                var skin = FingerColour();
                 // real fingers now, seen from every side: a little of skin's sheen (Build 009's tubes had to be matte)
                 skinMat = Leather(skin * .97f, .30f, "Glove fingers");
+                fingerMat = skinMat; fingerShade = .97f;
                 var nail = Color.Lerp(skin, new Color(.93f, .80f, .76f), .18f); // a little paler than the skin (it read as a white patch at .35)
                 nail.a = 1;
                 nails = Leather(nail, .42f, "Glove nails");
+                nailMat = nails;
             }
             else if (modelled)
             {
                 glove = Textured(Color.white, "Glove leather", Modelled.Albedo, Modelled.Normal, Modelled.MetalSmooth);
                 band = Textured(StrapColour(strap), "Glove wrap", Modelled.Albedo, Modelled.Normal, Modelled.MetalSmooth);
-                var skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
-                if (sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
-                skin.a = 1;
+                var skin = FingerColour();
                 // matte: the fingers are short tubes, nearly all of them seen at a grazing angle, and with a sheen they mirrored the lit cage white
                 skinMat = Leather(skin * .95f, .14f, "Glove fingers");
+                fingerMat = skinMat; fingerShade = .95f;
             }
             else
             {
@@ -410,6 +409,30 @@ namespace TBC.Octagon
         }
 
         Material band;
+        // Build 016: the fingers in a created fighter's skin tone
+        Material fingerMat, nailMat; float fingerShade = 1f; Color? skinOverride;
+        Color FingerColour()
+        {
+            Color skin;
+            if (skinOverride.HasValue) skin = skinOverride.Value;
+            else
+            {
+                skin = SkinTone.TryGetValue(modelKey ?? "", out var tone) ? tone : DefaultSkinTone;
+                if (sourceMaterial != null && sourceMaterial.HasProperty("_BaseColor")) skin *= sourceMaterial.GetColor("_BaseColor"); // the arm's tint too
+            }
+            skin.a = 1;
+            return skin;
+        }
+        /// <summary>Build 016: the glove fingers in another skin tone (null: the body's own); before or after the gloves go on.</summary>
+        public void SetSkin(Color? tone)
+        {
+            skinOverride = tone;
+            var skin = FingerColour();
+            void Paint(Material m, Color c) { if (m == null) return; c.a = 1; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); if (m.HasProperty("_Color")) m.SetColor("_Color", c); }
+            Paint(fingerMat, skin * fingerShade);
+            Paint(nailMat, Color.Lerp(skin, new Color(.93f, .80f, .76f), .18f));
+        }
+        public Color FingerSkinNow => FingerColour();
         /// <summary>The wrap's colour for a fighter colour (the CI checks it).</summary>
         public static Color StrapColour(Color c) => Color.Lerp(c, Color.white, .08f);
         /// <summary>Straps in another colour (a created fighter's match the shorts).</summary>

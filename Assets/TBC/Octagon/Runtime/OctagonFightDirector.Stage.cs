@@ -35,7 +35,7 @@ namespace TBC.Octagon
                 model = spec.model, portrait = spec.model, height = CareerData.BodyHeight(spec.model), stance = spec.stance,
                 fullName = (spec.first + " " + spec.last).Trim().ToUpperInvariant(), hometown = spec.hometown, placeholderIdentity = true,
             };
-            CareerEngine.ApplyLook(def, spec.hair, spec.hairColor, spec.shorts, spec.trim, spec.shortsStyle);
+            CareerEngine.ApplyLook(def, spec.hair, spec.hairColor, spec.shorts, spec.trim, spec.shortsStyle, spec.skin);
             attractP = -1; // the main menu rebuilds its own pair on the way back
             FighterLook.KeepBare = true;
             if (!PreviewUp)

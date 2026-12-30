@@ -331,7 +331,7 @@ namespace TBC.Octagon
             spec = new CareerCreateSpec
             {
                 first = me.first, last = me.last, nickname = me.nickname, hometown = me.hometown, model = me.model, style = me.style, stance = me.stance,
-                hair = me.hair, hairColor = me.hairColor, shorts = me.shorts, trim = me.trim, shortsStyle = me.shortsStyle,
+                hair = me.hair, hairColor = me.hairColor, shorts = me.shorts, trim = me.trim, shortsStyle = me.shortsStyle, skin = me.skin,
             };
             PreviewCreated();
             facedSim = null; // the marks as they are this week

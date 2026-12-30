@@ -16,6 +16,7 @@ namespace TBC.Octagon
         public float height = 1.8f;
         // Build 007 look (the player's own choices; everyone else's look comes from their id, see CareerEngine.LookFor)
         public int hair, hairColor, shorts, trim = 3, shortsStyle;
+        public int skin; // Build 016: FighterLook.SkinTones (0: the body's own light skin)
         // Build 013: the level of each learnable move (MoveBook order). The player's has one entry for every move; everyone else's is empty
         // and worked out from their style and skills (CareerEngine.MovesOf)
         public int[] moves = new int[0];
@@ -118,6 +119,7 @@ namespace TBC.Octagon
         public string model = "cf_ath", weightClass = "Lightweight", style = "balanced", stance = "Orthodox";
         public int[] alloc = new int[CareerData.AttrCount];
         public int hair, hairColor, shorts, trim = 3, shortsStyle; // Build 007 look
+        public int skin; // Build 016
         public int Spent { get { int n = 0; foreach (var v in alloc) n += v; return n; } }
     }
 
@@ -226,6 +228,7 @@ namespace TBC.Octagon
             me.hometown = spec.hometown; me.model = spec.model; me.style = spec.style; me.stance = spec.stance;
             me.age = 22; me.height = CareerData.BodyHeight(spec.model);
             me.hair = spec.hair; me.hairColor = spec.hairColor; me.shorts = spec.shorts; me.trim = spec.trim; me.shortsStyle = spec.shortsStyle;
+            me.skin = spec.skin;
             me.moves = StarterMoves(spec.style); // Build 013: the move of the style; the rest are learned in camp
             s.aux = seed ^ 0x5bd1e995;
             var t = CareerData.Template(spec.style);
@@ -1071,30 +1074,42 @@ namespace TBC.Octagon
             // Build 007 look: invented fighters only (roster fighters keep the owner's art)
             if (baseDef == null)
             {
-                int hs, hc, sc, tc, ss;
-                if (me) { hs = c.hair; hc = c.hairColor; sc = c.shorts; tc = c.trim; ss = c.shortsStyle; }
+                int hs, hc, sc, tc, ss, sk;
+                if (me) { hs = c.hair; hc = c.hairColor; sc = c.shorts; tc = c.trim; ss = c.shortsStyle; sk = c.skin; }
                 else
                 {
                     LookFor(c.id, S.women, out hs, out hc, out sc, out tc, out ss);
+                    sk = SkinFor(c.id); // Build 016: the world's fighters in every skin tone
                     // the bodies have much the same face, so an opponent with the player's hair would look like a twin, and two pairs
                     // of the same shorts are hard to tell apart in a scramble
                     if (hs == S.me.hair) hs = S.women ? (hs == 6 ? 8 : 6) : (hs == 3 ? 2 : 3);
                     if (sc == S.me.shorts) { sc = tc; tc = S.me.shorts; }
                 }
-                ApplyLook(def, hs, hc, sc, tc, ss);
+                ApplyLook(def, hs, hc, sc, tc, ss, sk);
             }
             return def;
         }
 
         /// <summary>Copies a look (palette indices) onto a fight definition.</summary>
-        public static void ApplyLook(FighterDef def, int hair, int hairColor, int shorts, int trim, int shortsStyle)
+        public static void ApplyLook(FighterDef def, int hair, int hairColor, int shorts, int trim, int shortsStyle, int skin = 0)
         {
+            def.skinTone = Mathf.Clamp(skin, 0, FighterLook.SkinTones.Length - 1);
             def.hairStyle = Mathf.Clamp(hair, 0, FighterLook.HairStyles.Length - 1);
             def.hair = FighterLook.Pick(FighterLook.HairColors, hairColor);
             def.shorts = FighterLook.Pick(FighterLook.ShortsColors, shorts);
             def.shortsTrim = FighterLook.Pick(FighterLook.ShortsColors, trim);
             def.shortsStyle = Mathf.Clamp(shortsStyle, 0, FighterLook.ShortsStyles.Length - 1);
             def.paintShorts = true;
+        }
+
+        /// <summary>Build 016: a generated fighter's skin tone from their id (its own hash: LookFor's choices stay as they were).</summary>
+        public static int SkinFor(string id)
+        {
+            uint h = 2654435761;
+            foreach (char ch in id ?? "") { h ^= ch; h *= 16777619; }
+            h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12;
+            int[] pool = { 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5 };
+            return pool[h % (uint)pool.Length];
         }
 
         /// <summary>A generated fighter's look from their id: stable across saves and loads, and it never draws on the career's
@@ -1173,6 +1188,7 @@ namespace TBC.Octagon
         {
             var me = Me;
             me.hair = s.hair; me.hairColor = s.hairColor; me.shorts = s.shorts; me.trim = s.trim; me.shortsStyle = s.shortsStyle;
+            me.skin = s.skin;
         }
 
         /// <summary>Build 007: the picture of the created fighter, next to the save.</summary>
@@ -1186,8 +1202,10 @@ namespace TBC.Octagon
         {
             try
             {
-                if (!File.Exists(SavePath)) return null;
-                var s = JsonUtility.FromJson<CareerSave>(File.ReadAllText(SavePath));
+                // Build 016: the game ended between the two steps of Save (the old save deleted, the new one not yet renamed)
+                string path = File.Exists(SavePath) ? SavePath : SavePath + ".tmp";
+                if (!File.Exists(path)) return null;
+                var s = JsonUtility.FromJson<CareerSave>(File.ReadAllText(path));
                 if (s == null || s.me == null || s.me.a == null || s.me.a.Length < 11) return null;
                 s.world ??= new List<CareerFighter>(); s.ranking ??= new List<string>(); s.house ??= new List<string>();
                 Migrate(s);
@@ -1232,7 +1250,7 @@ namespace TBC.Octagon
 
         public static void DeleteSave()
         {
-            try { if (File.Exists(SavePath)) File.Delete(SavePath); } catch (Exception) { }
+            try { if (File.Exists(SavePath)) File.Delete(SavePath); if (File.Exists(SavePath + ".tmp")) File.Delete(SavePath + ".tmp"); } catch (Exception) { }
             DeletePortrait();
         }
     }

@@ -126,7 +126,7 @@ namespace TBC.Octagon.Editor
                 if (m < marks.Length && t >= marks[m]) { Shot(cam, rt, $"faceoff_{m}"); m++; }
             }
             Info($"faceoff014: heads {gap:0.00} m apart; the referee's hands {hands:0.00} m from between them; bodies through each other {over * 100:0.0} cm ({where}); it lasted {t:0.0} s");
-            Check(gap > .2f && gap < .5f, $"faceoff014: nose to nose ({gap:0.00} m between their heads)");
+            Check(gap > .42f && gap < .7f, $"faceoff014: face to face, a forearm apart (Build 016; {gap:0.00} m between their heads)");
             Check(hands < .35f, $"faceoff014: at the end the referee's hands are out between them ({hands:0.00} m)");
             Check(!refBetween, $"faceoff014: in the two-shot the referee's head is not between their faces (across the picture: {refX})");
             Check(over < .05f, $"faceoff014: the two of them do not stand in each other ({over * 100:0.0} cm, {where})");

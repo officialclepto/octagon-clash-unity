@@ -23,6 +23,20 @@ Assets/TBC/Octagon/Resources/Octagon/Audio/Crowd/:
 The game also names the author on the main menu ("Crowd sound: Gregor Quendel,
 CC BY 4.0").
 
+Hit sounds (Build 016)
+----------------------
+"Impact Sounds" (1.0) by Kenney (www.kenney.nl)
+Source:  https://kenney.nl/assets/impact-sounds
+License: Creative Commons Zero (CC0 1.0), public domain
+         http://creativecommons.org/publicdomain/zero/1.0/
+
+25 of the pack's 130 files are used unchanged (Ogg Vorbis), in
+Assets/TBC/Octagon/Resources/Octagon/Audio/Hits/: impactPunch_heavy_000-004,
+impactPunch_medium_000-004, impactSoft_heavy_000-004, impactSoft_medium_000-004
+and impactGeneric_light_000-004. The game plays them on top of its own
+synthesised thump. Crediting is not required by CC0; Kenney is credited here
+with thanks.
+
 Blood on the canvas (local phone builds only)
 ---------------------------------------------
 The phone builds made on the owner's PC use three splatters from the owner's own

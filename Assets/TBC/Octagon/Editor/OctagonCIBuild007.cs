@@ -92,6 +92,7 @@ namespace TBC.Octagon.Editor
                     if (Want("career013")) { Career013(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("career013"); } // Build 013
                     Labs014(dir, cam, rt, Want); // Build 014: the officials, the face-off, the doctor
                     Labs015(dir, cam, rt, Want); // Build 015: the rebuilt fighters, their finger bones and the owner's new clips
+                    Labs016(dir, cam, rt, Want); // Build 016: the KO fall, FIRST NIGHT, fight IQ, the new moves, skin tones, challenges, photo mode, sound
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)

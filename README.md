@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **015 — New Models** (current) | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 015)** |
+| **016 — Main Event** (current) | `build-016/main-event` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 016)** |
+| 015 — New Models | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 015) |
 | 014 — Fight Night Broadcast | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 014) |
 | 013 — Career 2.0 | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 013) |
 | 012 — Ground Game | `build-012/ground-game` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 012) |
@@ -19,6 +20,39 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 016 — Main Event
+One big build to play for a while. It has your four fixes from the phone test, hits with weight, a tutorial, recorded sound, a smarter CPU, new moves, things to chase, and skin tones for the fighter you create. The rebuilt models wait for you, as you asked. The full list is in `CHANGELOG.md`, and the scan your Gemini prompt asked for is in `Docs/Research-Build016.md`.
+- **Fixes:** the face-off stands them half a metre apart (they were nose into nose), original knockdown calls, Ben is a middleweight, and the career save has a backup.
+- **Knockouts fall for real:** the knocked-out fighter drops limp with his own weight onto the mat or against the fence, and the replay shows the same fall. Punches from planted feet hit harder. Badly hurt fighters are called ROCKED, and enough leg kicks take the leg away (he limps).
+- **FIRST NIGHT** (main menu, gold until you finish it): a coach walks you through 15 steps, from moving to a submission, then one real round.
+- **Recorded hit sounds** (free CC0 sounds from Kenney) under the game's own.
+- **A smarter CPU** learns your habits (your favourite opener, your shots, your leg kicks), reads them, makes a plan for each round, and its corner says the plan between rounds.
+- **New moves:** the calf kick (LOW with LEVEL), the spinning back kick (KICK right after a kick misses), the D'Arce choke and the Brabo choke. All four are in the career's camp too.
+- **CHALLENGES** (main menu): a daily challenge with a streak, an eight-man Grand Prix, and 30 trophies. **PHOTO MODE** is in the pause menu.
+- **Skin tones** in the career's look page: LIGHT, OLIVE, TAN, BROWN, DARK BROWN and DEEP. TAN and BROWN suit a Mexican fighter, DARK BROWN and DEEP an African American one.
+- **Version 0.16.0 (16).**
+
+### First run (Build 016)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-016/main-event`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import (the 25 new sounds come in).
+3. **Octagon Clash > Open Octagon Clash (Build 016)**, then Play.
+4. Try **FIRST NIGHT**, then **CHALLENGES > DAILY CHALLENGE**. In a fight, pause and pick **PHOTO MODE**. In **CAREER**, create a fighter and change the **SKIN TONE** row.
+5. Nothing needs setting up in the Inspector, the Animator or a ScriptableObject: everything is made by code at runtime.
+
+Verified for this commit, on Unity 6000.7.0f1 in batch mode in two project copies:
+- a clean import and compile of the project: no script errors;
+- the whole CI suite: part 1 367 of 367, and part 2 190 of 191. The one fail is the known Build 015 issue (Clepto's cross sinks 6.8 cm into TP's shoulder).
+- the new Build 016 labs, all passing:
+  - the calf kick, the spinning back kick, the D'Arce and the Brabo;
+  - the CPU learning a jab habit (it read 34 of 78 jab openers and answered more of them later);
+  - the KO ragdoll: never under the floor, lying within 0.31 m of the fighter's spot, still by the replay, the replay keeping the fall, and the thud when the body lands;
+  - FIRST NIGHT played through six times with the buttons it names, every step to the real round;
+  - the daily challenge, the Grand Prix (three wins to champion) and the trophies;
+  - the six skin tones, PHOTO MODE in the pause menu, and the 25 recorded hits loaded;
+- the older finish and landing labs with the new KO fall: 77 of 77.
+
+Not verified: interactive Play on your machine, and a phone build. No APK or IPA has been made for this build yet.
 
 ## Build 015 — New Models
 Your rebuilt Clepto and TP are in the game with their finger skeletons, and the gloves bend with their fingers. Since the merge, every other fighter's gloves do too. The full list is in `CHANGELOG.md`. After the merge, the APK and the iPhone IPA were built from main at 831accf.

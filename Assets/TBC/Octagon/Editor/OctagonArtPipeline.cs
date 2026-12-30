@@ -250,10 +250,12 @@ namespace TBC.Octagon.Editor
         {
             if (!assetPath.Replace('\\', '/').StartsWith(AudioDir)) return;
             var ai = (AudioImporter)assetImporter;
-            ai.forceToMono = false;
-            ai.loadInBackground = true;
+            // Build 016: the recorded hits are short and many play at once: in memory, mono, ready the moment a punch lands
+            bool hit = assetPath.Replace('\\', '/').Contains("/Audio/Hits/");
+            ai.forceToMono = hit;
+            ai.loadInBackground = !hit;
             var s = ai.defaultSampleSettings;
-            s.loadType = AudioClipLoadType.Streaming;
+            s.loadType = hit ? AudioClipLoadType.DecompressOnLoad : AudioClipLoadType.Streaming;
             s.compressionFormat = AudioCompressionFormat.Vorbis;
             s.quality = .7f;
             s.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;

@@ -363,6 +363,13 @@ namespace TBC.Octagon
             ground.escape = 0f; ground.driven = false;
             Shift(p);
         }
+        /// <summary>Build 016, FIRST NIGHT: the coach passes the guard for a player on top (there is no hold from inside the full guard).</summary>
+        public void CoachPass(int top)
+        {
+            if (ground == null || ground.top != top || ground.position != GroundPosition.Guard || hold != null) return;
+            ground.side = RoomySide(ground); ground.escape = 0f; ground.driven = false;
+            Shift(GroundPosition.SideControl);
+        }
         /// <summary>Tests: start the wall-walk now (the fence behind him, or the nearest face if none).</summary>
         public void DebugWallWalk()
         {
