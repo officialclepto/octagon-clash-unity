@@ -193,6 +193,7 @@ namespace TBC.Octagon
                 handR = back + R * (.045f * sc) + up * (.015f * sc);
                 poleL = -up * .7f + F * .45f - R * .22f; poleR = -up * .7f + F * .45f + R * .22f;
                 lookAt = cf.ctlHead - up * .25f;
+                CageDominant(s, ctlF, cf, ref pelvis, ref chest, ref head, ref handL, ref handR, ref poleL, ref poleR);
             }
             else
             {
@@ -219,6 +220,7 @@ namespace TBC.Octagon
                 }
                 poleL = -up * .7f - R * .6f + F * .1f; poleR = -up * .7f + R * .6f + F * .1f;
                 lookAt = o.pos + up * (1.0f * o.Scale);
+                CageHeld(s, o, cf, ref pelvis, ref chest, ref head, ref handL, ref handR, ref poleL, ref poleR);
                 // eats a knee: the head is yanked down, he folds at the hips and hangs over the kneecap, which lifts him and knocks his hips back
                 if (cf.pull > 0f)
                 {

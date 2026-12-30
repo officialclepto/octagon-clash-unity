@@ -982,6 +982,7 @@ namespace TBC.Octagon
             }
             if (state == AppState.Walkout) { ApplyWalkers(); ApplyFaceOff(); }
             RenderFighters(Sim.ground, dt * pace);
+            UpdateFence(dt * pace); // Build 017: the fence gives where a body meets it
             if (shot == FightCamera.Shot.Doctor) AimDoctorShot(); // Build 014
             if (shot == FightCamera.Shot.Verdict) AimVerdictShot();
             if (shot == FightCamera.Shot.Finish && Sim.result != null && Sim.result.winner >= 0) fcam.winnerGoes = Sim.StepsTo(Sim.result.winner);
@@ -1182,7 +1183,7 @@ namespace TBC.Octagon
             {
                 if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); NoteMoment(e); VoiceEvent(e); } // Build 014: the announcer
                 if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter, 0, e.move));
-                if (!attract) { FirstNightEvent(e); CountChaseEvent(e); } // Build 016: the tutorial ticks its steps off; calf kicks for a trophy
+                if (!attract) { FirstNightEvent(e); CountChaseEvent(e); FenceEvent(e); } // Build 016: the tutorial ticks its steps off; calf kicks for a trophy; Build 017: the fence
                 bool player = e.attacker == 0;
                 switch (e.type)
                 {

@@ -103,6 +103,8 @@ namespace TBC.Octagon
             float sc = 1f;
             Vector3 F = s.Forward, R = s.Right, up = Vector3.up;
             phase += dt * (5.2f + s.vel.magnitude * 2f);
+            poseDt = dt; // Build 017: the cage poses ease in and out
+            if (s.mode != FighterMode.Clinch) cagePin = cageLock = cageLeanW = cageShotW = 0f;
 
             // hit spring (critically damped-ish)
             hitVel += (-160f * hitOffset - 16f * hitVel) * dt;

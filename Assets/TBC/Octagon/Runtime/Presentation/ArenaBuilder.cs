@@ -607,17 +607,29 @@ namespace TBC.Octagon
         }
 
         /// <summary>Double-sided fence panel. UVs are in metres / tile so the diamonds keep their real size on every panel.</summary>
+        /// <summary>Build 017: a grid, not one quad, so that FenceFlex can bulge it where a body presses (both faces: the chain-link is see-through).</summary>
         static Mesh FencePanel(Vector3 p0, Vector3 p1, float y0, float y1, float tile)
         {
+            const int Cols = 12, Rows = 8;
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             float len = (p1 - p0).magnitude, h = y1 - y0;
             for (int side = 0; side < 2; side++)
             {
                 int b = v.Count;
-                v.Add(p0 + Vector3.up * y0); v.Add(p1 + Vector3.up * y0); v.Add(p1 + Vector3.up * y1); v.Add(p0 + Vector3.up * y1);
-                uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(len / tile, 0)); uv.Add(new Vector2(len / tile, h / tile)); uv.Add(new Vector2(0, h / tile));
-                if (side == 0) { t.Add(b); t.Add(b + 2); t.Add(b + 1); t.Add(b); t.Add(b + 3); t.Add(b + 2); }
-                else { t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3); }
+                for (int r = 0; r <= Rows; r++)
+                    for (int c = 0; c <= Cols; c++)
+                    {
+                        float fx = c / (float)Cols, fy = r / (float)Rows;
+                        v.Add(Vector3.Lerp(p0, p1, fx) + Vector3.up * (y0 + h * fy));
+                        uv.Add(new Vector2(len * fx / tile, h * fy / tile));
+                    }
+                for (int r = 0; r < Rows; r++)
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        int i00 = b + r * (Cols + 1) + c, i10 = i00 + 1, i01 = i00 + Cols + 1, i11 = i01 + 1;
+                        if (side == 0) { t.Add(i00); t.Add(i11); t.Add(i10); t.Add(i00); t.Add(i01); t.Add(i11); }
+                        else { t.Add(i00); t.Add(i10); t.Add(i11); t.Add(i00); t.Add(i11); t.Add(i01); }
+                    }
             }
             return Finish("Fence panel", v, uv, t);
         }

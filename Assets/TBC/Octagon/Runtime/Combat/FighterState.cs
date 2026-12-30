@@ -116,6 +116,10 @@ namespace TBC.Octagon
         public bool strikeBody;
         /// <summary>Build 012: how far up the fence he has walked (0 lying, 1 on his feet); for the camera. Both of the pair get it.</summary>
         public float upright;
+        /// <summary>Build 017, for the poses: in the clinch the underhooks this fighter has (0..2), leaning on the man on the fence, a double leg
+        /// going in against the cage (both of the pair get it).</summary>
+        public int clinchHooks;
+        public bool cageLean, cageShot;
         /// <summary>Build 007: how the fighter left the mat (Top or Bottom; None = was on their feet), for as long as the KO or the
         /// GetUp that followed lasts. A fighter stopped on the mat stays down where they are, the other one rises off the knees or the back.</summary>
         public GrappleRole offMat;
@@ -188,7 +192,7 @@ namespace TBC.Octagon
             guard = o.guard; blockHeld = o.blockHeld; slipSide = o.slipSide; counterWindow = o.counterWindow; hitReactYaw = o.hitReactYaw;
             lastHitTime = o.lastHitTime; lastHitLevel = o.lastHitLevel; lastHitBlocked = o.lastHitBlocked;
             role = o.role; grappleCooldown = o.grappleCooldown; groundUnanswered = o.groundUnanswered; groundUnansweredTimer = o.groundUnansweredTimer;
-            strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
+            strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; clinchHooks = o.clinchHooks; cageLean = o.cageLean; cageShot = o.cageShot; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
             rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;

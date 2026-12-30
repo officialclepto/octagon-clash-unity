@@ -13,6 +13,60 @@ namespace TBC.Octagon.Editor
         {
             if (want("footwork017")) { Footwork017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("footwork017"); }
             if (want("rules017")) { Rules017(dir.Data); Lap("rules017"); }
+            if (want("cage017")) { Cage017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("cage017"); }
+        }
+
+        /// <summary>"-labMoves cage017": every body pinned on the fence by the next one: the held man's back on the chain-link, the fence pushed out
+        /// behind him, the lean, the double leg; filmed side on along the fence and from the middle of the cage.</summary>
+        static void Cage017(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            int count = dir.Data.fighters.Length;
+            var tiles = new List<Color32[]>();
+            float worstBack = 0f, leastBulge = 9f; int slams0 = 0; string worstWho = "";
+            var lookedAt = new HashSet<int> { 0, 1, 3, 6 };
+            for (int who = 0; who < count; who++)
+            {
+                int dom = (who + 1) % count;
+                dir.DebugStartFight(0, dom, who, false);
+                var sim = dir.Sim;
+                Settle(dir, 3.0f);
+                Unfreeze014();
+                Vector3 n = FightSim.WallNormal(0);
+                sim.f[0].pos = n * 3.30f; sim.f[1].pos = n * 3.88f;
+                sim.f[0].yaw = Mathf.Atan2(n.x, n.z); sim.f[1].yaw = Mathf.Atan2(-n.x, -n.z);
+                slams0 = dir.FenceSlams;
+                sim.DebugStartClinch(0);
+                var held = dir.DebugView(1); var hips = held.Bone(HumanBodyBones.Hips); var chest = held.Bone(HumanBodyBones.UpperChest) ?? held.Bone(HumanBodyBones.Chest);
+                float bulge = 0f, back = 9f, chestBack = 9f;
+                bool film = lookedAt.Contains(who);
+                for (int t = 0; t < 150; t++)
+                {
+                    // hold the tie still for a second (no breaks, no strikes); then lean; then the double leg
+                    var a = t >= 60 && t < 110 ? new FighterCommand { move = new Vector2(0, 1) } : t == 115 ? new FighterCommand { grapple = true, level = true } : default;
+                    sim.Tick(a, default);
+                    dir.DebugProcessEvents(); sim.events.Clear();
+                    dir.DebugRender(FightSim.Dt);
+                    if (sim.clinch == null && t < 115) break;
+                    if (t > 40 && t < 110)
+                    {
+                        float dh = Arena.FenceApothem - Vector3.Dot(CombatGeometry.Flat(hips.position), n), dc = chest != null ? Arena.FenceApothem - Vector3.Dot(CombatGeometry.Flat(chest.position), n) : dh;
+                        back = Mathf.Min(back, Mathf.Max(dh, dc)); chestBack = Mathf.Min(chestBack, dc);
+                        bulge = Mathf.Max(bulge, dir.DebugFence != null ? dir.DebugFence.Biggest : 0f);
+                    }
+                    if (film && (t == 50 || t == 100 || t == 122 || t == 132))
+                    {
+                        Vector3 mid = (sim.f[0].pos + sim.f[1].pos) * .5f, along = CombatGeometry.RightOf(n);
+                        tiles.Add(SideView(cam, rt, mid, along * 2.7f - n * .4f, .9f, .95f, 42));
+                        if (t == 100) tiles.Add(SideView(cam, rt, mid, -n * 3.0f + along * .8f, .6f, 1.0f, 44));
+                    }
+                }
+                Info($"cage017 {dir.Data.fighters[who].id} pinned by {dir.Data.fighters[dom].id}: his back {back * 100f:0} cm off the fence (chest {chestBack * 100f:0}), the fence out {bulge * 100f:0.0} cm, {dir.FenceSlams - slams0} slams");
+                if (back > worstBack) { worstBack = back; worstWho = dir.Data.fighters[who].id; }
+                leastBulge = Mathf.Min(leastBulge, bulge);
+            }
+            if (tiles.Count > 0) WriteTiles("cage017", tiles, rt.width, rt.height, 5);
+            Check(worstBack < .34f, $"cage017: a pinned back is on the fence (the worst, {worstWho}, {worstBack * 100f:0} cm from it, hips or chest)");
+            Check(leastBulge > .02f, $"cage017: the fence gives behind a pinned back (at least {leastBulge * 100f:0.0} cm)");
         }
 
         struct FootRun { public float slide, slideHi, planted, airBoth, speed; public int steps; }

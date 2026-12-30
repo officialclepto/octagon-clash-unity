@@ -1515,6 +1515,7 @@ namespace TBC.Octagon
             {
                 var s = f[i];
                 s.role = GrappleRole.None;
+                s.clinchHooks = 0; s.cageLean = s.cageShot = false; // Build 017
                 if (s.mode == FighterMode.Clinch) SetMode(s, FighterMode.Blockstun, .18f);
             }
             a.vel = -n * pushSpeed; b.vel = n * pushSpeed;
@@ -1946,6 +1947,9 @@ namespace TBC.Octagon
             cl.breakMeter = Mathf.Max(0, cl.breakMeter - 6f * Dt);
             var dom = f[cl.dominant]; var other = f[1 - cl.dominant];
             lastBlock[0] = blockPrev[0]; lastBlock[1] = blockPrev[1];
+            dom.clinchHooks = cl.domHooks; other.clinchHooks = 2 - cl.domHooks; // Build 017: for the poses
+            dom.cageLean = cl.leaning; other.cageLean = false;
+            dom.cageShot = other.cageShot = cl.shotTime >= 0f;
             if (SwitchStep(cl, dom, other)) return; // Build 017
             Vector3 axis = CombatGeometry.Flat(other.pos - dom.pos);
             if (axis.sqrMagnitude < 1e-4f) axis = dom.Forward;

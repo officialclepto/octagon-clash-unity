@@ -635,10 +635,40 @@ namespace TBC.Octagon
             var rec = Resources.LoadAll<AudioClip>("Octagon/Audio/Hits");
             recPunch = Takes(rec, "impactPunch_medium"); recHeavy = Takes(rec, "impactPunch_heavy"); recBody = Takes(rec, "impactSoft_heavy");
             recBlock = Takes(rec, "impactSoft_medium"); recSlap = Takes(rec, "impactGeneric_light");
+            rattle = MakeRattle(); // Build 017
             bell = Make("bell", 1.8f, (t, n) => Mathf.Exp(-t * 2.2f) * (.55f * Mathf.Sin(2 * Mathf.PI * 880f * t) + .30f * Mathf.Sin(2 * Mathf.PI * 2420f * t) * Mathf.Exp(-t * 3f) + .18f * Mathf.Sin(2 * Mathf.PI * 4750f * t) * Mathf.Exp(-t * 6f)));
         }
 
         delegate float Gen(float t, System.Func<System.Random, float> noise);
+
+        AudioClip rattle;
+        /// <summary>Build 017: chain-link shaken by a body: the post's dull knock under a jingle of wire on wire that dies away.</summary>
+        AudioClip MakeRattle()
+        {
+            var rnd = new System.Random(17);
+            const float seconds = .75f;
+            int n = Mathf.CeilToInt(seconds * Rate);
+            var data = new float[n];
+            // the knock of the post and the panel
+            for (int i = 0; i < n; i++) { float t = i / (float)Rate; data[i] += Mathf.Exp(-t * 14f) * .8f * Mathf.Sin(2 * Mathf.PI * (88f - 20f * t) * t); }
+            // the links: short metallic pings, dense at first, thinning out as the fence settles
+            for (int k = 0; k < 140; k++)
+            {
+                float at = Mathf.Pow((float)rnd.NextDouble(), 1.8f) * (seconds - .08f);
+                float f = 1800f + (float)rnd.NextDouble() * 4200f, f2 = f * (1.37f + (float)rnd.NextDouble() * .3f);
+                float amp = (.25f + (float)rnd.NextDouble() * .35f) * Mathf.Exp(-at * 3.2f);
+                int s0 = (int)(at * Rate), len = (int)(.05f * Rate);
+                for (int j = 0; j < len && s0 + j < n; j++)
+                {
+                    float t = j / (float)Rate;
+                    data[s0 + j] += amp * Mathf.Exp(-t * 90f) * (Mathf.Sin(2 * Mathf.PI * f * t) + .5f * Mathf.Sin(2 * Mathf.PI * f2 * t));
+                }
+            }
+            return Store("rattle", data);
+        }
+
+        /// <summary>Build 017: a body into the fence (vol by how hard).</summary>
+        public void Fence(float vol, float pan) => Play(rattle, Mathf.Clamp01(vol), .92f + Mathf.Clamp01(vol) * .12f, pan);
 
         AudioClip Make(string name, float seconds, Gen g)
         {
