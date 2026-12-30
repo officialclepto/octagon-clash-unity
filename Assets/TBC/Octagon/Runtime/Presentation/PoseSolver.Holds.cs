@@ -189,7 +189,10 @@ namespace TBC.Octagon
             out Vector3 poleArmL, out Vector3 poleArmR, out Vector3 poleLegL, out Vector3 poleLegR)
         {
             // Build 012: up the fence, and the positions with the change from one to the next
-            var at = g.position == GroundPosition.WallWalk ? WallWalkTargets(s, o, g) : PositionTargets(s, o, g, B, dt);
+            // Build 017: his back taken on the way up the fence: he is turned from where he was on it, not laid flat first
+            bool offWall = g.position == GroundPosition.Back && g.was == GroundPosition.WallWalk && turned < 1f;
+            var at = g.position == GroundPosition.WallWalk ? WallWalkTargets(s, o, g) : offWall ? WallWalkTargets(s, o, g, wallKAt) : PositionTargets(s, o, g, B, dt);
+            Vector3 wallN = g.fence;
             pelvis = at.pelvis; chest = at.chest; head = at.head; handL = at.handL; handR = at.handR; footL = at.footL; footR = at.footR;
             poleArmL = at.poleArmL; poleArmR = at.poleArmR; poleLegL = at.poleLegL; poleLegR = at.poleLegR;
             if (turned <= 0f || g.position == GroundPosition.Guard || g.position == GroundPosition.WallWalk) return;
@@ -216,7 +219,8 @@ namespace TBC.Octagon
             hasFootPose = posedFeet || k > .5f;
             // the front of the body: from face up over onto the side and down, or for the rider from upright to flat on the other one's back
             hasFront = true;
-            if (!isTop) front = k < .5f ? Vector3.Slerp(up, -side * sgn, k * 2f) : Vector3.Slerp(-side * sgn, bodyFront, k * 2f - 1f);
+            if (!isTop && offWall) front = Vector3.Slerp(Vector3.Slerp(up, -wallN, Mathf.Clamp01(wallKAt / .35f)), bodyFront, k); // Build 017: from facing out of the fence, down onto the mat
+            else if (!isTop) front = k < .5f ? Vector3.Slerp(up, -side * sgn, k * 2f) : Vector3.Slerp(-side * sgn, bodyFront, k * 2f - 1f);
             else front = Vector3.Slerp(s.Forward, bodyFront, k);
         }
 

@@ -13,7 +13,55 @@ namespace TBC.Octagon.Editor
         {
             if (want("footwork017")) { Footwork017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("footwork017"); }
             if (want("rules017")) { Rules017(dir.Data); Lap("rules017"); }
+            if (want("wall017")) { Wall017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("wall017"); }
             if (want("cage017")) { Cage017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("cage017"); }
+        }
+
+        /// <summary>"-labMoves wall017": up the fence from the mat, and the back taken on the way up (forced in the lab so it is always filmed): the
+        /// frames of the climb and of the turn into back control, two bodies, side on along the fence.</summary>
+        static void Wall017(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            var tiles = new List<Color32[]>();
+            int[] whos = { 0, 3 };
+            float worstJump = 0f;
+            foreach (int who in whos)
+            {
+                int other = (who + 1) % dir.Data.fighters.Length;
+                dir.DebugStartFight(0, other, who, false);
+                var sim = dir.Sim;
+                Settle(dir, 1f);
+                Unfreeze014();
+                Vector3 n = FightSim.WallNormal(0), along = CombatGeometry.RightOf(n);
+                sim.f[0].pos = n * 2.6f; sim.f[1].pos = n * 3.3f;
+                sim.DebugStartTakedown(0);
+                for (int t = 0; t < 120; t++) { sim.Tick(default, default); sim.events.Clear(); dir.DebugRender(FightSim.Dt); }
+                if (sim.ground == null) { Info($"wall017 {dir.Data.fighters[who].id}: no ground"); continue; }
+                sim.ground.fence = n; sim.ground.position = GroundPosition.WallWalk; sim.ground.posTime = sim.ground.timer;
+                int walk = Mathf.RoundToInt(FightSim.WallWalkSeconds * .55f / FightSim.Dt);
+                var hips = dir.DebugView(1).Bone(HumanBodyBones.Hips);
+                Vector3 lastHips = hips.position;
+                for (int t = 0; t < walk + 50; t++)
+                {
+                    sim.Tick(default, default); sim.events.Clear();
+                    if (t == walk && sim.ground != null)
+                    {
+                        var g = sim.ground; // the back take, forced
+                        g.was = GroundPosition.WallWalk; g.position = GroundPosition.Back; g.posTime = g.timer; g.lastStrike = g.timer; g.escape = 10f; g.backTime = g.timer; g.turnAway = -1;
+                        sim.f[0].upright = sim.f[1].upright = 0f;
+                    }
+                    dir.DebugRender(FightSim.Dt);
+                    if (t > 0) worstJump = Mathf.Max(worstJump, (hips.position - lastHips).magnitude / FightSim.Dt);
+                    lastHips = hips.position;
+                    if (t == walk / 4 || t == walk / 2 || t == walk - 1 || t == walk + 4 || t == walk + 12 || t == walk + 24 || t == walk + 45)
+                    {
+                        Vector3 mid = (sim.f[0].pos + sim.f[1].pos) * .5f;
+                        tiles.Add(SideView(cam, rt, mid, along * 2.6f - n * .7f, .7f, .6f, 44));
+                    }
+                }
+            }
+            if (tiles.Count > 0) WriteTiles("wall017", tiles, rt.width, rt.height, 7);
+            Info($"wall017: the held man's hips move at most {worstJump:0.0} m/s in a frame");
+            Check(worstJump < 6f, $"wall017: no jump of the body up the fence or into the back take ({worstJump:0.0} m/s at worst)");
         }
 
         /// <summary>"-labMoves cage017": every body pinned on the fence by the next one: the held man's back on the chain-link, the fence pushed out

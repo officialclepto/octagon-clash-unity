@@ -129,7 +129,6 @@ namespace TBC.Octagon
             Emit(FightEventType.Callout, o.index, s.index, text: "TURNS INTO HIM");
         }
 
-        /// <summary>Ground and pound on a head that has the fence behind it.</summary>
         /// <summary>Backed onto the fence (as close as this, m) a slip to the side becomes a pivot along it.</summary>
         public const float PivotFrom = .6f, PivotSpeed = 2.6f, PivotSeconds = .28f;
 
@@ -168,6 +167,7 @@ namespace TBC.Octagon
             return Vector3.Dot(drive, n) > .5f;
         }
 
+        /// <summary>Ground and pound on a head that has the fence behind it.</summary>
         float AgainstFenceMult(FighterState o)
         {
             var g = ground;

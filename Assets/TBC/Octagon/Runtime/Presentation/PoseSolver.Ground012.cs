@@ -356,13 +356,17 @@ namespace TBC.Octagon
             return w;
         }
 
-        Limbs WallWalkTargets(FighterState s, FighterState o, GroundState g)
+        /// <summary>Build 017: how far up the fence they were when it ended (a back take turns him from there).</summary>
+        float wallKAt;
+
+        Limbs WallWalkTargets(FighterState s, FighterState o, GroundState g, float kAt = -1f)
         {
             Vector3 up = Vector3.up, n = g.fence;
             bool isTop = s.index == g.top;
             var topF = isTop ? s : o; var botF = isTop ? o : s;
             var PO = rival != null ? rival.P : Proportions.Default(o.Scale);
-            float k = Mathf.Clamp01((g.timer - g.posTime) / FightSim.WallWalkSeconds), sc = s.Scale;
+            float k = kAt >= 0f ? kAt : Mathf.Clamp01((g.timer - g.posTime) / FightSim.WallWalkSeconds), sc = s.Scale;
+            if (kAt < 0f) wallKAt = k;
             var w = WallOf(g, topF, botF, isTop ? P : PO, isTop ? PO : P, k);
             var L = new Limbs();
             hasLook = true; hasFootPose = true; groundTwist = 0f;
