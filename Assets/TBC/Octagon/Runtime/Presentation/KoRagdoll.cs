@@ -250,7 +250,9 @@ namespace TBC.Octagon
         /// <summary>Takes the physics off the bones (the next animated frame poses them again).</summary>
         public void Dispose()
         {
-            for (int i = added.Count - 1; i >= 0; i--) if (added[i] is Joint) Object.Destroy(added[i]);
+            // The joints go first and at once: a Rigidbody that a joint still holds cannot be removed (the robot's Build 016 run: ten
+            // "Can't remove Rigidbody because ConfigurableJoint depends on it", and the bodies stayed on the bones for the next knockout).
+            for (int i = added.Count - 1; i >= 0; i--) if (added[i] is Joint) Object.DestroyImmediate(added[i]);
             for (int i = added.Count - 1; i >= 0; i--) if (added[i] is Rigidbody) Object.DestroyImmediate(added[i]);
             for (int i = added.Count - 1; i >= 0; i--) if (added[i] != null) Object.DestroyImmediate(added[i]);
             added.Clear(); parts.Clear();

@@ -52,7 +52,10 @@ Verified for this commit, on Unity 6000.7.0f1 in batch mode in two project copie
   - the six skin tones, PHOTO MODE in the pause menu, and the 25 recorded hits loaded;
 - the older finish and landing labs with the new KO fall: 77 of 77.
 
-Not verified: interactive Play on your machine, and a phone build. No APK or IPA has been made for this build yet.
+- the robot playing the finished game by touch: it found a ragdoll clean-up bug, now fixed and checked by `ragdoll016`.
+- the APK and the unsigned IPA (Xcode on GitHub's macOS runner: BUILD SUCCEEDED), made from the commit with that fix, in `Builds/Build016`.
+
+Not verified: interactive Play on your machine, and installing or playing either build on a phone.
 
 ## Build 015 — New Models
 Your rebuilt Clepto and TP are in the game with their finger skeletons, and the gloves bend with their fingers. Since the merge, every other fighter's gloves do too. The full list is in `CHANGELOG.md`. After the merge, the APK and the iPhone IPA were built from main at 831accf.

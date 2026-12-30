@@ -47,6 +47,7 @@ One big build to play for a while: the owner's four fixes from the Build 015 pho
 ### Tests
 - A new lab set, `Editor/OctagonCIBuild016.cs` (`-labMoves rules016, iq016, ragdoll016, firstnight016, chase016, skin016, photo016, sound016`).
 - The face-off check (`faceoff014`) now expects the new gap.
+- The robot (`Tools/robot/robot.py`) played the finished Windows build by touch: 255 checks passed, no T-poses or jumps. It found one bug the Editor tests had missed. The KO ragdoll's clean-up removed its bodies while their joints still held them ("Can't remove Rigidbody", 10 times in the career), so the bodies would have stayed on the bones for the next knockout. `KoRagdoll.Dispose` now removes the joints first and at once. `ragdoll016` now checks that nothing is left on the bones and nothing is refused (pass, 0 and 0).
 
 ## Build 015 — New Models 0.15.0 (preview branch `build-015/new-models`, from Build 014 `8551801`)
 The owner is rebuilding the fighters' 3D models, starting with Clepto and Tony "TP" Phillips: new Meshy models with a full skeleton, finger bones included. The game's MMA gloves go on their hands and bend with the fingers, and the animations that came with the models are in the game.

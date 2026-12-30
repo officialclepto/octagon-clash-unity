@@ -196,6 +196,15 @@ namespace TBC.Octagon.Editor
                 Check(rec != null && rec.Frames > 20, $"ragdoll016: the fall is kept for the replay ({rec?.Frames ?? 0} frames)");
                 ReadScene(cam, rt); Shot(cam, rt, $"ragdoll016_{me}_rest");
                 ReplayBuild007(dir, cam, rt, $"ragdoll016_{me}_replay1", $"ragdoll016_{me}_replay2");
+                // Clean-up: the physics comes off the bones without an error, so the next knockout can build its ragdoll again
+                var model = dir.Views[them]?.rig?.ModelRoot;
+                int refused = 0;
+                void Count(string msg, string stack, LogType type) { if (msg.Contains("Can't remove")) refused++; }
+                Application.logMessageReceived += Count;
+                dir.Views[them]?.ForgetKo();
+                Application.logMessageReceived -= Count;
+                int left = model != null ? model.GetComponentsInChildren<Rigidbody>(true).Length + model.GetComponentsInChildren<Joint>(true).Length : -1;
+                Check(model != null && left == 0 && refused == 0, $"ragdoll016: the ragdoll comes off the bones cleanly ({left} bodies or joints left, {refused} refused)");
             }
         }
 
