@@ -52,7 +52,7 @@ Verified for this commit, on Unity 6000.7.0f1 in batch mode in two project copie
   - the six skin tones, PHOTO MODE in the pause menu, and the 25 recorded hits loaded;
 - the older finish and landing labs with the new KO fall: 77 of 77.
 
-- the robot playing the finished game by touch: it found a ragdoll clean-up bug, now fixed and checked by `ragdoll016`.
+- the robot playing the finished game by touch: it found a ragdoll clean-up bug, now fixed and checked by `ragdoll016`. On the fixed game it passes 262 of 262 with no errors, no T-poses and no jumps. Its longest hitch (3.8 s, during the random taps) came while two other Unity programs and an upload were running, so it says nothing sure about the phone.
 - the APK and the unsigned IPA (Xcode on GitHub's macOS runner: BUILD SUCCEEDED), made from the commit with that fix, in `Builds/Build016`.
 
 Not verified: interactive Play on your machine, and installing or playing either build on a phone.
