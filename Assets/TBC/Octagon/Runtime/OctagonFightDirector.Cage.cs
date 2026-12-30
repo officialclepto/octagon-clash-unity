@@ -86,7 +86,7 @@ namespace TBC.Octagon
                 case FightEventType.TakedownLanded: FenceSlam(OnFence(s.pos, .55f), 4.5f); break;
                 case FightEventType.Knockdown: FenceSlam(OnFence(s.pos, .8f), 5f); break;
                 case FightEventType.ClinchStart: FenceSlam(OnFence(s.pos, 1.05f), 2.6f); break;
-                case FightEventType.ClinchReversal: if (e.text != null && e.text.StartsWith("SWITCHES")) FenceSlam(OnFence(Sim.f[e.defender].pos, 1.05f), 3.2f); break;
+                case FightEventType.ClinchReversal: if (e.text != null && e.text.Contains("SWITCHES")) FenceSlam(OnFence(Sim.f[e.defender].pos, 1.05f), 3.2f); break;
             }
         }
     }

@@ -693,7 +693,7 @@ namespace TBC.Octagon
             bool topNow = me.role == GrappleRole.Top;
             bGrab.label.text = onBack ? "STAND\nUP" : dragNow ? "DRAG\nDOWN" : overBack ? "DIVE\nIN" : sim.config.standAndBang && !clinch && !ground ? "—" : clinch ? (dom ? (pinnedCage && LevelOn ? "DOUBLE\nLEG" : "TRIP") : "PUMMEL")
                 : ground ? (wall ? (topNow ? (LevelOn && g != null && g.timer - g.posTime > FightSim.WallWalkSeconds * .4f ? "TAKE\nBACK" : "DRAG\nDOWN") : "—") : topNow ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : side ? "SHRIMP" : "SWEEP") : "GRAB";
-            bSlip.label.text = onBack ? "STAND\nUP" : clinch ? (dom ? "LET GO" : "BREAK") : ground ? (wall ? "—" : topNow ? "STAND" : "ESCAPE") : "SLIP";
+            bSlip.label.text = onBack ? "STAND\nUP" : clinch ? (dom ? "LET GO" : "BREAK") : ground ? (wall ? "—" : topNow ? "STAND" : "ESCAPE") : FightSim.WallDistance(sim.f[0].pos) < FightSim.PivotFrom && sim.f[0].mode == FighterMode.Neutral ? "PIVOT" : "SLIP"; // Build 017: off the fence
             bBlock.label.text = shotIn && !dom ? "WHIZZER" : ground && !top ? "COVER" : "BLOCK";
         }
 
@@ -738,7 +738,7 @@ namespace TBC.Octagon
                 else if (s.daze > 60) status = "HURT";
                 else if (s.mode == FighterMode.Clinch) status = s.role == GrappleRole.Dominant ? (FightSim.Pinned(sim.clinch) ? "PINNED HIM · " : "CLINCH · ") + FightSim.TieName(sim.clinch)
                                                                                          : FightSim.Pinned(sim.clinch) ? "ON THE FENCE" : "IN THE CLINCH"; // Build 017
-                else if (s.mode == FighterMode.Neutral && FightSim.WallDistance(s.pos) < .55f) status = "BACKED UP"; // Build 017: the fence is behind him
+                else if (s.mode == FighterMode.Neutral && FightSim.WallDistance(s.pos) < .55f) status = "BACKED UP · SLIP TO PIVOT OUT"; // Build 017: the fence is behind him
                 // Build 008: from the back it said TOP · GUARD and ON BACK of a man on his hands and knees with the other on his back
                 // Build 012: half guard, side control and the wall-walk by name (FightSim.PositionName)
                 else if (s.role == GrappleRole.Top) status = sim.ground == null ? "TOP · GUARD" : FightSim.PositionName(sim.ground.position, true);

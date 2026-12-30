@@ -601,6 +601,7 @@ namespace TBC.Octagon
             if (!c.block && blockPrev[i]) blockReleased[i] = time;
             // a slip can still be steered for its first few frames (a flick on the SLIP button picks the side after the press)
             if (c.slipSteer != 0 && s.mode == FighterMode.Slip && s.modeTime < .09f) s.slipSide = c.slipSteer;
+            PivotStep(s); // Build 017: off the fence
 
             if (c.switchStance && s.mode == FighterMode.Neutral)
             {
@@ -670,6 +671,7 @@ namespace TBC.Octagon
                     int side = c.slipSide != 0 ? c.slipSide : (c.move.y < -.4f ? 2 : (Mathf.Abs(c.move.x) > .3f ? (int)Mathf.Sign(c.move.x) : (int)s.LeadSide));
                     s.slipSide = side;
                     SetMode(s, FighterMode.Slip, .36f / SpeedMult(s, false));
+                    StartPivot(s, o, side); // Build 017: backed onto the fence, a slip to the side pivots off it
                     s.slipReach = SlipReach(s, o); // Build 011: late against a shot from the side of a closing eye, now and then
                     s.stamina = Mathf.Max(0, s.stamina - 3.5f);
                     return true;
@@ -1703,7 +1705,9 @@ namespace TBC.Octagon
             if (o.mode == FighterMode.Hitstun || (o.mode == FighterMode.Attack && o.InRecovery)) chance += .15f;
             if (o.mode == FighterMode.Neutral && o.guard == GuardLevel.Low) chance -= .30f; // low guard = partial sprawl
             if (o.stamina > 60) chance -= .05f;
-            if (Teaching || Rand < Mathf.Clamp(chance, .30f, .95f)) StartTakedown(s, o, true, 0f, false, "TAKEDOWN!");
+            bool fence = ShotIntoFence(s, o); // Build 017: no room to sprawl back
+            if (fence) chance += .12f;
+            if (Teaching || Rand < Mathf.Clamp(chance, .30f, .95f)) StartTakedown(s, o, true, 0f, false, fence ? "DRIVES HIM INTO THE FENCE!" : "TAKEDOWN!");
             else
             {
                 SetMode(s, FighterMode.Stuffed, .55f); neckWindow[o.index] = .7f;

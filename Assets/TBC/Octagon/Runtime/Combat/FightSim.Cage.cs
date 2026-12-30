@@ -45,7 +45,7 @@ namespace TBC.Octagon
             bool turn = Pinned(cl);
             cl.dominant = s.index; s.role = GrappleRole.Dominant; o.role = GrappleRole.Controlled; cl.breakMeter = 0; cl.domHooks = 1;
             if (turn) { cl.switchT = 0f; cl.switchMid = (s.pos + o.pos) * .5f; cl.switchFrom = CombatGeometry.Flat(o.pos - s.pos).normalized; }
-            Emit(FightEventType.ClinchReversal, s.index, o.index, text: turn ? "SWITCHES! HIS BACK IS ON THE FENCE" : "POSITION REVERSED");
+            Emit(FightEventType.ClinchReversal, s.index, o.index, text: (busy ? "PUMMELS INSIDE! " : "") + (turn ? "SWITCHES! HIS BACK IS ON THE FENCE" : "POSITION REVERSED"));
         }
 
         /// <summary>The one in control, every tick: he wins his underhooks back while nobody fights for them; on the fence MOVE toward
@@ -130,6 +130,44 @@ namespace TBC.Octagon
         }
 
         /// <summary>Ground and pound on a head that has the fence behind it.</summary>
+        /// <summary>Backed onto the fence (as close as this, m) a slip to the side becomes a pivot along it.</summary>
+        public const float PivotFrom = .6f, PivotSpeed = 2.6f, PivotSeconds = .28f;
+
+        void StartPivot(FighterState s, FighterState o, int side)
+        {
+            s.pivot = Vector3.zero;
+            if (side != -1 && side != 1 || WallDistance(s.pos) > PivotFrom) return;
+            Vector3 n = WallNormal(NearestWall017(s.pos));
+            Vector3 along = CombatGeometry.RightOf(n); // along the fence
+            Vector3 want = s.Right * side;
+            if (Vector3.Dot(along, want) < 0f) along = -along;
+            s.pivot = (along * .9f - n * .45f).normalized * PivotSpeed;
+            s.stats.pivots++;
+            Emit(FightEventType.Callout, s.index, o.index, text: "PIVOTS OFF THE FENCE");
+        }
+
+        void PivotStep(FighterState s)
+        {
+            if (s.pivot == Vector3.zero) return;
+            if (s.mode != FighterMode.Slip || s.modeTime > PivotSeconds) { s.pivot = Vector3.zero; return; }
+            s.pos = ClampInside(s.pos + s.pivot * Dt, CageApothem - .45f);
+        }
+
+        static int NearestWall017(Vector3 p)
+        {
+            int side = 0; float most = float.MinValue;
+            for (int i = 0; i < 8; i++) { float d = Vector3.Dot(CombatGeometry.Flat(p), WallNormal(i)); if (d > most) { most = d; side = i; } }
+            return side;
+        }
+
+        /// <summary>A shot that drives the man straight back into the fence behind him.</summary>
+        bool ShotIntoFence(FighterState s, FighterState o)
+        {
+            if (WallDistance(o.pos) > .75f) return false;
+            Vector3 n = WallNormal(NearestWall017(o.pos)), drive = CombatGeometry.Flat(o.pos - s.pos).normalized;
+            return Vector3.Dot(drive, n) > .5f;
+        }
+
         float AgainstFenceMult(FighterState o)
         {
             var g = ground;

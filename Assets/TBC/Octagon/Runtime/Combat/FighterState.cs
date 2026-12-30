@@ -55,7 +55,7 @@ namespace TBC.Octagon
 
     public struct FightStats
     {
-        public int thrown, landed, blocked, evaded, counters, checks, knockdowns, takedowns, takedownAttempts, sprawls;
+        public int thrown, landed, blocked, evaded, counters, checks, knockdowns, takedowns, takedownAttempts, sprawls, pivots;
         public int bestCombo, combo, feints, clinchStrikes, groundStrikes, headLanded, bodyLanded, legLanded;
         public int subAttempts, subs, backTakes; // Build 008
         public int specials, specialsLanded, flashDowns, signatures; // Build 010: flying knees, superman punches, spinning back fists, knees to the shot; flash knockdowns scored
@@ -120,6 +120,8 @@ namespace TBC.Octagon
         /// going in against the cage (both of the pair get it).</summary>
         public int clinchHooks;
         public bool cageLean, cageShot;
+        /// <summary>Build 017: a slip off the fence turns into a pivot along it: the way (per second, flat), while the slip lasts.</summary>
+        public Vector3 pivot;
         /// <summary>Build 007: how the fighter left the mat (Top or Bottom; None = was on their feet), for as long as the KO or the
         /// GetUp that followed lasts. A fighter stopped on the mat stays down where they are, the other one rises off the knees or the back.</summary>
         public GrappleRole offMat;
@@ -192,7 +194,7 @@ namespace TBC.Octagon
             guard = o.guard; blockHeld = o.blockHeld; slipSide = o.slipSide; counterWindow = o.counterWindow; hitReactYaw = o.hitReactYaw;
             lastHitTime = o.lastHitTime; lastHitLevel = o.lastHitLevel; lastHitBlocked = o.lastHitBlocked;
             role = o.role; grappleCooldown = o.grappleCooldown; groundUnanswered = o.groundUnanswered; groundUnansweredTimer = o.groundUnansweredTimer;
-            strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; clinchHooks = o.clinchHooks; cageLean = o.cageLean; cageShot = o.cageShot; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
+            strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; clinchHooks = o.clinchHooks; cageLean = o.cageLean; cageShot = o.cageShot; pivot = o.pivot; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
             rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;

@@ -266,6 +266,7 @@ namespace TBC.Octagon
                     if (m.Path == StrikePath.Straight && slipCooldown <= 0 && Rand < .35f + me.style.counterBias * .4f)
                     {
                         cmd.slip = true; cmd.slipSide = Rand < .5f ? -1 : 1; slipCooldown = .8f;
+                        if (FightSim.WallDistance(me.pos) < FightSim.PivotFrom && Rand < .3f + t.defense * .25f) { cmd.slipSide = TowardOpenSide(me); LastIntent = "pivots off the fence"; } // Build 017
                         if (Rand < t.punish) { plan.Clear(); plan.Add((ActionRequest.Cross, false)); }
                         LastIntent = "slip";
                     }
@@ -341,6 +342,7 @@ namespace TBC.Octagon
             bool opRecover = seen.mode == FighterMode.Attack && seen.moveTime >= seen.activeEnd || seen.mode == FighterMode.Stuffed;
 
             var options = new List<(ActionRequest r, bool lvl, float u, string why)>(12);
+            bool trapped = !DebugNoIQ && FightSim.WallDistance(op.pos) < .6f;
             void Opt(ActionRequest r, bool lvl, float u, string why)
             {
                 float reach = Reach(sim, r, lvl, me);
@@ -348,6 +350,7 @@ namespace TBC.Octagon
                 if (dist > reach) u *= .05f;
                 else if (dist < reach * .45f && r != ActionRequest.Grapple && (r == ActionRequest.Kick || r == ActionRequest.LowKick)) u *= .3f;
                 u *= PlanBias(r, lvl); // Build 016
+                if (trapped) u *= r == ActionRequest.Grapple ? (lvl ? 2.6f : 1.6f) : 1.2f; // Build 017: he is backed onto the fence: press him there
                 if (u > .001f) options.Add((r, lvl, u, why));
             }
             float punch = 1f - st.kickBias * .5f;
@@ -577,6 +580,13 @@ namespace TBC.Octagon
         }
 
         float whizzerSeen = -1f; bool whizzerGo, wallBack;
+
+        /// <summary>Build 017: which way to slip (as seen by me, -1 left / 1 right) to pivot along the fence toward the middle of the cage.</summary>
+        static int TowardOpenSide(FighterState me)
+        {
+            Vector3 centre = -CombatGeometry.Flat(me.pos);
+            return Vector3.Dot(me.Right, centre) >= 0f ? 1 : -1;
+        }
 
         FighterCommand Clinch(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
         {

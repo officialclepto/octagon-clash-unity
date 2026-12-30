@@ -310,7 +310,7 @@ namespace TBC.Octagon.Editor
                     for (int t = 0; t < 60 * 10 && sim.clinch != null; t++)
                     {
                         sim.Tick(default, new FighterCommand { grapple = t % 30 == 0 });
-                        bool sw = sim.events.Any(e => e.text != null && e.text.StartsWith("SWITCHES"));
+                        bool sw = sim.events.Any(e => e.text != null && e.text.Contains("SWITCHES"));
                         sim.events.Clear();
                         if (sw)
                         {
@@ -368,11 +368,57 @@ namespace TBC.Octagon.Editor
                 Check(fenced > open * 1.1f && open > 0f, $"rules017: ground and pound lands harder with the fence behind his head ({fenced:0.0} against {open:0.0})");
             }
 
+            // backed onto the fence a slip to the side pivots along it and out; in the open it is a slip
+            {
+                float Pivot(bool fence, out float off)
+                {
+                    var sim = New017(data, 3); Square016(sim, 1.3f);
+                    Vector3 n = FightSim.WallNormal(2);
+                    Vector3 back = fence ? n * 3.95f : n * .65f;
+                    sim.f[1].pos = back; sim.f[0].pos = back - n * 1.3f;
+                    sim.f[1].yaw = Mathf.Atan2(-n.x, -n.z); sim.f[0].yaw = Mathf.Atan2(n.x, n.z);
+                    float w0 = FightSim.WallDistance(sim.f[1].pos);
+                    for (int t = 0; t < 30; t++) { sim.Tick(default, t == 0 ? new FighterCommand { slip = true, slipSide = 1 } : default); sim.events.Clear(); }
+                    off = FightSim.WallDistance(sim.f[1].pos) - w0;
+                    return Mathf.Abs(Vector3.Dot(sim.f[1].pos - back, CombatGeometry.RightOf(n)));
+                }
+                float onFence = Pivot(true, out float offFence), open = Pivot(false, out _);
+                Info($"rules017 pivot: {onFence:0.00} m along the fence ({offFence:+0.00;-0.00} m off it), {open:0.00} m for a slip in the open");
+                Check(onFence > .45f && offFence > .05f && open < .3f, $"rules017: SLIP backed onto the fence pivots off it ({onFence:0.00} m along, {offFence:+0.00;-0.00} m out; {open:0.00} m in the open)");
+            }
+
+            // a shot that drives a man back into the fence lands more often (no room to sprawl back)
+            {
+                int Shots(bool fence)
+                {
+                    int down = 0;
+                    for (int seed = 0; seed < 80; seed++)
+                    {
+                        var sim = New017(data, 700 + seed); Square016(sim, 1.25f);
+                        Vector3 n = FightSim.WallNormal(4);
+                        Vector3 back = fence ? n * 3.85f : n * .6f;
+                        sim.f[1].pos = back; sim.f[0].pos = back - n * 1.25f;
+                        sim.f[1].yaw = Mathf.Atan2(-n.x, -n.z); sim.f[0].yaw = Mathf.Atan2(n.x, n.z);
+                        for (int t = 0; t < 70; t++)
+                        {
+                            sim.Tick(t == 0 ? new FighterCommand { grapple = true, level = true } : default, default);
+                            foreach (var e in sim.events) if (e.type == FightEventType.TakedownLanded || e.text == "TAKEDOWN!" || e.text == "DRIVES HIM INTO THE FENCE!") { down++; goto next; }
+                            sim.events.Clear();
+                        }
+                        next:;
+                    }
+                    return down;
+                }
+                int fenced = Shots(true), mid = Shots(false);
+                Info($"rules017 shots: {fenced}/80 land into the fence, {mid}/80 in the open");
+                Check(fenced > mid, $"rules017: a shot into the fence lands more often ({fenced}/80 against {mid}/80)");
+            }
+
             // the CPU fights at the fence: over a run of CPU against CPU fights it uses the new things
             {
                 var seen = new Dictionary<string, int>(); float clinchT = 0f, pinnedT = 0f; var intents = new Dictionary<string, int>();
-                string[] keys = { "LEANS ON HIM", "DROPS FOR THE DOUBLE LEG", "WHIZZER", "PUMMELS INSIDE", "WINS THE UNDERHOOK", "SWITCHES", "CIRCLES OFF THE FENCE", "TAKES HIS BACK ON THE FENCE", "DOUBLE UNDERHOOKS" };
-                for (int fight = 0; fight < 10; fight++)
+                string[] keys = { "LEANS ON HIM", "DROPS FOR THE DOUBLE LEG", "WHIZZER", "PUMMELS INSIDE", "WINS THE UNDERHOOK", "SWITCHES", "CIRCLES OFF THE FENCE", "TAKES HIS BACK ON THE FENCE", "DOUBLE UNDERHOOKS", "PIVOTS OFF THE FENCE", "DRIVES HIM INTO THE FENCE" };
+                for (int fight = 0; fight < 16; fight++)
                 {
                     var sim = New017(data, 2000 + fight);
                     var a = new CpuBrain(0, Difficulty.Hard, 31 + fight); var b = new CpuBrain(1, Difficulty.Hard, 77 + fight);
@@ -381,14 +427,14 @@ namespace TBC.Octagon.Editor
                         sim.Tick(a.Finalize(a.Think(sim)), b.Finalize(b.Think(sim))); a.PostTick(sim); b.PostTick(sim);
                         if (sim.clinch != null) { clinchT += FightSim.Dt; if (FightSim.Pinned(sim.clinch)) { pinnedT += FightSim.Dt; var br = sim.clinch.dominant == 0 ? a : b; intents.TryGetValue(br.LastIntent ?? "", out int ic); intents[br.LastIntent ?? ""] = ic + 1; } }
                         foreach (var e in sim.events)
-                            if (e.text != null) foreach (var k in keys) if (e.text.StartsWith(k)) { seen.TryGetValue(k, out int c); seen[k] = c + 1; }
+                            if (e.text != null) foreach (var k in keys) if (e.text.Contains(k)) { seen.TryGetValue(k, out int c); seen[k] = c + 1; }
                         sim.events.Clear();
                     }
                 }
-                Info($"rules017 CPU against CPU, 10 fights ({clinchT:0} s in the clinch, {pinnedT:0} s of it on the fence): " + string.Join(", ", keys.Select(k => $"{k} {(seen.TryGetValue(k, out int c) ? c : 0)}")));
+                Info($"rules017 CPU against CPU, 16 fights ({clinchT:0} s in the clinch, {pinnedT:0} s of it on the fence): " + string.Join(", ", keys.Select(k => $"{k} {(seen.TryGetValue(k, out int c) ? c : 0)}")));
                 Info("rules017 the one in control on the fence: " + string.Join(", ", intents.OrderByDescending(kv => kv.Value).Take(10).Select(kv => kv.Key + " " + kv.Value)));
                 int kinds = keys.Count(k => seen.ContainsKey(k));
-                Check(kinds >= 6, $"rules017: the CPU fights at the fence ({kinds} of {keys.Length} cage moves seen in 10 fights)");
+                Check(kinds >= 7, $"rules017: the CPU fights at the fence ({kinds} of {keys.Length} cage moves seen in 16 fights)");
             }
         }
     }
