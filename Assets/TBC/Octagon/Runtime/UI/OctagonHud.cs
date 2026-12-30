@@ -679,7 +679,8 @@ namespace TBC.Octagon
             bKick.label.text = onBack ? "UP\nKICK" : inHold ? (me.HoldAttacker ? "CRANK" : "FIGHT") : sub != SubHold.None ? FightSim.HoldButton(sub) : clinch ? (dom ? (LevelOn ? "HEAD\nKNEE" : "KNEE") : "—") : ground ? "—" : shotComing && !LevelOn || rushing ? "KNEE" : "KICK";
             var icon = inHold || sub != SubHold.None ? subIcon : kickIcon;
             if (bKick.icon != null && icon != null && bKick.icon.sprite != icon) bKick.icon.sprite = icon;
-            bLow.label.text = onBack ? "UP\nKICK" : side && top ? "KNEE" : clinch || ground ? "—" : LevelOn && FightSim.Knows(me, "calf_kick") ? "CALF\nKICK" : "LOW\nKICK"; // Build 016
+            bool pinnedCage = clinch && FightSim.Pinned(sim.clinch), shotIn = clinch && sim.clinch != null && sim.clinch.shotTime >= 0f; // Build 017
+            bLow.label.text = onBack ? "UP\nKICK" : side && top ? "KNEE" : clinch && dom ? "THIGH\nKNEE" : clinch || ground ? "—" : LevelOn && FightSim.Knows(me, "calf_kick") ? "CALF\nKICK" : "LOW\nKICK"; // Build 016
             bool guardBottom = ground && !top && (g == null || g.position == GroundPosition.Guard || g.position == GroundPosition.HalfGuard);
             if (wall || onBack) top = guardBottom = false; // nobody strikes on the way up the fence or from the back with the feet up
             bool down = ground || onBack;
@@ -690,10 +691,10 @@ namespace TBC.Octagon
             bool mounted = ground && g != null && g.position == GroundPosition.Mount, back = ground && g != null && g.position == GroundPosition.Back;
             bool turned = mounted && top && g.turnAway >= 0f; // he turned away: the back is there
             bool topNow = me.role == GrappleRole.Top;
-            bGrab.label.text = onBack ? "STAND\nUP" : dragNow ? "DRAG\nDOWN" : overBack ? "DIVE\nIN" : sim.config.standAndBang && !clinch && !ground ? "—" : clinch ? (dom ? "TRIP" : "PUMMEL")
-                : ground ? (wall ? (topNow ? "DRAG\nDOWN" : "—") : topNow ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : side ? "SHRIMP" : "SWEEP") : "GRAB";
+            bGrab.label.text = onBack ? "STAND\nUP" : dragNow ? "DRAG\nDOWN" : overBack ? "DIVE\nIN" : sim.config.standAndBang && !clinch && !ground ? "—" : clinch ? (dom ? (pinnedCage && LevelOn ? "DOUBLE\nLEG" : "TRIP") : "PUMMEL")
+                : ground ? (wall ? (topNow ? (LevelOn && g != null && g.timer - g.posTime > FightSim.WallWalkSeconds * .4f ? "TAKE\nBACK" : "DRAG\nDOWN") : "—") : topNow ? (turned ? "TAKE\nBACK" : mounted || back ? "—" : "PASS") : mounted ? "ROLL" : back ? "TURN IN" : side ? "SHRIMP" : "SWEEP") : "GRAB";
             bSlip.label.text = onBack ? "STAND\nUP" : clinch ? (dom ? "LET GO" : "BREAK") : ground ? (wall ? "—" : topNow ? "STAND" : "ESCAPE") : "SLIP";
-            bBlock.label.text = ground && !top ? "COVER" : "BLOCK";
+            bBlock.label.text = shotIn && !dom ? "WHIZZER" : ground && !top ? "COVER" : "BLOCK";
         }
 
         // HUD strings are rebuilt only when what they show changes (per-frame string building made garbage and GC hitches on phones)
@@ -735,7 +736,9 @@ namespace TBC.Octagon
                 if (s.stamina < 15) status = "GASSED";
                 else if (s.legDamage > 55) status = "LEG COMPROMISED";
                 else if (s.daze > 60) status = "HURT";
-                else if (s.mode == FighterMode.Clinch) status = s.role == GrappleRole.Dominant ? "CLINCH CONTROL" : "IN THE CLINCH";
+                else if (s.mode == FighterMode.Clinch) status = s.role == GrappleRole.Dominant ? (FightSim.Pinned(sim.clinch) ? "PINNED HIM · " : "CLINCH · ") + FightSim.TieName(sim.clinch)
+                                                                                         : FightSim.Pinned(sim.clinch) ? "ON THE FENCE" : "IN THE CLINCH"; // Build 017
+                else if (s.mode == FighterMode.Neutral && FightSim.WallDistance(s.pos) < .55f) status = "BACKED UP"; // Build 017: the fence is behind him
                 // Build 008: from the back it said TOP · GUARD and ON BACK of a man on his hands and knees with the other on his back
                 // Build 012: half guard, side control and the wall-walk by name (FightSim.PositionName)
                 else if (s.role == GrappleRole.Top) status = sim.ground == null ? "TOP · GUARD" : FightSim.PositionName(sim.ground.position, true);
@@ -841,6 +844,10 @@ namespace TBC.Octagon
                 if (me.mode == FighterMode.Ground && top && half) return SwipeScheme ? "HALF GUARD — TAP ARM TRIANGLE OR PASS · PAD PUNCHES" : "HALF GUARD — TAP ARM TRIANGLE, OR PASS TO SIDE CONTROL";
                 if (me.mode == FighterMode.Ground && sideC) return "UNDER SIDE CONTROL — TAP SHRIMP OR ESCAPE";
                 if (me.mode == FighterMode.Ground && half) return "HALF GUARD — TAP KIMURA, SWEEP, OR ESCAPE TO GUARD";
+                if (me.mode == FighterMode.Clinch && sim.clinch != null && sim.clinch.shotTime >= 0f && !control) return "DOUBLE LEG! — TAP WHIZZER NOW";
+                if (me.mode == FighterMode.Clinch && FightSim.Pinned(sim.clinch))
+                    return control ? "PINNED ON THE FENCE — KNEES, PUSH IN TO LEAN ON HIM, LEVEL + TRIP FOR THE DOUBLE LEG"
+                                   : "BACK ON THE FENCE — BREAK WITH THE STICK SIDEWAYS TO CIRCLE OUT, OR PUMMEL";
                 if (me.mode == FighterMode.Clinch)
                     return control ? "CLINCH CONTROL — KNEE, ELBOW, OR TRIP HIM TO THE MAT"
                          : sim.SubFor(me, false, true) == SubHold.Guillotine ? "CONTROLLED — TAP GUILLOTINE, BREAK OR PUMMEL" : "CONTROLLED — TAP BREAK OR PUMMEL";
@@ -854,6 +861,10 @@ namespace TBC.Octagon
                      : SubHint(sim) ? "TAP GRAB TO TAKE HIM DOWN — SUBMISSIONS START ON THE MAT" : "";
             }
             if (neck) return $"HIS NECK IS THERE — GUILLOTINE [{Key("kick")}]!";
+            if (me.mode == FighterMode.Clinch && sim.clinch != null && sim.clinch.shotTime >= 0f && !control) return $"DOUBLE LEG! — WHIZZER [{Key("block")}] NOW";
+            if (me.mode == FighterMode.Clinch && FightSim.Pinned(sim.clinch))
+                return control ? $"PINNED — KNEE [{Key("kick")}] · THIGH [{Key("low")}] · LEAN (PUSH IN) · DOUBLE LEG [{Key("level")}]+[{Key("grab")}]"
+                               : $"ON THE FENCE — CIRCLE OUT: BREAK [{Key("slip")}] + SIDEWAYS · PUMMEL [{Key("grab")}]";
             if (me.mode == FighterMode.Clinch)
                 return control ? $"CLINCH CONTROL — KNEE [{Key("kick")}] · ELBOW [{Key("hook")}] · SHORT [{Key("punches")}] · TRIP [{Key("grab")}] · LET GO [{Key("slip")}]"
                                : $"CONTROLLED — BREAK [{Key("slip")}] · PUMMEL [{Key("grab")}] · SHORT [{Key("punches")}] · GUILLOTINE [{Key("kick")}]";

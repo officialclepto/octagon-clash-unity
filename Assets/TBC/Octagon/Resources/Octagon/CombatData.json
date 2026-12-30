@@ -1,5 +1,5 @@
 {
-    "version": 7,
+    "version": 8,
     "moves": [
         {
             "id": "jab",
@@ -620,6 +620,28 @@
             "counterMult": 1.5,
             "daze": 0.0,
             "chainsTo": []
+        },
+        {
+            "id": "clinch_thigh_knee",
+            "name": "KNEE TO THE THIGH",
+            "limb": "RearLeg",
+            "level": "Leg",
+            "path": "Knee",
+            "context": "Clinch",
+            "startup": 0.1599999964237213,
+            "active": 0.05000000074505806,
+            "recovery": 0.25999999046325684,
+            "damage": 4.0,
+            "stamina": 5.0,
+            "reach": 0.5,
+            "radius": 0.05000000074505806,
+            "lunge": 0.0,
+            "hitstun": 0.25999999046325684,
+            "blockstun": 0.14000000059604645,
+            "push": 0.10799999535083771,
+            "counterMult": 1.5,
+            "daze": 0.0,
+            "chainsTo": []
         }
     ],
     "styles": [
@@ -774,7 +796,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "tp",
@@ -833,7 +856,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "sparring_mt",
@@ -892,7 +916,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "sparring_wr",
@@ -951,7 +976,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "ben",
@@ -1010,7 +1036,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "shane",
@@ -1069,7 +1096,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "hayden",
@@ -1128,7 +1156,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "joseph",
@@ -1187,7 +1216,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "blake",
@@ -1246,7 +1276,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "james",
@@ -1305,7 +1336,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "justus",
@@ -1364,7 +1396,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "sparring_ath",
@@ -1423,7 +1456,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "sparring_mid",
@@ -1482,7 +1516,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         },
         {
             "id": "sparring_fem",
@@ -1541,7 +1576,8 @@
                 "b": 0.9200000166893005,
                 "a": 1.0
             },
-            "paintShorts": false
+            "paintShorts": false,
+            "skinTone": 0
         }
     ],
     "rules": {

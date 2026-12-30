@@ -124,7 +124,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 7; // 7 = Build 016 calf kick and spinning back kick; 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
+        public const int CurrentVersion = 8; // 8 = Build 017 knee to the thigh in the clinch; 7 = Build 016 calf kick and spinning back kick; 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -274,6 +274,8 @@ namespace TBC.Octagon
                 M("calf_kick", "CALF KICK", "RearLeg", "Leg", "LowKick", .15f, .06f, .28f, 4.5f, 5, .92f, .26f, .14f, .08f, 0,
                     "cross", "jab"),
                 M("spinning_back_kick", "SPINNING BACK KICK", "RearLeg", "Body", "Roundhouse", .32f, .07f, .42f, 13f, 12, 1.08f, .52f, .26f, .16f, 0),
+                // Build 017: in control of the clinch LOW is a knee into the thigh (the leg, and the stamina to stand on it)
+                M("clinch_thigh_knee", "KNEE TO THE THIGH", "RearLeg", "Leg", "Knee", .16f, .05f, .26f, 4f, 5, .50f, .26f, .14f, 0, 0),
             };
             foreach (var m in moves)
             {

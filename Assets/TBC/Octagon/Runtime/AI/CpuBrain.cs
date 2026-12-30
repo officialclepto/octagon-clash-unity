@@ -372,7 +372,7 @@ namespace TBC.Octagon
             Opt(ActionRequest.Kick, true, .18f * st.kickBias * (opLow ? 2.5f : 1f) * (me.stamina > 40 ? 1 : .2f) * rearHunt, hunting && !leadFinds ? "head kick at the closing eye" : "head kick");
             if (!sim.config.standAndBang) // Build 010: STAND & BANG has no clinch and no takedowns
             {
-                Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f), "clinch");
+                Opt(ActionRequest.Grapple, false, .55f * st.grappleBias * (dist < 1.0f ? 1.5f : 0f) * (FightSim.WallDistance(op.pos) < .9f ? 2f : 1f), FightSim.WallDistance(op.pos) < .9f ? "ties him up on the fence" : "clinch"); // Build 017: a man backed onto the fence gets tied up there
                 Opt(ActionRequest.Grapple, true, .60f * st.grappleBias * (opRecover ? 2.2f : 1f) * (dist > .95f && dist < 2.0f ? 1f : 0f) * (me.stamina > 30 ? 1 : 0), "shoot");
             }
 
@@ -576,17 +576,25 @@ namespace TBC.Octagon
             else { cmd.grapple = true; cmd.level = true; LastIntent = "drill: takedown — sprawl"; }
         }
 
+        float whizzerSeen = -1f; bool whizzerGo, wallBack;
+
         FighterCommand Clinch(FightSim sim, FighterState me, FighterState op, FighterCommand cmd)
         {
             bool dom = me.role == GrappleRole.Dominant;
+            var cl = sim.clinch;
+            bool pinned = FightSim.Pinned(cl) && !Off(NewMoves.Clinch); // Build 017: the fence
             if (dom)
             {
+                if (pinned && cl.shotTime < 0f) cmd.move = new Vector2(0f, Rand < .35f + me.style.grappleBias * .3f ? .9f : 0f); // lean on him
                 if (decisionTimer <= 0 && me.move == null)
                 {
                     decisionTimer = t.decision * (.9f + Rand * .6f);
                     float r = Rand;
                     float trip = Rolling ? .55f : .12f + me.style.grappleBias * .35f; // Build 012: a roll has no strikes, in the clinch either
-                    if (r < trip) { cmd.grapple = true; LastIntent = "clinch trip"; }
+                    float cage = pinned && me.grappleCooldown <= 0f && me.stamina >= 14f ? .14f + me.style.grappleBias * .3f : 0f; // only when the shot can go
+                    if (pinned && r < cage) { cmd.grapple = true; cmd.level = true; LastIntent = "double leg on the fence"; }
+                    else if (pinned && r < cage + .14f && !Rolling) { cmd.lowKick = true; LastIntent = "knee to the thigh"; }
+                    else if (r < trip) { cmd.grapple = true; LastIntent = "clinch trip"; }
                     else if (Rolling) LastIntent = "rolling: works the clinch";
                     else if (Off(NewMoves.Clinch)) // Build 009's clinch, for the tests
                     {
@@ -611,6 +619,22 @@ namespace TBC.Octagon
                 if (tapTimer <= 0) { tapTimer = 1f / t.breakRate; tapState = !tapState; }
                 cmd.block = tapState;
                 cmd.move = new Vector2(0, -.8f);
+                // Build 017: a double leg coming: the whizzer, once he reads it (the button must go down inside the window)
+                if (cl != null && cl.shotTime >= 0f)
+                {
+                    if (whizzerSeen != cl.shotTime) { whizzerSeen = cl.shotTime; whizzerGo = Rand < t.defense * 1.1f; }
+                    cmd.block = whizzerGo && cl.timer - cl.shotTime > Mathf.Min(t.reaction * .7f, FightSim.WhizzerWindow - .05f);
+                    LastIntent = whizzerGo ? "whizzer" : "caught in the shot";
+                    return cmd;
+                }
+                // on the fence he breaks sideways along it, toward the open side
+                if (pinned)
+                {
+                    Vector3 axis = CombatGeometry.Flat(me.pos - op.pos).normalized, centre = -CombatGeometry.Flat(me.pos).normalized;
+                    cmd.move = new Vector2(Vector3.Dot(CombatGeometry.RightOf(-axis), centre) > 0f ? .9f : -.9f, -.2f);
+                }
+                // his arms are on a strike: pummel inside
+                if (pinned && op.move != null && op.moveTime < op.Startup && me.grappleCooldown <= 0f && Rand < .08f + t.defense * .12f) { cmd.grapple = true; LastIntent = "pummels inside"; return cmd; }
                 if (decisionTimer <= 0)
                 {
                     decisionTimer = t.decision * 1.4f;
@@ -618,7 +642,7 @@ namespace TBC.Octagon
                     // Build 008: the head comes down for a trip that failed: the neck is there (hardly ever when it is not)
                     float neck = (sim.NeckWindow(self) > 0f ? .45f : .05f) * me.style.subBias;
                     if (Rand < neck && sim.SubFor(me, false) == SubHold.Guillotine) { cmd.kick = true; LastIntent = "guillotine"; return cmd; }
-                    if (r < (Rolling ? .45f : .22f)) { cmd.grapple = true; LastIntent = "pummel"; }
+                    if (r < (Rolling ? .45f : pinned ? .34f : .24f)) { cmd.grapple = true; LastIntent = "pummel"; }
                     else if (Rolling) LastIntent = "rolling: works the clinch"; // Build 012: no punches in a roll
                     else if (r < .45f) { cmd.jab = true; LastIntent = "short punch"; }
                     else if (r < .53f && !Off(NewMoves.Clinch)) { cmd.uppercut = true; LastIntent = "clinch uppercut"; } // Build 010
@@ -747,8 +771,16 @@ namespace TBC.Octagon
                 // Build 012: he is walking up the fence: drag him back off it (once he sees it, if he wants to)
                 if (g != null && g.position == GroundPosition.WallWalk)
                 {
-                    if (wallSeen != g.posTime) { wallSeen = g.posTime; wallAt = sim.time + t.reaction * (.8f + Rand * .8f); wallGo = Rand < .3f + me.style.grappleBias * .5f; }
-                    if (wallGo && sim.time >= wallAt && me.grappleCooldown <= 0f) { cmd.grapple = true; wallGo = false; LastIntent = "drags him off the fence"; }
+                    if (wallSeen != g.posTime) { wallSeen = g.posTime; wallAt = sim.time + t.reaction * (.8f + Rand * .8f); wallGo = Rand < .3f + me.style.grappleBias * .5f;
+                        // Build 017: or wait until he is halfway up and take his back
+                        wallBack = !Off(NewMoves.Clinch) && Rand < .3f + me.style.grappleBias * .3f; if (wallBack) { wallGo = true; wallAt = sim.time + FightSim.WallWalkSeconds * .5f; } }
+                    if (wallGo && sim.time >= wallAt && me.grappleCooldown <= 0f)
+                    {
+                        cmd.grapple = true; wallGo = false;
+                        // Build 017: halfway up the fence, his back is there
+                        cmd.level = wallBack && g.timer - g.posTime > FightSim.WallWalkSeconds * .4f;
+                        LastIntent = cmd.level ? "takes his back on the fence" : "drags him off the fence";
+                    }
                     else LastIntent = "holds on as he walks up";
                     return cmd;
                 }

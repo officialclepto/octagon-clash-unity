@@ -39,7 +39,7 @@ namespace TBC.Octagon.Editor
         /// <summary>"-labMoves rules016": the data, the calf kick, the spinning back kick, the new chokes, the feet under a punch.</summary>
         static void Rules016(CombatData data)
         {
-            Check(data.version == CombatData.CurrentVersion && CombatData.CurrentVersion == 7 && data.Move("calf_kick") != null && data.Move("spinning_back_kick") != null,
+            Check(data.version == CombatData.CurrentVersion && CombatData.CurrentVersion >= 7 && data.Move("calf_kick") != null && data.Move("spinning_back_kick") != null,
                 $"rules016: the data is version {data.version} (code {CombatData.CurrentVersion}) and has the calf kick and the spinning back kick");
             Check(MoveBook.IndexOf(SubHold.Darce) >= 0 && MoveBook.IndexOf(SubHold.Brabo) >= 0 && MoveBook.Count == 14,
                 $"rules016: the D'Arce and the Brabo are in the move book ({MoveBook.Count} moves)");

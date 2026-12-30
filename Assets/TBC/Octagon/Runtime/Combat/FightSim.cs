@@ -43,6 +43,13 @@ namespace TBC.Octagon
     {
         public int dominant;
         public float timer, breakMeter, lastStrike, pressCage;
+        // Build 017, the cage (FightSim.Cage): the underhooks of the one in control (1 over-under, 2 double underhooks), when they last changed,
+        // the last pummel, how many there were; a cage shot in the air (timer when it started, -1 none) and whether it was whizzered;
+        // a switch on the fence turning the pair round (time into it, -1 none); leaning on him; circling along the fence (+1/-1, 0 not)
+        public int domHooks = 1, pummels;
+        public float hookTime, lastPummel = -9f, shotTime = -1f, switchT = -1f, leanCall = -9f, circle;
+        public bool whizzer, leaning;
+        public Vector3 switchMid, switchFrom;
     }
 
     // Build 008: Back = rear mount, both face the same way, the bottom one face down. Build 012: half guard (the top fighter's leg caught between
@@ -84,6 +91,8 @@ namespace TBC.Octagon
         public Vector3 fence;
         /// <summary>Build 012: in a sweep, the side the half guard was on before it (the pose starts from it).</summary>
         public int oldSide = 1;
+        /// <summary>Build 017: when the fence behind his head was last called.</summary>
+        public float fenceCall = -99f;
 
         /// <summary>For the replay.</summary>
         public GroundState Copy() => (GroundState)MemberwiseClone();
@@ -1517,6 +1526,16 @@ namespace TBC.Octagon
             var cl = clinch;
             bool dom = s.index == cl.dominant;
             bool blockEdge = c.block && !blockPrev[s.index];
+            // Build 017: a cage shot goes in after a beat; the one on the fence whizzers it with a BLOCK in time
+            if (cl.shotTime >= 0f)
+            {
+                if (dom) { if (cl.timer - cl.shotTime >= WhizzerWindow) ResolveCageShot(s, o); }
+                else if (blockEdge && !cl.whizzer) cl.whizzer = true;
+                return;
+            }
+            if (cl.switchT >= 0f) return;
+            if (dom) ControlTick(s, c, o);
+            else cl.circle = 0f;
             if (s.move != null)
             {
                 float prev = s.moveTime;
@@ -1529,7 +1548,8 @@ namespace TBC.Octagon
             if (!dom && (c.kick || c.lowKick) && SubFor(s, c.level) == SubHold.Guillotine) { StartHold(s, o, SubHold.Guillotine, neckWindow[s.index] > 0); return; }
             // Build 010: KICK is the knee (with LEVEL, to the head: both hands pull it down onto the knee), UPPER the uppercut inside the tie
             MoveDef m = null;
-            if (c.kick || c.lowKick) m = dom ? data.Move(c.level ? "clinch_head_knee" : "clinch_knee") : null;
+            if (c.lowKick) m = dom ? data.Move("clinch_thigh_knee") : null; // Build 017: LOW is the knee to the thigh
+            else if (c.kick) m = dom ? data.Move(c.level ? "clinch_head_knee" : "clinch_knee") : null;
             else if (c.uppercut) m = data.Move("clinch_uppercut");
             else if (c.hook) m = data.Move("clinch_elbow");
             else if (c.jab || c.cross) m = data.Move("short_punch");
@@ -1545,17 +1565,9 @@ namespace TBC.Octagon
             if (c.grapple && s.grappleCooldown <= 0)
             {
                 s.grappleCooldown = 1.1f;
-                if (dom) TryTrip(s, o);
-                else
-                {
-                    float chance = .30f * (s.style.clinch / Mathf.Max(.3f, o.style.clinch)) + (o.stamina < 20 ? .2f : 0);
-                    if (Rand < chance)
-                    {
-                        cl.dominant = s.index; s.role = GrappleRole.Dominant; o.role = GrappleRole.Controlled; cl.breakMeter = 0;
-                        Emit(FightEventType.ClinchReversal, s.index, o.index, text: "POSITION REVERSED");
-                    }
-                    else s.stamina = Mathf.Max(0, s.stamina - 5);
-                }
+                if (dom && c.level && Pinned(cl)) StartCageShot(s, o); // Build 017: the double leg against the cage
+                else if (dom) TryTrip(s, o);
+                else Pummel(s, o); // Build 017: the fight for the underhooks
                 return;
             }
             if (dom)
@@ -1569,9 +1581,17 @@ namespace TBC.Octagon
                 if (blockEdge) gain += 15;
                 if (c.slip) gain += 21;
                 if (c.block && c.move.y < -.4f) gain += 11 * Dt;
-                cl.breakMeter += gain * ratio * (cl.pressCage > .5f ? .7f : 1f);
+                // Build 017: on the fence he gets away sideways along it, not straight back through it
+                bool circling = Pinned(cl) && Mathf.Abs(c.move.x) > .5f && (c.block || c.slip || gain > 0f);
+                if (circling) { cl.circle = Mathf.Sign(c.move.x); if (c.block) gain += 9 * Dt; }
+                cl.breakMeter += gain * ratio * (circling ? 1.5f : cl.pressCage > .5f ? .7f : 1f);
                 s.stamina = Mathf.Max(0, s.stamina - gain * .08f);
-                if (cl.breakMeter >= 100) EndClinch("BROKE FREE");
+                if (cl.breakMeter >= 100)
+                {
+                    Vector3 along = CombatGeometry.RightOf(CombatGeometry.Flat(s.pos - o.pos).normalized) * cl.circle;
+                    EndClinch(circling ? "CIRCLES OFF THE FENCE" : "BROKE FREE");
+                    if (circling) s.vel += along * 1.8f; // he comes off it sideways, along the cage
+                }
             }
         }
 
@@ -1585,11 +1605,13 @@ namespace TBC.Octagon
             float dmg = m.damage * PowerMult(s, m) * mult * KoBoost;
             if (ground != null && s.role == GrappleRole.Top) dmg *= TopPower(ground.position); // closed guard limits posture; Build 012: half guard and side control in between
             if (ground != null && s.role == GrappleRole.Bottom) dmg *= .45f; // no base to punch from off the back
+            if (ground != null && s.role == GrappleRole.Top) dmg *= AgainstFenceMult(o); // Build 017: the fence behind his head
             if (level == StrikeLevel.Head) dmg /= Chin(o);
             if (covering) dmg *= level == StrikeLevel.Head ? .45f : .7f;
             o.hp = Mathf.Max(Training ? 1 : 0, o.hp - dmg * data.rules.damageScale);
             if (level == StrikeLevel.Head && !covering) o.daze += m.daze / Chin(o) * (s.role == GrappleRole.Bottom ? .5f : 1f) * KoBoost;
             if (level == StrikeLevel.Head && !covering) MarkFace(s, o, m, dmg, 0f, false, ground != null ? s.strikeHand : LimbX(s, m)); // Build 011
+            if (level == StrikeLevel.Leg) o.legDamage = Mathf.Min(100f, o.legDamage + dmg * 1.5f); // Build 017: the knee to the thigh
             if (level == StrikeLevel.Body) { o.bodyDamage += dmg; o.stamina = Mathf.Max(0, o.stamina - dmg * (ground != null ? 1.6f : 1f)); o.maxStamina = Mathf.Max(55f, 100f - o.bodyDamage * .35f); }
             o.lastHitTime = time; o.lastHitLevel = level; o.lastHitBlocked = covering;
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;
@@ -1634,7 +1656,7 @@ namespace TBC.Octagon
             if (s.stamina < 10) return;
             s.stamina = Mathf.Max(0, s.stamina - 12);
             s.stats.takedownAttempts++;
-            float chance = .32f * s.style.takedown / Mathf.Max(.4f, o.style.sprawl) + (o.stamina < 25 ? .2f : 0) + (clinch.pressCage > .5f ? .1f : 0);
+            float chance = .32f * s.style.takedown / Mathf.Max(.4f, o.style.sprawl) + (o.stamina < 25 ? .2f : 0) + (clinch.pressCage > .5f ? .1f : 0) + (clinch.domHooks >= 2 ? .1f : 0f);
             if (time - o.lastHitTime < .6f && !o.lastHitBlocked) chance += .15f;
             if (Teaching || Rand < Mathf.Clamp(chance, .1f, .85f))
             {
@@ -1812,7 +1834,12 @@ namespace TBC.Octagon
             // Build 012: walking up the fence nobody strikes; the one on top can only try to drag him back down
             if (g.position == GroundPosition.WallWalk)
             {
-                if (top && c.grapple && s.grappleCooldown <= 0f) DragOffFence(s, o);
+                if (top && c.grapple && s.grappleCooldown <= 0f)
+                {
+                    // Build 017: GRAB with LEVEL from halfway up takes the back
+                    if (c.level && g.timer - g.posTime > WallWalkSeconds * .4f) TakeBackOnFence(s, o);
+                    else DragOffFence(s, o);
+                }
                 return;
             }
             if (top)
@@ -1919,6 +1946,7 @@ namespace TBC.Octagon
             cl.breakMeter = Mathf.Max(0, cl.breakMeter - 6f * Dt);
             var dom = f[cl.dominant]; var other = f[1 - cl.dominant];
             lastBlock[0] = blockPrev[0]; lastBlock[1] = blockPrev[1];
+            if (SwitchStep(cl, dom, other)) return; // Build 017
             Vector3 axis = CombatGeometry.Flat(other.pos - dom.pos);
             if (axis.sqrMagnitude < 1e-4f) axis = dom.Forward;
             axis.Normalize();
@@ -1926,7 +1954,8 @@ namespace TBC.Octagon
             // the dominant fighter walks the pair toward the fence
             float wall = WallDistance(mid);
             cl.pressCage = Mathf.Clamp01(1f - (wall - .35f) / .6f);
-            mid += axis * .25f * Dt;
+            mid += axis * (cl.domHooks >= 2 ? .65f : .45f) * Dt; // Build 017: with both underhooks he walks him back faster
+            if (cl.circle != 0f) mid += CombatGeometry.RightOf(axis) * (cl.circle * .7f * Dt); // and the one on the fence slides along it
             mid = ClampInside(mid, CageApothem - .30f);
             float k = 1f - Mathf.Exp(-10f * Dt);
             dom.pos = Vector3.Lerp(dom.pos, mid - axis * .29f, k);

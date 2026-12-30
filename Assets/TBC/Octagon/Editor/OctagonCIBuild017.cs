@@ -12,6 +12,7 @@ namespace TBC.Octagon.Editor
         static void Labs017(OctagonFightDirector dir, Camera cam, RenderTexture rt, Func<string, bool> want)
         {
             if (want("footwork017")) { Footwork017(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("footwork017"); }
+            if (want("rules017")) { Rules017(dir.Data); Lap("rules017"); }
         }
 
         struct FootRun { public float slide, slideHi, planted, airBoth, speed; public int steps; }
@@ -120,6 +121,220 @@ namespace TBC.Octagon.Editor
                 Check(r.slide < Mathf.Max(.12f, before.slide * .45f) && r.slideHi < .15f,
                     $"footwork017 {id}: a foot on the mat stays put ({r.slide:0.00} m/s, {r.slideHi:P0} of planted frames over .25 m/s; Build 016 {before.slide:0.00} m/s, {before.slideHi:P0})");
                 Check(r.airBoth < .12f, $"footwork017 {id}: the feet are on the mat, both up only in a quick shuffle ({r.airBoth:P0} of frames)");
+            }
+        }
+
+        // ------------------------------------------------------------------ the cage rules
+
+        static FightSim New017(CombatData data, int seed) =>
+            new FightSim(data, new FightConfig { fighterA = data.fighters[0].id, fighterB = data.fighters[1].id, rounds = 3, roundSeconds = data.rules.roundSeconds, seed = seed, difficulty = Difficulty.Normal });
+
+        /// <summary>A clinch, corner dom in control; on the fence (the other one's back against it) or in the middle.</summary>
+        static FightSim Clinch017(CombatData data, int seed, int dom, bool fence)
+        {
+            var sim = New017(data, seed); Square016(sim, 1f);
+            Vector3 n = FightSim.WallNormal(0);
+            Vector3 other = fence ? n * 3.88f : n * .29f, mine = fence ? n * 3.30f : -n * .29f;
+            sim.f[dom].pos = mine; sim.f[1 - dom].pos = other;
+            sim.DebugStartClinch(dom);
+            for (int t = 0; t < 30; t++) { sim.Tick(default, default); sim.events.Clear(); }
+            return sim;
+        }
+
+        static FighterCommand Cmd(int who, int me, FighterCommand c) => who == me ? c : default;
+
+        /// <summary>"-labMoves rules017": the pummel, the fence, leaning, the double leg and the whizzer, circling out, the switch, the knee to the
+        /// thigh, the back taken on the way up the fence, the fence behind a head on the mat; and the CPU using all of it.</summary>
+        static void Rules017(CombatData data)
+        {
+            Check(CombatData.CurrentVersion == 8 && data.version == 8 && data.Move("clinch_thigh_knee") != null,
+                $"rules017: the data is version {data.version} (code {CombatData.CurrentVersion}) and has the knee to the thigh");
+
+            // the fence: a clinch walked to it is pinned, one in the middle is not
+            {
+                var fence = Clinch017(data, 1, 0, true); var mid = Clinch017(data, 1, 0, false);
+                Check(FightSim.Pinned(fence.clinch) && !FightSim.Pinned(mid.clinch),
+                    $"rules017: a clinch against the fence is pinned ({fence.clinch?.pressCage:0.00}), one in the middle is not ({mid.clinch?.pressCage:0.00})");
+            }
+
+            // the pummel: GRAB for the one held wins underhooks; two of them win the position. Inside a strike it works far more often.
+            {
+                int won = 0, wonBusy = 0, tries = 0, triesBusy = 0, reversed = 0;
+                for (int seed = 0; seed < 60; seed++)
+                    for (int busy = 0; busy < 2; busy++)
+                    {
+                        var sim = Clinch017(data, 100 + seed, 0, false);
+                        var cl = sim.clinch; int hooks = cl.domHooks;
+                        // the one in control throws a knee on the first tick; the one held pummels a few ticks later (inside it) or with nothing going on
+                        for (int t = 0; t < 12 && sim.clinch != null; t++)
+                        {
+                            var a = busy == 1 && t == 0 ? new FighterCommand { kick = true } : default;
+                            var b = t == 4 ? new FighterCommand { grapple = true } : default;
+                            sim.Tick(a, b); sim.events.Clear();
+                        }
+                        if (sim.clinch == null) continue;
+                        bool w = sim.clinch.domHooks < hooks || sim.clinch.dominant == 1;
+                        if (busy == 1) { triesBusy++; if (w) wonBusy++; } else { tries++; if (w) won++; }
+                    }
+                for (int seed = 0; seed < 20; seed++)
+                {
+                    var sim = Clinch017(data, 300 + seed, 0, false);
+                    for (int t = 0; t < 60 * 8 && sim.clinch != null && sim.clinch.dominant == 0; t++) { sim.Tick(default, new FighterCommand { grapple = t % 30 == 0 }); sim.events.Clear(); }
+                    if (sim.clinch != null && sim.clinch.dominant == 1) reversed++;
+                }
+                float rate = tries > 0 ? (float)won / tries : 0f, rateBusy = triesBusy > 0 ? (float)wonBusy / triesBusy : 0f;
+                Info($"rules017 pummel: {won}/{tries} won with nothing going on, {wonBusy}/{triesBusy} inside his knee; {reversed}/20 reversed within 8 s of pummelling");
+                Check(rateBusy > rate + .15f, $"rules017: a pummel inside his strike goes in more often ({rateBusy:P0} against {rate:P0})");
+                Check(reversed >= 8, $"rules017: two underhooks win the position ({reversed}/20 within 8 s)");
+            }
+
+            // leaning on him on the fence drains the one pinned
+            {
+                var lean = Clinch017(data, 7, 0, true); var still = Clinch017(data, 7, 0, true);
+                for (int t = 0; t < 180; t++)
+                {
+                    if (lean.clinch != null) { lean.Tick(new FighterCommand { move = new Vector2(0, 1) }, default); lean.events.Clear(); }
+                    if (still.clinch != null) { still.Tick(default, default); still.events.Clear(); }
+                }
+                float a = lean.f[1].stamina, b = still.f[1].stamina;
+                Check(a < b - 4f, $"rules017: leaning on him on the fence drains him ({a:0} stamina against {b:0} in 3 s)");
+            }
+
+            // the double leg on the fence, and the whizzer
+            {
+                int landed = 0, landedW = 0, n = 0;
+                for (int seed = 0; seed < 50; seed++)
+                    for (int wz = 0; wz < 2; wz++)
+                    {
+                        var sim = Clinch017(data, 500 + seed, 0, true);
+                        if (!FightSim.Pinned(sim.clinch)) continue;
+                        bool started = false, down = false;
+                        for (int t = 0; t < 60; t++)
+                        {
+                            var a = t == 0 ? new FighterCommand { grapple = true, level = true } : default;
+                            var b = wz == 1 && t == 8 ? new FighterCommand { block = true } : default;
+                            sim.Tick(a, b);
+                            if (sim.clinch != null && sim.clinch.shotTime >= 0f) started = true;
+                            foreach (var e in sim.events) if (e.text == "DOUBLE LEG ON THE FENCE!") down = true;
+                            sim.events.Clear();
+                        }
+                        if (!started) continue;
+                        if (wz == 0) { n++; if (down) landed++; } else if (down) landedW++;
+                    }
+                Info($"rules017 double leg: {landed}/{n} land, {landedW}/{n} through a whizzer");
+                Check(n >= 40 && landed > 0, $"rules017: LEVEL + GRAB on the fence shoots the double leg ({landed}/{n} land)");
+                Check(landedW < landed * .6f, $"rules017: the whizzer in time stuffs most of them ({landedW} land against {landed})");
+            }
+
+            // circling off the fence: BREAK with the stick sideways gets out sooner than straight back, and slides along the fence
+            {
+                int Ticks(bool side, out float along)
+                {
+                    var sim = Clinch017(data, 9, 0, true);
+                    Vector3 start = sim.f[1].pos; int t = 0;
+                    for (; t < 60 * 20 && sim.clinch != null; t++)
+                    {
+                        sim.Tick(default, new FighterCommand { slip = t % 8 == 0, block = t % 8 < 4, move = side ? new Vector2(1, 0) : new Vector2(0, -1) });
+                        sim.events.Clear();
+                    }
+                    for (int k = 0; k < 20; k++) { sim.Tick(default, default); sim.events.Clear(); }
+                    Vector3 nrm = FightSim.WallNormal(0);
+                    along = CombatGeometry.Flat(Vector3.ProjectOnPlane(sim.f[1].pos - start, nrm)).magnitude; // along the fence, not away from it
+                    return t;
+                }
+                int straight = Ticks(false, out float a0), sideways = Ticks(true, out float a1);
+                Check(sideways < straight * .8f && a1 > a0, $"rules017: circling off the fence is quicker than backing into it ({sideways} ticks against {straight}; moved {a1:0.00} m along against {a0:0.00})");
+            }
+
+            // the switch: winning the position on the fence turns the pair round
+            {
+                bool turned = false; float before = 0f, after = 0f;
+                for (int seed = 0; seed < 40 && !turned; seed++)
+                {
+                    var sim = Clinch017(data, 700 + seed, 0, true);
+                    before = FightSim.WallDistance(sim.f[1].pos);
+                    for (int t = 0; t < 60 * 10 && sim.clinch != null; t++)
+                    {
+                        sim.Tick(default, new FighterCommand { grapple = t % 30 == 0 });
+                        bool sw = sim.events.Any(e => e.text != null && e.text.StartsWith("SWITCHES"));
+                        sim.events.Clear();
+                        if (sw)
+                        {
+                            for (int k = 0; k < 40 && sim.clinch != null; k++) { sim.Tick(default, default); sim.events.Clear(); }
+                            after = FightSim.WallDistance(sim.f[0].pos); turned = true; break;
+                        }
+                    }
+                }
+                Check(turned && after < .6f, $"rules017: a switch on the fence puts the other one's back on it (corner 1 was {before:0.00} m from it, now corner 0 is {after:0.00} m)");
+            }
+
+            // the knee to the thigh
+            {
+                var sim = Clinch017(data, 11, 0, false);
+                float leg0 = sim.f[1].legDamage; string thrown = null;
+                for (int t = 0; t < 40; t++) { sim.Tick(t == 0 ? new FighterCommand { lowKick = true } : default, default); if (sim.f[0].move != null) thrown = sim.f[0].move.id; sim.events.Clear(); }
+                Check(thrown == "clinch_thigh_knee" && sim.f[1].legDamage > leg0, $"rules017: LOW in control is the knee to the thigh ({thrown}, leg {leg0:0.0} → {sim.f[1].legDamage:0.0})");
+            }
+
+            // the back taken on the way up the fence
+            {
+                int taken = 0, tries = 0;
+                for (int seed = 0; seed < 30; seed++)
+                {
+                    var sim = New017(data, 900 + seed); Square016(sim, 1f);
+                    Vector3 n = FightSim.WallNormal(0);
+                    sim.f[0].pos = n * 2.6f; sim.f[1].pos = n * 3.3f;
+                    sim.DebugStartTakedown(0);
+                    for (int t = 0; t < 120; t++) { sim.Tick(default, default); sim.events.Clear(); }
+                    if (sim.ground == null) continue;
+                    sim.ground.fence = n; sim.ground.position = GroundPosition.WallWalk; sim.ground.posTime = sim.ground.timer;
+                    for (int t = 0; t < 70; t++) { sim.Tick(t == 60 ? new FighterCommand { grapple = true, level = true } : default, default); sim.events.Clear(); }
+                    if (sim.ground == null) continue;
+                    tries++; if (sim.ground.position == GroundPosition.Back) taken++;
+                }
+                Check(tries > 20 && taken > 0, $"rules017: LEVEL + GRAB halfway up the fence takes his back ({taken}/{tries})");
+            }
+
+            // the fence behind his head on the mat
+            {
+                float Punch(bool fence)
+                {
+                    var sim = New017(data, 13); Square016(sim, 1f);
+                    sim.DebugStartTakedown(0);
+                    for (int t = 0; t < 150; t++) { sim.Tick(default, default); sim.events.Clear(); }
+                    var g = sim.ground; if (g == null) return 0f;
+                    Vector3 n = FightSim.WallNormal(0);
+                    g.position = GroundPosition.Guard; g.axis = n; g.mid = fence ? n * 3.2f : Vector3.zero;
+                    for (int t = 0; t < 20; t++) { sim.Tick(default, default); sim.events.Clear(); }
+                    float hp = sim.f[1].hp;
+                    for (int t = 0; t < 50; t++) { sim.Tick(t == 0 ? new FighterCommand { cross = true } : default, default); sim.events.Clear(); }
+                    return hp - sim.f[1].hp;
+                }
+                float open = Punch(false), fenced = Punch(true);
+                Check(fenced > open * 1.1f && open > 0f, $"rules017: ground and pound lands harder with the fence behind his head ({fenced:0.0} against {open:0.0})");
+            }
+
+            // the CPU fights at the fence: over a run of CPU against CPU fights it uses the new things
+            {
+                var seen = new Dictionary<string, int>(); float clinchT = 0f, pinnedT = 0f; var intents = new Dictionary<string, int>();
+                string[] keys = { "LEANS ON HIM", "DROPS FOR THE DOUBLE LEG", "WHIZZER", "PUMMELS INSIDE", "WINS THE UNDERHOOK", "SWITCHES", "CIRCLES OFF THE FENCE", "TAKES HIS BACK ON THE FENCE", "DOUBLE UNDERHOOKS" };
+                for (int fight = 0; fight < 10; fight++)
+                {
+                    var sim = New017(data, 2000 + fight);
+                    var a = new CpuBrain(0, Difficulty.Hard, 31 + fight); var b = new CpuBrain(1, Difficulty.Hard, 77 + fight);
+                    for (int t = 0; t < 60 * 60 * 9 && sim.phase != FightPhase.Over; t++)
+                    {
+                        sim.Tick(a.Finalize(a.Think(sim)), b.Finalize(b.Think(sim))); a.PostTick(sim); b.PostTick(sim);
+                        if (sim.clinch != null) { clinchT += FightSim.Dt; if (FightSim.Pinned(sim.clinch)) { pinnedT += FightSim.Dt; var br = sim.clinch.dominant == 0 ? a : b; intents.TryGetValue(br.LastIntent ?? "", out int ic); intents[br.LastIntent ?? ""] = ic + 1; } }
+                        foreach (var e in sim.events)
+                            if (e.text != null) foreach (var k in keys) if (e.text.StartsWith(k)) { seen.TryGetValue(k, out int c); seen[k] = c + 1; }
+                        sim.events.Clear();
+                    }
+                }
+                Info($"rules017 CPU against CPU, 10 fights ({clinchT:0} s in the clinch, {pinnedT:0} s of it on the fence): " + string.Join(", ", keys.Select(k => $"{k} {(seen.TryGetValue(k, out int c) ? c : 0)}")));
+                Info("rules017 the one in control on the fence: " + string.Join(", ", intents.OrderByDescending(kv => kv.Value).Take(10).Select(kv => kv.Key + " " + kv.Value)));
+                int kinds = keys.Count(k => seen.ContainsKey(k));
+                Check(kinds >= 6, $"rules017: the CPU fights at the fence ({kinds} of {keys.Length} cage moves seen in 10 fights)");
             }
         }
     }
