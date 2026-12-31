@@ -149,7 +149,7 @@ namespace TBC.Octagon
         {
             if (s.pivot == Vector3.zero) return;
             if (s.mode != FighterMode.Slip || s.modeTime > PivotSeconds) { s.pivot = Vector3.zero; return; }
-            s.pos = ClampInside(s.pos + s.pivot * Dt, CageApothem - .45f);
+            s.pos = ClampInside(s.pos + s.pivot * Dt, CageApothem);
         }
 
         static int NearestWall017(Vector3 p)

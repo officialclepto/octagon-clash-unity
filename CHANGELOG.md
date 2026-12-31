@@ -1,4 +1,33 @@
 # Changes
+## Build 017 — Cage Wars 0.17.0 (preview branch `build-017/cage-wars`, from Build 016 `e6e4445`)
+The fight up against the cage, and the feet the owner saw sliding. The plan, and what was looked at for assets and animation (the Fab grab-and-throw pack and its licence, Cascadeur), is in `Docs/Plan-Build017.md`. No new packages, no new art.
+
+### Footwork (`Presentation/AnimatedFighterRig.Footwork.cs`)
+- **The feet step instead of sliding.** Moving in the stance, each foot stays planted on the mat until it steps: short, quick shuffle steps, the lead foot first on the side you move to, a little lift, and a settle step when you stop. The stance is measured from each body's own idle (and its mirror for southpaws). Before, a planted foot slid at 1.2 m/s while the body moved; now it is 0.04 to 0.17 m/s depending on the body (`footwork017`).
+
+### The cage rules (`Combat/FightSim.Cage.cs`)
+- **Pinned on the fence:** a clinch walked to the fence pins the man there. The one in control can **lean** on him (MOVE toward him: drains stamina), throw the new **knee to the thigh** (LOW) and shoot a **double leg against the cage** (LEVEL + GRAB).
+- **The ties:** over-under and double underhooks. The held man's GRAB **pummels** for an underhook. It goes in far more often while the other one's arms are busy with a strike. Winning both hooks takes the position; on the fence that is a **switch** that puts the other man's back on it.
+- **Defence:** BLOCK in time on a cage shot is a **whizzer** that stuffs most of them. BREAK while moving sideways **circles off** the fence. Backed onto the fence in the open, SLIP to the side **pivots** along it and out (the button reads PIVOT).
+- **Against the fence:** a shot that drives a man back into it lands more often (no room to sprawl back), and ground and pound hits harder with his head against it. Halfway up the fence the man on top can **take the back** (LEVEL + GRAB).
+- **The CPU** ties up a man backed onto the fence, presses a trapped man harder, leans, shoots, whizzers, pummels inside, circles out and pivots out.
+- HUD: button labels (THIGH KNEE, DOUBLE LEG, WHIZZER, PIVOT, TAKE BACK), status (PINNED HIM · OVER-UNDER, ON THE FENCE, BACKED UP) and hints.
+- Data version 8 (the new knee).
+
+### Bodies and the fence (`Presentation/FenceFlex.cs`, `Presentation/PoseSolver.Cage.cs`, `OctagonFightDirector.Cage.cs`)
+- **The fence gives:** each side is a grid that bulges out behind a pinned back and shudders back when a body is driven into it (a tie-up on the fence, a switch, a takedown or a knockdown by it), with a chain-link rattle made in code, a small camera shake and the crowd.
+- **Pinned poses:** the held man's back and hips flat on the chain-link, an underhook and an overhook (or both arms over a body lock), and when the double leg comes, a hand on the head and one back on the fence. The man in control locks his hands round the back, puts his head in the chest and leans in, then drops his level for the shot.
+- **The back on the fence:** the turn into back control starts from where they were on the fence (he turns away and goes down to his hands and knees) instead of first lying him flat.
+
+### The broadcast
+- Pinned on the fence (or walking up it), the camera comes down low by the cage, side on.
+- The crowd builds while a man is stuck there and reacts to slams, switches, pivots, whizzers and the back taken on the fence.
+- Four announcer calls (`ANN_CAGE_PINNED`, `ANN_CAGE_SLAM`, `ANN_CAGE_REVERSAL`, `ANN_CAGE_BACK`), shown as text until recorded; their lines are in `Docs/Announcer-Script.md`.
+- Highlights name cage slams, reversals on the fence and the back taken there.
+
+### Labs
+`footwork017`, `rules017`, `cage017`, `wall017`, `broadcast017`.
+
 ## Build 016 — Main Event 0.16.0 (preview branch `build-016/main-event`, from Build 015 `addd27c`)
 One big build to play for a while: the owner's four fixes from the Build 015 phone test, the hits with weight, a tutorial, the recorded sound, a smarter CPU, the new moves, things to chase outside the career, and skin tones for the fighter you create. The scan the owner's Gemini prompt asked for, and what was taken from the two guides, is in `Docs/Research-Build016.md`. The rebuilt models wait for the owner, as asked.
 

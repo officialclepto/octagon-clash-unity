@@ -98,7 +98,7 @@ namespace TBC.Octagon
             {
                 int f = n == 0 ? lead : 1 - lead, o = 1 - f;
                 if (moving[f]) continue;
-                bool otherDown = !moving[o] || stepT[o] > .55f;
+                bool otherDown = !moving[o] || stepT[o] > .88f;
                 bool need = far[f] > go || settle > .25f && far[f] >= far[o];
                 if (!need || !otherDown) continue;
                 if (f != lead && far[lead] > go && !moving[lead]) continue; // the lead foot goes first
