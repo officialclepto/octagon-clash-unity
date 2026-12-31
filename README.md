@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **016 — Main Event** (current) | `build-016/main-event` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 016)** |
+| **017 — Cage Wars** (current) | `build-017/cage-wars` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 017)** |
+| 016 — Main Event | `build-016/main-event` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 016) |
 | 015 — New Models | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 015) |
 | 014 — Fight Night Broadcast | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 014) |
 | 013 — Career 2.0 | `build-013/career-2` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 013) |
@@ -20,6 +21,33 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 017 — Cage Wars
+The fight against the cage, and the sliding feet you saw. The full list is in `CHANGELOG.md`, and the plan (with the asset and Cascadeur notes) in `Docs/Plan-Build017.md`.
+- **The feet step:** a planted foot stays on the mat until it steps, with short shuffle steps the way you move. It used to slide at 1.2 m/s; now it slides 0.00 to 0.06 m/s.
+- **Pinned on the fence:** in the clinch by the fence you can **lean** on him (push toward him: it drains him), throw the **knee to the thigh** (LOW) or shoot a **double leg against the cage** (LEVEL + GRAB).
+- **The fight for underhooks:** the held man's GRAB pummels. It works far more often while the other one is throwing. Winning both hooks on the fence **switches** you round, so his back is on it.
+- **Getting off it:** BLOCK in time on a cage shot is a **whizzer**. BREAK while moving sideways circles off. Backed up in the open, **SLIP to the side pivots out** (the button says PIVOT).
+- **On the mat:** a shot that drives him into the fence lands more often, ground and pound hits harder with his head on it, and halfway up the fence the top man can **take the back** (LEVEL + GRAB). He turns away from the fence and goes down to his hands and knees.
+- **The fence moves:** it bulges behind a pinned back, shakes and rattles when someone is slammed into it, and the camera shakes a little.
+- **The broadcast:** a low camera by the cage while someone is pinned, a crowd that builds, four announcer cage calls (text until recorded) and highlights of cage slams and reversals.
+- **The CPU** traps you on the fence, presses when you are backed up, and uses every one of these moves.
+- **Version 0.17.0 (17).**
+
+### First run (Build 017)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-017/cage-wars`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 017)**, then Play.
+4. Clinch a fighter by the fence (GRAB close to him), then try LEVEL + GRAB, LOW, and push toward him. Let the CPU back you up and tap SLIP with the stick to the side.
+5. Nothing needs setting up in the Inspector: everything is made by code at runtime.
+
+Verified for this build, on Unity 6000.7.0f1 in batch mode in two project copies:
+- a clean import and compile: no script errors;
+- the whole CI suite. Part 1: 366 of 367. The one fail is the knockout landing sound, which comes a little after the ragdoll lands; it fails the same way on the Build 016 code. Part 2: 190 of 191. The one fail is the known Build 015 issue (Clepto's cross sinks 6.8 cm into TP's shoulder);
+- the new labs, all passing: `footwork017` (every body), `rules017` (15 checks, including 16 CPU fights that used 9 of the 11 cage moves), `cage017` (every body pinned: back on the fence, fence bulging), `wall017` (the climb and the back take, no jumps), `broadcast017` (the low camera and the announcer calls);
+- the robot playing the finished game by touch: 263 of 263, no errors, no T-poses, no jumps.
+
+Not verified: interactive Play on your machine, and any phone build (none was made for this build yet).
 
 ## Build 016 — Main Event
 One big build to play for a while. It has your four fixes from the phone test, hits with weight, a tutorial, recorded sound, a smarter CPU, new moves, things to chase, and skin tones for the fighter you create. The rebuilt models wait for you, as you asked. The full list is in `CHANGELOG.md`, and the scan your Gemini prompt asked for is in `Docs/Research-Build016.md`.
