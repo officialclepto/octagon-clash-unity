@@ -27,7 +27,7 @@ namespace TBC.Octagon.Editor
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
         public const string Version = "0.18.0";
         public const int BuildNumber = 18;
-        public const string OutDir = "Builds/Build017";
+        public const string OutDir = "Builds/Build018";
 
         [MenuItem("Octagon Clash/Open Octagon Clash (Build 018)", priority = 1)]
         public static void OpenNative()
