@@ -64,6 +64,8 @@ namespace TBC.Octagon
         public Vector3 axis, mid;
         public float timer, escape, lastStrike;
         public bool fromKnockdown;
+        /// <summary>Build 018: seconds left in which the referee stops it early (he jumped on a downed fighter).</summary>
+        public float finishLeft;
         // Build 007 presentation hints: the bottom fighter's last burst of effort (bridge, shrimp, sweep try; 1 → 0) and
         // when the top fighter passed to mount (timer value, -1 = never), so the pass and the escapes can be animated.
         public float effort;
@@ -523,6 +525,7 @@ namespace TBC.Octagon
                 return;
             }
 
+            if (FollowUp(s, c, o)) return; // Build 018: a punch at a downed fighter jumps on him
             HandleCommand(s, c, o);
             Locomotion(s, c, o);
         }
@@ -1360,6 +1363,7 @@ namespace TBC.Octagon
             hitstopTicks = Mathf.Max(hitstopTicks, 9);
             Emit(FightEventType.Knockdown, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: text);
             if (!Training && o.knockdownsThisRound >= data.rules.knockdownsForTko) KnockOut(att, o, FightMethod.TKO);
+            else if (att.index == 0) Emit(FightEventType.Callout, 0, text: "HE'S DOWN! PUNCH OR GRAB TO FINISH HIM!"); // Build 018
         }
 
         // Build 007: the fall clips carry the body a metre and more from where it was hit (1.6 m back for a knockdown, 1.2 m back and .9 m to
@@ -1447,7 +1451,7 @@ namespace TBC.Octagon
             float d = Distance;
             if (o.mode == FighterMode.Knockdown && d < PounceRange)
             {
-                StartTakedown(s, o, false, -25f, true, "POUNCES!");
+                Pounce(s, o, "POUNCES!"); // Build 018: and the referee watches for the finish
                 return true;
             }
             if (o.mode == FighterMode.OnBack) return d < DiveRange && Dive(s, o); // Build 012: on his back with the feet up: dive in past them
@@ -1648,7 +1652,7 @@ namespace TBC.Octagon
             // Build 010: a knee to the head in the clinch can end it at once (half a standing knee's chance: it was not timed, it was pulled down)
             if (clinch != null && m.id == "clinch_head_knee" && !covering && FlashRoll(s, o, m, .5f, false, 3)) return;
             if (clinch != null && o.daze >= 100) { Knockdown(s, o, "DROPPED IN THE CLINCH!"); return; }
-            if (ground != null && o.groundUnanswered >= data.rules.groundUnansweredForTko && (o.daze > 60 || o.hp < 20)) KnockOut(s, o, FightMethod.TKO);
+            if (RefereeStops(o)) KnockOut(s, o, FightMethod.TKO); // Build 018: sooner straight after a knockdown
         }
 
         readonly bool[] lastBlock = new bool[2];
@@ -1979,6 +1983,7 @@ namespace TBC.Octagon
             var g = ground;
             g.timer += Dt;
             g.effort = Mathf.Max(0, g.effort - 2.6f * Dt);
+            g.finishLeft = Mathf.Max(0f, g.finishLeft - Dt); // Build 018
             // Build 008: the back was there and nobody took it: the turn carries him most of the way out
             if (g.turnAway >= 0 && g.timer - g.turnAway > (Teaching ? LessonTurnWindow : TurnAwayWindow))
             {

@@ -857,7 +857,7 @@ namespace TBC.Octagon
                 if (me.mode == FighterMode.Ground)
                     return mount ? "MOUNTED — " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER") + ", TAP ESCAPE OR ROLL"
                                  : "GUARD — TAP TRIANGLE TO SUBMIT HIM, OR " + (SwipeScheme ? "HOLD THE PAD TO COVER" : "HOLD COVER");
-                return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "OPPONENT DOWN — TAP GRAB TO POUNCE"
+                return shot ? "TAKEDOWN! — TAP GRAB TO SPRAWL" : down ? "HE'S DOWN! — TAP A PUNCH OR GRAB TO FINISH HIM"
                      : SubHint(sim) ? "TAP GRAB TO TAKE HIM DOWN — SUBMISSIONS START ON THE MAT" : "";
             }
             if (neck) return $"HIS NECK IS THERE — GUILLOTINE [{Key("kick")}]!";
@@ -887,7 +887,7 @@ namespace TBC.Octagon
             if (me.mode == FighterMode.Ground)
                 return mount ? $"MOUNTED — HOLD [{Key("block")}] TO COVER · TAP [{Key("slip")}] TO BRIDGE · ROLL [{Key("grab")}]"
                              : $"GUARD — COVER [{Key("block")}] · ESCAPE [{Key("slip")}] · SWEEP [{Key("grab")}] · TRIANGLE [{Key("kick")}] · KIMURA [{Key("level")}+{Key("kick")}]";
-            return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"OPPONENT DOWN — POUNCE [{Key("grab")}]"
+            return shot ? $"TAKEDOWN! — SPRAWL [{Key("grab")}] or LOW GUARD [{Key("level")}+{Key("block")}]" : down ? $"HE'S DOWN! — FINISH HIM: PUNCH [{Key("punches")}] OR GRAB [{Key("grab")}]"
                  : SubHint(sim) ? $"TAKE HIM DOWN [{Key("grab")}] — SUBMISSIONS START ON THE MAT" : "";
         }
 

@@ -17,7 +17,7 @@ namespace TBC.Octagon
         /// <summary>False until the player has put on a hold: the Training Camp opens with the submission class then.</summary>
         public bool KnowsHolds => SubTried != 0;
 
-        readonly float[] beatGlow = new float[3]; // KICK, GRAB, LEVEL
+        readonly float[] beatGlow = new float[5]; // KICK, GRAB, LEVEL, JAB, CROSS (Build 018: the finish)
         bool LevelOn => levelLatched || bLevel != null && bLevel.held;
 
         /// <summary>At the first bell, until the player has put on their first hold, the help line says where submissions start.</summary>
@@ -82,11 +82,14 @@ namespace TBC.Octagon
             bool teaching = sim.lesson != null && !sim.lesson.Done;
             bool loud = teaching || SubTried == 0; // rings run out from the button until the player has put on a first hold
             Beat(bKick, 0, holdThere && (!teaching || cue == 0), loud, dt);
-            Beat(bGrab, 1, teaching ? cue == 1 && me.grappleCooldown <= 0f : backThere, loud, dt);
+            bool finish = !teaching && sim.CanFinish(me); // Build 018: he is down and in reach: the punches and GRAB jump on him
+            Beat(bGrab, 1, teaching ? cue == 1 && me.grappleCooldown <= 0f : backThere || finish, loud || finish, dt);
             Beat(bLevel, 2, cue == 2, loud, dt);
+            Beat(bJab, 3, finish, true, dt);
+            Beat(bCross, 4, finish, true, dt);
         }
 
-        readonly Image[] goldFace = new Image[3], goldRing = new Image[3];
+        readonly Image[] goldFace = new Image[5], goldRing = new Image[5];
         static readonly Color Ink = new Color(.11f, .06f, .01f, 1f), LabelWhite = new Color(1f, .97f, .92f), IconWhite = new Color(1f, 1f, 1f, .95f);
 
         /// <summary>The whole face of the button turns gold, its icon and letters dark: that reads on the white canvas and on the dark cage alike.</summary>
