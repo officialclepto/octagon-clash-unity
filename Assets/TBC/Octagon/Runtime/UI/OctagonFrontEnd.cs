@@ -39,11 +39,11 @@ namespace TBC.Octagon
         Text mainHint, featRed, featBlue, featInfo, buildLabel;
         Image featA, featB;
         GameObject settingsPanel;
-        Btn sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules;
+        Btn sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules, sSubs;
         Btn[] settingsRows;
         int settingsFocus = -1;
         /// <summary>Settings rows in navigation order (keyboard / gamepad focus index → action id).</summary>
-        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps", "rules" };
+        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps", "rules", "substyle" }; // Build 018: the grip battle
 
         // select
         readonly List<Btn> tiles = new List<Btn>();
@@ -218,7 +218,7 @@ namespace TBC.Octagon
             mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
             Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
 
-            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -400), new Vector2(420, 540)).gameObject;
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -425), new Vector2(420, 590)).gameObject; // Build 018: eleven rows
             var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
             var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
             Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -84 - i * 46), new Vector2(360, 41), 21, action); // Build 010: ten rows
@@ -232,7 +232,8 @@ namespace TBC.Octagon
             sHaptics = Row("HAPTICS", 7, "haptics");
             sFps = Row("FRAME RATE", 8, "fps");
             sRules = Row("RULES", 9, "rules");
-            settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules };
+            sSubs = Row("SUBMISSIONS", 10, "substyle");
+            settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules, sSubs };
 
             // the next fight as a strip in the dark top corner: the two fighters in the cage stay in full view below it
             feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 1), new Vector2(-250, -99), new Vector2(440, 170));
@@ -420,8 +421,9 @@ namespace TBC.Octagon
         int mainFocus;
         public void SetMain(FighterDef p, FighterDef c, int focus, bool settingsOpen, string diff, string rounds, string quality, bool muted, string build,
             bool blood = true, int settingsRow = -1, string controls = "CONTROLS: BUTTONS", string haptics = "HAPTICS: STRONG", string fps = "FRAME RATE: AUTO",
-            string rules = "RULES: STANDARD")
+            string rules = "RULES: STANDARD", string subs = "SUBMISSIONS: AUTO")
         {
+            sSubs.label.text = subs;
             sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps; sRules.label.text = rules;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;

@@ -112,6 +112,7 @@ namespace TBC.Octagon
             }
 
             if (sim.lesson != null && !sim.lesson.Done) return Teach(sim, me, op, cmd);
+            if (me.mode != FighterMode.Submission && sim.SchoolPartner(ref cmd)) return cmd; // Build 018: Ground School's partner goes along
             if (me.mode == FighterMode.Submission) return Battle(sim, me, op, cmd);
             if (me.mode == FighterMode.Clinch) return Clinch(sim, me, op, cmd);
             if (me.mode == FighterMode.Ground) return Ground(sim, me, op, cmd);

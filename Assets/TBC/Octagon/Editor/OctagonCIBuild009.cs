@@ -244,10 +244,10 @@ namespace TBC.Octagon.Editor
 
                 // ---- the Training Camp opens with the class until the first hold, and the four drills come round
                 h.DebugForgetHolds(); dir.DebugHudAction("training"); string first = dir.DebugModeName; var round = new List<string>();
-                for (int k = 0; k < 4; k++) { dir.DebugHudAction("rounds"); round.Add(dir.DebugModeName.Replace("MODE: TRAINING · ", "")); }
+                for (int k = 0; k < 5; k++) { dir.DebugHudAction("rounds"); round.Add(dir.DebugModeName.Replace("MODE: TRAINING · ", "")); }
                 dir.DebugRender(1f / 30, true); dir.DebugRender(1f / 30, true);
                 string layout = h.DebugLayoutProblems() + h.DebugTextProblems(); Shot(cam, rt, "28_training_select");
-                Check(first.EndsWith("SUBMISSIONS") && string.Join(" ", round) == "SPARRING DEFENSE DRILL PADS SUBMISSIONS" && layout.Length == 0, $"training camp: the class first, then {string.Join(", ", round)}{(layout.Length > 0 ? ": " + layout : "")}");
+                Check(first.EndsWith("GROUND SCHOOL") && string.Join(" ", round) == "SPARRING DEFENSE DRILL PADS SUBMISSIONS GROUND SCHOOL" && layout.Length == 0, $"training camp: Ground School first (Build 018), then {string.Join(", ", round)}{(layout.Length > 0 ? ": " + layout : "")}");
             }
             catch (Exception e) { Fail("build 009 class: " + e); }
             finally

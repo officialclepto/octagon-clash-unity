@@ -111,6 +111,7 @@ namespace TBC.Octagon
             Application.runInBackground = true;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             PlayerPrefs.DeleteAll(); // this program has its own name, so its own settings
+            PlayerPrefs.SetInt("octagon.substyle", 0); // Build 018: the robot times the needle (the other battles are tested in the labs)
             CareerEngine.SavePathOverride = Path.Combine(Out, "career.json");
             if (File.Exists(CareerEngine.SavePathOverride)) File.Delete(CareerEngine.SavePathOverride);
             int phone = Array.IndexOf(QualitySettings.names, "Mobile"); if (phone >= 0) QualitySettings.SetQualityLevel(phone, true);

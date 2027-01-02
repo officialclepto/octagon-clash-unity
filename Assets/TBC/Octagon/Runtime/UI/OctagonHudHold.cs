@@ -64,9 +64,10 @@ namespace TBC.Octagon
             var timeImg = Img(holdRt, "Time left", new Color(1f, 1f, 1f, .55f), null);
             holdTime = timeImg.rectTransform;
             Top(holdTime, (HoldW - TrackW) * .5f, HoldH - 9, TrackW, 3);
+            BuildStyles(track.rectTransform);
             holdRt.gameObject.SetActive(false);
-            subIcon = Resources.Load<Sprite>("Octagon/UI/Icons/ic_sub");
-            kickIcon = Resources.Load<Sprite>("Octagon/UI/Icons/ic_kick");
+            subIcon = IconSprite("ic_sub");
+            kickIcon = IconSprite("ic_kick");
         }
 
         /// <summary>Places a child by its top-left corner inside the panel (panel units, y down).</summary>
@@ -163,9 +164,10 @@ namespace TBC.Octagon
             holdShake = Mathf.MoveTowards(holdShake, 0f, dt * 4f);
             holdRt.localScale = Vector3.one * (1f + .05f * holdPop);
             holdRt.anchoredPosition = holdBase + new Vector2(Mathf.Sin(Time.unscaledTime * 70f) * 7f * holdShake, 0);
+            ShowStyle(hs, gg, att, dt);
             holdGold.sizeDelta = new Vector2(Mathf.Max(8f, gg.width * TrackW), 28);
             holdGold.anchoredPosition = new Vector2((gg.gold - .5f) * TrackW, 0);
-            holdGoldImg.color = Color.Lerp(GoldColor, Color.white, holdGood * .8f);
+            if (gg.style != SubStyle.Pressure) holdGoldImg.color = Color.Lerp(GoldColor, Color.white, holdGood * .8f);
             holdNeedle.anchoredPosition = new Vector2((gg.needle - .5f) * TrackW, 0);
             holdNeedleImg.color = gg.lockout > 0f ? new Color(1f, .3f, .25f) : gg.InGold ? new Color(1f, .97f, .8f) : Color.white;
             holdNeedle.sizeDelta = new Vector2(gg.InGold ? 11f : 9f, 48f);
@@ -173,6 +175,157 @@ namespace TBC.Octagon
             holdFill[1].sizeDelta = new Vector2(BarW * Mathf.Clamp01(hs.gauge[1 - hs.attacker].fill / 100f), 0);
             holdTime.sizeDelta = new Vector2(TrackW * Mathf.Clamp01(1f - hs.timer / Mathf.Max(.1f, hs.limit)), 3);
         }
+
+        // ---- Build 018: the four grip battles. The needle uses the track as before; GRIP PRESSURE uses it too (the green band and how hard
+        // he squeezes); ROLL & LOCK puts a ring beside the panel (the marker follows the stick round it); TRACE THE GRIP shows the arrows.
+        RectTransform ringRt, ringGold, ringDot; Image ringGoldImg, ringDotImg; Text ringT;
+        readonly Image[] arrows = new Image[6];
+        RectTransform trackRt; Image trackNeedleGold;
+        static readonly Color GreenBand = new Color(.35f, .92f, .45f, .95f);
+        const float RingSize = 128f;
+
+        void BuildStyles(RectTransform track)
+        {
+            trackRt = track;
+            ringRt = Anchored(holdRt, "Roll ring", new Vector2(0, .5f), new Vector2(-RingSize * .5f - 14f, 0), new Vector2(RingSize, RingSize));
+            var plate = Img(ringRt, "Plate", new Color(.02f, .02f, .03f, .86f), circle); Stretch(plate.rectTransform, -10, -10, -10, -10);
+            var baseRing = Img(ringRt, "Track", new Color(.25f, .25f, .3f, .95f), MakeFillRing()); Stretch(baseRing.rectTransform, 0, 0, 0, 0);
+            ringGoldImg = Img(ringRt, "Gold", GoldColor, MakeFillRing()); ringGold = ringGoldImg.rectTransform; Stretch(ringGold, 0, 0, 0, 0);
+            ringGoldImg.type = Image.Type.Filled; ringGoldImg.fillMethod = Image.FillMethod.Radial360;
+            ringGoldImg.fillOrigin = (int)Image.Origin360.Top; ringGoldImg.fillClockwise = true;
+            ringDotImg = Img(ringRt, "Marker", Color.white, circle); ringDot = ringDotImg.rectTransform;
+            ringDot.anchorMin = ringDot.anchorMax = new Vector2(.5f, .5f); ringDot.pivot = new Vector2(.5f, .5f); ringDot.sizeDelta = new Vector2(26, 26);
+            var dotLine = ringDot.gameObject.AddComponent<Outline>(); dotLine.effectColor = new Color(0, 0, 0, .85f); dotLine.effectDistance = new Vector2(2, -2);
+            ringT = Label(ringRt, "ROLL", 17, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold); Stretch(ringT.rectTransform, 0, 0, 0, 0);
+            ringRt.gameObject.SetActive(false);
+            var tri = Arrow();
+            for (int k = 0; k < arrows.Length; k++)
+            {
+                arrows[k] = Img(track, "Arrow " + k, Color.white, tri);
+                var rt = arrows[k].rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(.5f, .5f); rt.pivot = new Vector2(.5f, .5f); rt.sizeDelta = new Vector2(30, 30);
+                arrows[k].gameObject.SetActive(false);
+            }
+        }
+
+        static Sprite arrowSprite;
+        /// <summary>An arrow pointing up, drawn (a phone's font may have no arrow characters).</summary>
+        static Sprite Arrow()
+        {
+            if (arrowSprite != null) return arrowSprite;
+            arrowSprite = Draw("HUD arrow", 64, (x, y) =>
+            {
+                // x, y from the middle (-32..32); y up. A head (triangle) over a stem.
+                float u = y / 32f, v = Mathf.Abs(x) / 32f;
+                bool head = u > -.05f && u < .9f && v < (.9f - u) * .95f;
+                bool stem = u <= -.05f && u > -.85f && v < .26f;
+                return new Color(1, 1, 1, head || stem ? 1f : 0f);
+            });
+            return arrowSprite;
+        }
+
+        void ShowStyle(SubmissionState hs, GripGauge gg, bool att, float dt)
+        {
+            var style = gg.style;
+            bool roll = style == SubStyle.Roll, trace = style == SubStyle.Trace, press = style == SubStyle.Pressure;
+            if (ringRt.gameObject.activeSelf != roll) ringRt.gameObject.SetActive(roll);
+            holdGoldImg.enabled = holdNeedleImg.enabled = !roll && !trace;
+            for (int k = 0; k < arrows.Length; k++) { bool on = trace && k < gg.pathLen; if (arrows[k].gameObject.activeSelf != on) arrows[k].gameObject.SetActive(on); }
+            if (!watching)
+                holdRole.text = roll ? "ROLL INTO THE GOLD" : trace ? "SWIPE THE ARROWS" : press ? (gg.prompt >= 0 ? "HIT " + (Device == PromptDevice.Touch ? PromptName(gg.prompt) : Key(PromptKeys[gg.prompt])) + "!" : "HOLD " + (Device == PromptDevice.Touch ? "BLOCK" : Key("block")))
+                              : att ? "CRANK IT" : "FIGHT IT";
+            if (roll)
+            {
+                ringGoldImg.fillAmount = gg.width;
+                ringGold.localEulerAngles = new Vector3(0, 0, -(gg.gold - gg.width * .5f) * 360f);
+                ringGoldImg.color = Color.Lerp(GoldColor, Color.white, gg.last > 0 ? .35f + .25f * Mathf.Sin(Time.unscaledTime * 18f) : 0f);
+                float a = gg.needle * 2f * Mathf.PI, r = RingSize * .45f;
+                ringDot.anchoredPosition = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
+                ringDotImg.color = gg.last > 0 ? new Color(1f, .97f, .8f) : Color.white;
+                ringT.text = gg.last > 0 ? "LOCKED" : "ROLL";
+            }
+            else if (trace)
+            {
+                float gap = 48f, x0 = -(gg.pathLen - 1) * gap * .5f;
+                for (int k = 0; k < gg.pathLen; k++)
+                {
+                    var rt = arrows[k].rectTransform;
+                    rt.anchoredPosition = new Vector2(x0 + k * gap, 0);
+                    rt.localEulerAngles = new Vector3(0, 0, gg.path[k] == 1 ? 0f : gg.path[k] == 2 ? -90f : gg.path[k] == 3 ? 180f : 90f);
+                    bool done = k < gg.pathAt, now = k == gg.pathAt;
+                    float pulse = now ? 1f + .12f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
+                    rt.localScale = Vector3.one * pulse;
+                    arrows[k].color = gg.lockout > 0f ? new Color(1f, .3f, .25f) : done ? GoldColor : now ? Color.white : new Color(1f, 1f, 1f, .35f);
+                }
+            }
+            else if (press)
+            {
+                // the track: the green band, and the needle is how hard he squeezes
+                holdGoldImg.color = gg.last > 0 ? Color.Lerp(GreenBand, Color.white, .3f) : GreenBand;
+            }
+        }
+
+        /// <summary>The line at the bottom during a grip battle: what the thumb does in this battle, on this device.</summary>
+        string GripLine(SubStyle style, bool att)
+        {
+            bool touch = Device == PromptDevice.Touch, pad = Device == PromptDevice.Gamepad;
+            switch (style)
+            {
+                case SubStyle.Roll:
+                    return (touch ? "ROLL THE STICK ROUND" : pad ? "ROLL THE LEFT STICK ROUND" : "ROLL ROUND WITH WASD") + (att ? " AND KEEP THE MARKER IN THE GOLD" : " INTO THE GOLD TO FIGHT OUT OF IT");
+                case SubStyle.Trace:
+                    return (touch && SwipeScheme ? "SWIPE THE ARROWS ON THE PAD, IN ORDER" : touch ? "FLICK THE STICK THE WAY OF EACH ARROW" : pad ? "FLICK THE LEFT STICK THE WAY OF EACH ARROW" : "TAP WASD THE WAY OF EACH ARROW") + (att ? "" : " TO FIGHT OUT OF IT");
+                case SubStyle.Pressure:
+                    return "HOLD " + (touch ? "BLOCK" : Key("block")) + " TO KEEP THE SQUEEZE IN THE GREEN · HIT THE BUTTON THAT LIGHTS UP";
+                default:
+                    return att ? (touch ? "TAP ANY BUTTON AS THE NEEDLE CROSSES THE GOLD" : "TAP ANY KEY AS THE NEEDLE CROSSES THE GOLD")
+                               : (touch ? "TAP IN THE GOLD TO FIGHT OUT OF IT" : "TAP ANY KEY IN THE GOLD TO FIGHT OUT OF IT");
+            }
+        }
+
+        /// <summary>Build 018: Ground School's line for the step in hand ("" = the fight's own line says it).</summary>
+        string SchoolLine(FightSim sim)
+        {
+            var sc = sim.school; var me = sim.f[0];
+            if (sc == null || sc.Done || sc.wait > 0f || sim.phase != FightPhase.Fighting) return "";
+            bool touch = Device == PromptDevice.Touch;
+            string Do(string word, string key) => touch ? "TAP " + word : word + " [" + Key(key) + "]";
+            var g = sim.ground; bool top = g != null && g.top == 0;
+            switch (sc.at)
+            {
+                case 0:
+                    if (me.mode == FighterMode.Clinch && me.role == GrappleRole.Dominant) return Do("TRIP", "grab") + " TO TAKE HIM DOWN";
+                    if (g == null && sim.clinch == null && me.mode == FighterMode.Neutral)
+                        return sim.Distance > 1.9f ? (touch ? "TAP LEVEL, THEN GRAB TO SHOOT A DOUBLE LEG — OR WALK UP" : $"SHOOT: {Key("level")} + {Key("grab")} — OR WALK UP")
+                                                   : Do("GRAB", "grab") + " TO CLINCH HIM";
+                    return "";
+                case 1:
+                    if (!top) return "";
+                    if (g.position == GroundPosition.Mount) return (sc.visited & (1 << (int)GroundPosition.SideControl)) != 0 ? "FULL MOUNT — THE TOP OF THE MAP" : "";
+                    return FightSim.PositionName(g.position) + " — " + Do("PASS", "grab") + " TO THE NEXT ONE";
+                case 2:
+                    if (!top) return "";
+                    return FightSim.PositionName(g.position) + " — " + Do("PASS", "grab") + (g.position == GroundPosition.SideControl ? " ONCE MORE TO MOUNT HIM" : " TO MOVE UP");
+                case 3:
+                    return top ? "STAY HEAVY — " + (touch ? (SwipeScheme ? "THE PAD PUNCHES" : "PUNCH AND ELBOW") : $"PUNCH [{Key("punches")}]") + " FROM THE MOUNT" : "";
+                case 4:
+                    if (!top) return "";
+                    if (g.position == GroundPosition.Mount && g.turnAway >= 0f) return "HE TURNED AWAY — " + Do("TAKE BACK", "grab") + "!";
+                    return g.position == GroundPosition.Mount ? "KEEP HIM FLAT — WAIT FOR HIM TO TURN AWAY" : "";
+                case 6:
+                    if (g == null || g.top != 1) return "";
+                    return sc.count < sc.Needed ? "HE WILL GO FOR A HOLD — FIGHT OUT OF IT WITH YOUR BATTLE (" + FightSim.SubStyleName(sim.config.subStyle) + ")"
+                                                : Do("SWEEP", "grab") + " — OR " + Do("ESCAPE", "slip") + " TO GET BACK UP";
+            }
+            return "";
+        }
+
+        static readonly string[] PromptKeys = { "jab", "cross", "hook", "upper" };
+        static string PromptName(int k) => k == 0 ? "JAB" : k == 1 ? "CROSS" : k == 2 ? "HOOK" : "UPPER";
+
+        /// <summary>CI: the battle the panel shows, and its state in words.</summary>
+        public string DebugHoldStyle => holdRt == null || !holdRt.gameObject.activeSelf ? "hidden"
+            : $"{holdRole.text} · ring {(ringRt.gameObject.activeSelf ? "on" : "off")} · arrows {System.Array.FindAll(arrows, a => a.gameObject.activeSelf).Length}";
 
         static Color Corner(int i) => i == 0 ? new Color(.95f, .32f, .3f) : new Color(.42f, .62f, 1f);
 

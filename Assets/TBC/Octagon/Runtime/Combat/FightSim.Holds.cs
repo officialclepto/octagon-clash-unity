@@ -4,7 +4,7 @@ namespace TBC.Octagon
 {
     /// <summary>Build 008: one side of a grip battle. A needle sweeps the gauge back and forth; a tap while it is over the gold cranks the hold
     /// (attacker) or peels it (defender), a tap off the gold slips and locks the taps out for a moment (no mashing). The fuller bar wins.</summary>
-    public sealed class GripGauge
+    public sealed partial class GripGauge
     {
         public float needle, dir = 1f, speed = 1.1f;   // 0..1, ping-pong
         public float gold = .5f, width = .17f;         // the gold window: its centre and width (0..1)
@@ -14,7 +14,7 @@ namespace TBC.Octagon
         public int last;                               // how the last tap went: +1 in the gold, -1 a slip
         public int taps, good;
         public bool InGold => Mathf.Abs(needle - gold) <= width * .5f;
-        public GripGauge Copy() => (GripGauge)MemberwiseClone();
+        public GripGauge Copy() { var c = (GripGauge)MemberwiseClone(); c.path = (int[])path.Clone(); return c; }
     }
 
     /// <summary>Build 008: a hold that is on: who has it, the two gauges, how long it has lasted, and the ground position it went on from
@@ -180,6 +180,7 @@ namespace TBC.Octagon
             }
             SetupGauges(hs, att, def);
             LessonGauge(hs);
+            SetupStyle(hs); // Build 018: the player's battle (the needle, the roll, the trace or the squeeze)
             hitstopTicks = Mathf.Max(hitstopTicks, 3);
             Emit(FightEventType.SubAttempt, att.index, def.index, text: HoldName(named) + "!");
         }
@@ -222,6 +223,7 @@ namespace TBC.Octagon
         void HoldInput(FighterState s, in FighterCommand c, FighterState o)
         {
             var hs = hold;
+            if (StyleInput(s, c, o, hs)) return; // Build 018: a battle that is not the needle
             bool press = c.AnyStrike || c.grapple || c.slip || c.switchStance || c.block && !blockPrev[s.index];
             if (!press || hs.tapAt >= 0f) return;
             var gg = hs.gauge[s.index];
@@ -270,6 +272,7 @@ namespace TBC.Octagon
             }
             foreach (var gg in hs.gauge)
             {
+                if (gg.style != SubStyle.Needle) continue; // Build 018: the other battles keep their own clocks (StyleInput)
                 gg.since += Dt; gg.lockout = Mathf.Max(0f, gg.lockout - Dt);
                 gg.needle += gg.dir * gg.speed * Dt;
                 if (gg.needle > 1f) { gg.needle = 2f - gg.needle; gg.dir = -1f; }
@@ -379,6 +382,7 @@ namespace TBC.Octagon
             att.subCooldown = SubCooldown;
             att.stamina = Mathf.Max(0f, att.stamina - 15f);
             Emit(FightEventType.SubEscape, def.index, att.index, text: (survived ? "SURVIVED THE " : "ESCAPED THE ") + HoldName(hs.Named));
+            SchoolEscaped(hs); // Build 018
             switch (hs.hold)
             {
                 case SubHold.Guillotine:
@@ -420,6 +424,7 @@ namespace TBC.Octagon
             ClearHold(att); ClearHold(def);
             att.subCooldown = 2f;
             LessonTapped(hs);
+            SchoolTapped(hs); // Build 018
             if (hs.standing)
             {
                 SetMode(att, FighterMode.Blockstun, .25f); SetMode(def, FighterMode.Blockstun, .45f);
@@ -517,17 +522,26 @@ namespace TBC.Octagon
             }
             bool attTop = h == SubHold.Armbar || h == SubHold.RearNaked || h == SubHold.ArmTriangle || h == SubHold.Americana;
             var top = attTop ? a : d; var bot = attTop ? d : a;
+            PlaceOnMat(top, bot, h == SubHold.Armbar ? GroundPosition.Mount : h == SubHold.RearNaked ? GroundPosition.Back
+                       : h == SubHold.ArmTriangle || h == SubHold.Americana ? GroundPosition.SideControl : GroundPosition.Guard);
+            StartHold(a, d, h, true);
+        }
+
+        /// <summary>The pair straight onto the mat in this position, no takedown to watch (tests; Build 018: Ground School's set-ups).</summary>
+        void PlaceOnMat(FighterState top, FighterState bot, GroundPosition p)
+        {
+            ground = null; clinch = null;
             StartTakedown(top, bot, false, 0f, false, null);
             var g = ground;
             g.driven = false;
-            g.position = h == SubHold.Armbar ? GroundPosition.Mount : h == SubHold.RearNaked ? GroundPosition.Back
-                       : h == SubHold.ArmTriangle || h == SubHold.Americana ? GroundPosition.SideControl : GroundPosition.Guard;
+            g.position = p; g.was = p; g.posTime = -1f; g.turnAway = -1f; g.escape = 0f;
+            if (p == GroundPosition.Back) g.backTime = g.timer;
             if (g.position == GroundPosition.SideControl) g.side = RoomySide(g);
             SetMode(top, FighterMode.Ground); SetMode(bot, FighterMode.Ground);
+            top.role = GrappleRole.Top; bot.role = GrappleRole.Bottom;
             bot.pos = g.mid + g.axis * .30f;
             top.pos = TopSpot(g, bot.pos, g.position);
             if (g.position == GroundPosition.SideControl) { var faces = TopFacing(g, g.position); top.yaw = Mathf.Atan2(faces.x, faces.z); bot.yaw = Mathf.Atan2(-g.axis.x, -g.axis.z); }
-            StartHold(a, d, h, true);
         }
 
         /// <summary>Tests (the robot): the hold of the position the pair is in now, where they are, as SUB would start it.</summary>

@@ -97,6 +97,7 @@ namespace TBC.Octagon
                 stick += t.stick;
                 c.block |= t.block; c.level |= t.level;
                 c.jab |= t.jab; c.cross |= t.cross; c.hook |= t.hook; c.uppercut |= t.uppercut;
+                if (t.flick != 0) c.flick = t.flick; // Build 018
                 c.jabHeld |= t.jabHeld; c.crossHeld |= t.crossHeld; c.hookHeld |= t.hookHeld; c.uppercutHeld |= t.uppercutHeld;
                 c.kick |= t.kick; c.lowKick |= t.lowKick; c.grapple |= t.grapple;
                 // a slip flicked on the button (sway pad) picks its own side; a tap slips toward the stick (or the lead side)

@@ -15,6 +15,7 @@ namespace TBC.Octagon
         Btn pQuality, pSound, pControls, pLayout, pPhoto; // Build 016: PHOTO MODE
         RectTransform pausePanel;
         Text pauseTitle, pauseHelpTitle, pauseHelp;
+        Btn pPage; int pausePage; // Build 018: HOW TO FIGHT, then the MOVES pages
 
         void BuildPause()
         {
@@ -47,6 +48,8 @@ namespace TBC.Octagon
             // as large as the panel allows: a narrow tablet gets smaller letters instead of losing the last lines
             pauseHelp.resizeTextForBestFit = true; pauseHelp.resizeTextMinSize = 13; pauseHelp.resizeTextMaxSize = 26;
             pauseHelp.verticalOverflow = VerticalWrapMode.Truncate;
+            pPage = MakeButton(pausePanel, "MOVES »", new Vector2(1, 1), new Vector2(-124, -34), new Vector2(220, 48), false, false, 19, menuButtons);
+            pPage.click = () => OnAction?.Invoke("pause-page");
             LayoutPause();
         }
 
@@ -77,13 +80,23 @@ namespace TBC.Octagon
         {
             pQuality.label.text = quality; pSound.label.text = muted ? "SOUND: OFF" : "SOUND: ON";
             pControls.label.text = "CONTROLS: " + SchemeLabel;
-            pauseHelpTitle.text = Device == PromptDevice.Touch ? "HOW TO FIGHT  ·  TOUCH" : Device == PromptDevice.Gamepad ? "HOW TO FIGHT  ·  GAMEPAD" : "HOW TO FIGHT  ·  KEYBOARD";
-            pauseHelp.text = FightHelp(Device, SchemeId, MyCombo);
+            pausePage = Mathf.Clamp(pausePage, 0, MovesPages);
+            if (pausePage == 0)
+            {
+                pauseHelpTitle.text = Device == PromptDevice.Touch ? "HOW TO FIGHT  ·  TOUCH" : Device == PromptDevice.Gamepad ? "HOW TO FIGHT  ·  GAMEPAD" : "HOW TO FIGHT  ·  KEYBOARD";
+                pauseHelp.text = FightHelp(Device, SchemeId, MyCombo, PlayerSubStyle);
+            }
+            else
+            {
+                pauseHelpTitle.text = "MOVES  ·  " + MovesTitles[pausePage - 1];
+                pauseHelp.text = MovesPage(pausePage - 1);
+            }
+            pPage.label.text = pausePage == 0 ? "MOVES »" : pausePage < MovesPages ? "NEXT »" : "HOW TO FIGHT »";
             LayoutPause();
         }
 
         /// <summary>How to fight, with the names of the controls on this device.</summary>
-        public static string FightHelp(PromptDevice device, string scheme, string combo = null)
+        public static string FightHelp(PromptDevice device, string scheme, string combo = null, SubStyle grip = SubStyle.Needle)
         {
             var s = new StringBuilder(1400);
             void P(string control, string what)
@@ -147,7 +160,79 @@ namespace TBC.Octagon
             string kick = device == PromptDevice.Touch ? "KICK" : device == PromptDevice.Gamepad ? "A" : "O", level = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
             string grabKey = device == PromptDevice.Touch ? "GRAB" : device == PromptDevice.Gamepad ? "D-PAD DOWN" : "G";
             P("SUB  (" + kick + ")", "On the mat " + kick + " goes for a hold: armbar from the mount, choke from the back, americana from side control (with " + level + ": arm-triangle), triangle off your back (with " + level + ": kimura). Half guard on top: arm-triangle (with " + level + ": Brabo). When his neck is there after a sprawl or in the clinch: guillotine (after a sprawl with " + level + ": D'Arce). If he turns away under your mount, " + grabKey + " takes his back. The TRAINING CAMP has a class for all seven."); // Build 012
-            P("GRIP BATTLE", "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips. Fill it first to make him tap, or to get out. A hold that fails costs you.");
+            P("GRIP BATTLE  ·  " + FightSim.SubStyleName(grip), GripHow(grip, device) + " Fill your bar first to make him tap, or to get out. A hold that fails costs you. Pick the battle in SETTINGS · SUBMIT."); // Build 018
+            return s.ToString();
+        }
+
+        // ---- Build 018: the MOVES pages: every position, what it leads to and what to press, for the device and layout in use
+        const int MovesPages = 4;
+        static readonly string[] MovesTitles = { "ON TOP", "UNDERNEATH", "SUBMISSIONS", "GETTING THERE" };
+
+        public void NextPausePage() { pausePage = (pausePage + 1) % (MovesPages + 1); }
+        public void ResetPausePage() { pausePage = 0; }
+        public int DebugPausePage => pausePage;
+
+        static string GripHow(SubStyle grip, PromptDevice device)
+        {
+            bool touch = device == PromptDevice.Touch;
+            switch (grip)
+            {
+                case SubStyle.Roll: return (touch ? "Roll the stick" : device == PromptDevice.Gamepad ? "Roll the left stick" : "Roll round with W A S D") + " to move the marker round the ring and keep it in the gold arc as it drifts: while it is in, your bar fills.";
+                case SubStyle.Trace: return (touch ? "Swipe the arrows (the pad, or flick the stick)" : "Flick the stick or tap W A S D the way of each arrow") + ", in order. A clean, quick trace cranks hardest; a wrong one slips and starts the path again.";
+                case SubStyle.Pressure: return "Hold " + (touch ? "BLOCK" : device == PromptDevice.Gamepad ? "LT" : "SPACE") + " to squeeze and keep the pressure in the green band: too hard gasses you. Hit the punch button that lights up gold for a big jump.";
+                default: return "Tap any button as the needle crosses the gold: gold fills your bar, a miss slips.";
+            }
+        }
+
+        string MovesPage(int page)
+        {
+            var s = new StringBuilder(1200);
+            void P(string control, string what)
+            {
+                if (s.Length > 0) s.Append("\n<size=7>\n</size>");
+                s.Append("<color=#ffd27a>").Append(control).Append("</color>   ").Append(what);
+            }
+            bool touch = Device == PromptDevice.Touch, swipeOn = touch && SwipeScheme;
+            string grab = Key("grab"), kick = Key("kick"), level = Key("level"), slip = Key("slip"), block = Key("block"), low = Key("low");
+            string punch = swipeOn ? "THE PAD" : Key("punches"), elbow = swipeOn ? "SWIPE SIDE / DOWN" : Key("elbows");
+            switch (page)
+            {
+                case 0:
+                    P("GUARD", "He has his legs round you. " + grab + ": pass to HALF GUARD. " + punch + ": punch, " + elbow + ": elbow. " + slip + ": stand up.");
+                    P("HALF GUARD", grab + ": pass to SIDE CONTROL. " + kick + ": ARM-TRIANGLE (with " + level + ": BRABO). " + slip + ": stand up.");
+                    P("SIDE CONTROL", grab + ": pass to the MOUNT. " + kick + ": AMERICANA (with " + level + ": ARM-TRIANGLE). " + low + ": knee to the body.");
+                    P("FULL MOUNT", punch + " and " + elbow + " rain down. " + kick + ": ARMBAR. When he TURNS AWAY to escape, " + grab + " takes his BACK.");
+                    P("BACK TAKEN", kick + ": REAR-NAKED CHOKE. " + punch + ": punches. " + slip + ": stand up.");
+                    P("UP THE FENCE", "He walks up the cage. " + grab + ": drag him back down (from halfway up with " + level + ": take the back).");
+                    P("FINISH HIM", "He is down from a punch: " + punch + " or " + grab + " jumps on him. Unanswered shots and the referee stops it.");
+                    break;
+                case 1:
+                    P("COVER", "Hold " + (swipeOn ? "the pad" : block) + ": his shots hurt far less and the referee lets it go on.");
+                    P("GUARD", kick + ": TRIANGLE (with " + level + ": KIMURA). " + grab + ": SWEEP when he is tired. " + punch + ": punches up. Stick back: scoot to the fence and walk up it.");
+                    P("HALF GUARD", kick + ": KIMURA. " + grab + ": SWEEP. " + slip + ": work back to guard.");
+                    P("SIDE CONTROL", grab + ": frame and SHRIMP out. " + slip + ": escape a little at a time.");
+                    P("MOUNTED", slip + ": bridge and escape (halfway out you turn away: he can take your back). " + grab + ": BRIDGE AND ROLL.");
+                    P("BACK TAKEN", grab + ": turn in hard. " + slip + ": escape. Cover the neck with " + (swipeOn ? "the pad" : block) + ".");
+                    P("A HOLD ON YOU", "Fight it with your grip battle (" + FightSim.SubStyleName(PlayerSubStyle) + "): fill the ESCAPE bar before he fills his, or last the five seconds.");
+                    break;
+                case 2:
+                    P("SUB  (" + kick + ")", "The hold comes from where you are. The " + kick + " button glows gold when one is there.");
+                    P("FULL MOUNT", "ARMBAR.");
+                    P("BACK TAKEN", "REAR-NAKED CHOKE.");
+                    P("SIDE CONTROL", "AMERICANA; with " + level + ": ARM-TRIANGLE.");
+                    P("HALF GUARD", "On top: ARM-TRIANGLE; with " + level + ": BRABO. Underneath: KIMURA.");
+                    P("GUARD", "Underneath: TRIANGLE; with " + level + ": KIMURA.");
+                    P("STANDING", "His neck is there (he shot, or ducked in the clinch): GUILLOTINE; after a sprawl with " + level + ": D'ARCE.");
+                    P("GRIP BATTLE  ·  " + FightSim.SubStyleName(PlayerSubStyle), GripHow(PlayerSubStyle, Device));
+                    break;
+                default:
+                    P("CLINCH", grab + " up close. In the clinch: " + grab + " trips him to the mat, " + kick + " knees, " + slip + " lets go.");
+                    P("DOUBLE LEG", (touch ? "Tap LEVEL, then GRAB" : level + " + " + grab) + " from a step or two away: he goes down, you land in his guard.");
+                    P("SPRAWL", grab + " as he shoots. His neck is there after it: GUILLOTINE.");
+                    P("ON THE FENCE", "Pin him: knees, lean in, " + (touch ? "LEVEL + TRIP" : level + " + " + grab) + " for the double leg against the cage.");
+                    P("GROUND SCHOOL", "The TRAINING CAMP has eight lessons that walk you through all of it, with a partner who goes along.");
+                    break;
+            }
             return s.ToString();
         }
 

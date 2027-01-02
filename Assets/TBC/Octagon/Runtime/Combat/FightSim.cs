@@ -6,7 +6,7 @@ namespace TBC.Octagon
 {
     public enum FightPhase { Intro, Fighting, RoundBreak, Over, Doctor } // Build 014: Doctor, the clock stopped for the ringside doctor
     public enum FightMethod { None, KO, TKO, Decision, Draw, Submission }
-    public enum TrainingDrill { None, Sparring, Defense, Pads, Grappling, Submissions } // Build 008: Grappling = the jiu-jitsu roll of the career camp; Build 009: Submissions = the class (FightSim.Lesson)
+    public enum TrainingDrill { None, Sparring, Defense, Pads, Grappling, Submissions, School } // Build 008: Grappling = the jiu-jitsu roll of the career camp; Build 009: Submissions = the class (FightSim.Lesson)
     public enum Difficulty { Easy, Normal, Hard }
 
     [Serializable]
@@ -21,6 +21,10 @@ namespace TBC.Octagon
         public bool koMode, standAndBang;
         public Difficulty difficulty = Difficulty.Normal;
         public int seed = 20261217;
+        /// <summary>Build 018: the player's grip battle (corner 0); the CPU always plays the needle.</summary>
+        public SubStyle subStyle = SubStyle.Needle;
+        /// <summary>Build 018: Ground School starts at this lesson (the first one not yet passed).</summary>
+        public int schoolFrom;
     }
 
     public sealed class FightResult
@@ -158,6 +162,7 @@ namespace TBC.Octagon
             Setup(f[1], 1, data.Fighter(config.fighterB));
             if (config.training && config.drill == TrainingDrill.Submissions) lesson = new SubLesson();
             StartRound(1);
+            if (config.training && config.drill == TrainingDrill.School) StartSchool(DebugSchoolStart >= 0 ? DebugSchoolStart : config.schoolFrom); // Build 018
         }
 
         void Setup(FighterState s, int index, FighterDef def)
@@ -435,6 +440,7 @@ namespace TBC.Octagon
             Step(f[0], ca, f[1]);
             Step(f[1], cb, f[0]);
             LessonStep();
+            SchoolStep(); // Build 018
             if (dragLeft > 0f) dragLeft -= Dt; // Build 012: the moment in which the one getting up can be dragged back down
 
             if (hold != null) HoldStep();
@@ -1632,6 +1638,7 @@ namespace TBC.Octagon
                 if (s.role == GrappleRole.Top) ground.lastStrike = ground.timer; // drives the top fighter's posture (poser)
                 else s.groundUnanswered = 0; // fighting back off the back answers the pound (the referee lets it go on)
                 if (!covering && o.role == GrappleRole.Bottom) { o.groundUnanswered++; o.groundUnansweredTimer = 4f; }
+                if (!covering) SchoolGroundHit(s); // Build 018
             }
             hitstopTicks = Mathf.Max(hitstopTicks, covering ? 2 : 4);
             Vector3 point = m.Level == StrikeLevel.Head ? CombatGeometry.HeadCenter(o) : o.pos + Vector3.up * 1.1f;

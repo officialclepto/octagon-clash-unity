@@ -15,6 +15,7 @@ namespace TBC.Octagon
         public bool jabHeld, crossHeld, hookHeld, uppercutHeld;     // Build 007: held punch buttons load power shots
         public int slipSide;                                        // Build 007: -1/+1 sway left/right, 2 pull back (0 = by stick)
         public int slipSteer;                                       // Build 007: a flick on SLIP steering the slip just started
+        public int flick;                                           // Build 018: a swipe's direction (1 up, 2 right, 3 down, 4 left)
         public bool tap, skipAll;                                   // Build 007 walkouts: a tap anywhere / the SKIP button
     }
 
@@ -217,8 +218,9 @@ namespace TBC.Octagon
             bLevel = MakeButton(touchRoot.transform, "LEVEL\nHEAD", br, new Vector2(-565, 110), new Vector2(98, 98), true, true, 15, fightButtons);
             bLevel.active = new Color(.30f, .65f, 1f, .95f); bBlock.active = new Color(.30f, .80f, .55f, .95f);
             // owner's touch icons (Babylon build) above each label
-            Icon(bBlock, "ic_block"); Icon(bJab, "ic_jab"); Icon(bCross, "ic_jab"); Icon(bHook, "ic_hook"); Icon(bUpper, "ic_upper");
-            Icon(bKick, "ic_kick"); Icon(bLow, "ic_kick"); Icon(bGrab, "ic_shoot"); Icon(bSlip, "ic_slip"); Icon(bLevel, "ic_special");
+            // Build 018: the HD icons from the owner's Gemini pack (Icons/HD), the Babylon ones where there is none
+            Icon(bBlock, "ic_block"); Icon(bJab, "ic_jab"); Icon(bCross, "ic_cross", "ic_jab"); Icon(bHook, "ic_hook"); Icon(bUpper, "ic_upper");
+            Icon(bKick, "ic_kick"); Icon(bLow, "ic_lowkick", "ic_kick"); Icon(bGrab, "ic_grab", "ic_shoot"); Icon(bSlip, "ic_slip"); Icon(bLevel, "ic_level", "ic_special");
             StyleTouchButtons();
             var stickSpr = Resources.Load<Sprite>("Octagon/UI/Icons/stick_base"); var knobSpr = Resources.Load<Sprite>("Octagon/UI/Icons/knob");
             stickBase = Img(touchRoot.transform, "Stick base", stickSpr != null ? new Color(1, 1, 1, .8f) : new Color(.08f, .10f, .14f, .55f), stickSpr != null ? stickSpr : circle).rectTransform;
@@ -298,6 +300,7 @@ namespace TBC.Octagon
             StyleTouch();
             BuildTouchLayout();
             BuildHold();
+            BuildMap(); // Build 018
             ShowScreen("title");
             UpdateSafeArea(true);
         }
@@ -371,9 +374,13 @@ namespace TBC.Octagon
             return b;
         }
 
-        void Icon(Btn b, string name)
+        /// <summary>Build 018: an icon by name, the HD one first (<paramref name="old"/>: the Babylon icon to use where there is no HD one).</summary>
+        public static Sprite IconSprite(string name, string old = null) =>
+            Resources.Load<Sprite>("Octagon/UI/Icons/HD/" + name) ?? Resources.Load<Sprite>("Octagon/UI/Icons/" + name) ?? (old != null ? Resources.Load<Sprite>("Octagon/UI/Icons/" + old) : null);
+
+        void Icon(Btn b, string name, string old = null)
         {
-            var spr = Resources.Load<Sprite>("Octagon/UI/Icons/" + name);
+            var spr = IconSprite(name, old);
             if (spr == null) return;
             var img = Img(b.rt, "Icon", new Color(1, 1, 1, .95f), spr);
             img.preserveAspect = true; b.icon = img;
@@ -783,6 +790,7 @@ namespace TBC.Octagon
             }
             SetContextLabels(sim);
             UpdateHold(sim, dt);
+            UpdateMap(sim, dt); // Build 018
             ClearOfHold();
             var me = sim.f[0];
             int opState = sim.f[1].mode == FighterMode.Shoot ? 1 : sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting ? 2
@@ -791,7 +799,8 @@ namespace TBC.Octagon
                      + (sim.SubFor(me, false, true) == SubHold.Guillotine && sim.ground == null && sim.clinch == null ? 100000 : 0) + (me.HoldAttacker ? 200000 : 0)
                      + (sim.ground != null && sim.ground.turnAway >= 0f ? 400000 : 0)
                      + (sim.phase != FightPhase.Fighting || sim.hold != null && sim.hold.tapAt >= 0f ? 800000 : 0)
-                     + (SubHint(sim) ? 1600000 : 0) + (me.mode == FighterMode.GetUp && sim.CanDrag(me) ? 3200000 : 0) + (int)sim.Cue(LevelOn) * 10000000;
+                     + (SubHint(sim) ? 1600000 : 0) + (me.mode == FighterMode.GetUp && sim.CanDrag(me) ? 3200000 : 0) + (int)sim.Cue(LevelOn) * 10000000
+                     + (sim.school != null ? 300000000 + sim.school.at * 1000 + sim.school.count * 100 + (sim.ground != null && sim.ground.turnAway >= 0f ? 50 : 0) + (sim.hold != null ? 1 + (int)sim.hold.gauge[0].style * 2 : 0) : 0);
             if (pk == promptKey) return;
             promptKey = pk;
             string prompt = HelpFor(sim);
@@ -815,6 +824,7 @@ namespace TBC.Octagon
             if (watching) return "";
             var me = sim.f[0];
             if (sim.lesson != null && !sim.lesson.Done && me.mode != FighterMode.Submission) return CueLine(sim, sim.Cue(LevelOn)); // Build 009: the submission class
+            if (sim.school != null && sim.lesson == null && me.mode != FighterMode.Submission) { string l = SchoolLine(sim); if (l.Length > 0) return l; } // Build 018
             bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount, top = me.role == GrappleRole.Top, control = me.role == GrappleRole.Dominant;
             bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting;
             // Build 008: holds
@@ -827,8 +837,7 @@ namespace TBC.Octagon
             bool dragNow = me.mode == FighterMode.GetUp && sim.CanDrag(me);
             if (me.mode == FighterMode.Submission)
                 // Build 008: after the tap and once the fight is over there is nothing more to do (the line stood under the result)
-                return sim.phase != FightPhase.Fighting || sim.hold == null || sim.hold.tapAt >= 0f ? "" : me.HoldAttacker ? (Device == PromptDevice.Touch ? "TAP ANY BUTTON AS THE NEEDLE CROSSES THE GOLD" : "TAP ANY KEY AS THE NEEDLE CROSSES THE GOLD")
-                                       : (Device == PromptDevice.Touch ? "TAP IN THE GOLD TO FIGHT OUT OF IT" : "TAP ANY KEY IN THE GOLD TO FIGHT OUT OF IT");
+                return sim.phase != FightPhase.Fighting || sim.hold == null || sim.hold.tapAt >= 0f ? "" : GripLine(sim.hold.gauge[0].style, me.HoldAttacker);
             if (Device == PromptDevice.Touch)
             {
                 // Build 009: the way to a submission step by step (the trip or the pass, then the hold): the owner could not find them

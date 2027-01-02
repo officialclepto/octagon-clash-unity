@@ -14,10 +14,11 @@ namespace TBC.Octagon
     {
         enum AppState { Menu, Walkout, Fight, Paused, PostFight, Replay, Results } // (Build 011's Sharing, waiting for iOS to record, went with Build 014's own clip)
 
-        static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU", "MODE: TRAINING · SUBMISSIONS" };
+        static readonly string[] ModeNames = { "MODE: FIGHT", "MODE: TRAINING · SPARRING", "MODE: TRAINING · DEFENSE DRILL", "MODE: TRAINING · PADS", "MODE: WATCH CPU vs CPU", "MODE: TRAINING · SUBMISSIONS", "MODE: TRAINING · GROUND SCHOOL" };
         const int ClassMode = 5; // Build 009: the submission class
+        const int SchoolMode = 6; // Build 018: Ground School
         /// <summary>The mode is one of the drills of the Training Camp.</summary>
-        bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode;
+        bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode || modeIdx == SchoolMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
         public const string BuildNumber = "017";
@@ -169,6 +170,7 @@ namespace TBC.Octagon
                 case 2: c.training = true; c.drill = TrainingDrill.Defense; break;
                 case 3: c.training = true; c.drill = TrainingDrill.Pads; break;
                 case ClassMode: c.training = true; c.drill = TrainingDrill.Submissions; break;
+                case SchoolMode: c.training = true; c.drill = TrainingDrill.School; c.schoolFrom = SchoolReached % GroundSchool.Count; break; // Build 018: where the player got to (after the last: from the start)
             }
             ChaseConfig(c); // Build 016: a daily challenge or a Grand Prix bout has rules of its own
             return c;
@@ -185,6 +187,7 @@ namespace TBC.Octagon
             look?.SetFinish(0);
             finishShot = replayDue = false; hud?.ClearWipe(); fightFx?.CutShow();
             faceOff = false; ResetOfficials(); voice?.Stop(); // Build 014
+            config.subStyle = hud != null && !cpuA ? hud.PlayerSubStyle : SubStyle.Needle; // Build 018: the player's grip battle (a CPU in the red corner plays the needle)
             Sim = new FightSim(Data, config);
             calfLanded = 0; photo = false; // Build 016
             for (int i = 0; i < 2; i++)
@@ -338,7 +341,7 @@ namespace TBC.Octagon
             string rounds = InCamp ? ModeNames[modeIdx].Replace("MODE: TRAINING · ", "DRILL: ") : titleFight ? "5 ROUNDS" : RoundOptions[roundIdx] + " ROUND" + (RoundOptions[roundIdx] > 1 ? "S" : "");
             hud.SetMain(p, c, mainFocus, settingsOpen, diff, "ROUNDS: " + RoundOptions[roundIdx], "QUALITY: " + quality.ToString().ToUpperInvariant(), muted,
                 "Octagon Clash · " + BuildLabel + " · Motor City MMA\n" + CrowdCredit, fightFx == null || fightFx.Blood, settingsRow,
-                "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode], RulesLabels[rulesIdx]);
+                "CONTROLS: " + hud.SchemeLabel, HapticsLabel, FpsLabels[fpsMode], RulesLabels[rulesIdx], hud.SubStyleLabel);
             hud.SetSelect(rosterDefs, roster, p, c, pickingOpp, ModeLine(), rounds, diff);
             RefreshChase(); // Build 016
             hud.SetVersus(p, c, titleFight ? TitleBout(p, c) : modeIdx == 4 ? "EXHIBITION" : InCamp ? "TRAINING CAMP" : "MAIN EVENT",
@@ -424,6 +427,10 @@ namespace TBC.Octagon
                 case "controls":
                     hud.NextScheme(); // all four layouts in turn (it used to flip between two, so the Strike Wheel was lost)
                     RefreshMenu(); RefreshPause(); break;
+                case "pause-page": hud.NextPausePage(); RefreshPause(); break; // Build 018: MOVES
+                case "substyle": // Build 018: the grip battle, AUTO (the layout's own) or any of the four
+                    hud.NextSubStyle();
+                    RefreshMenu(); RefreshPause(); break;
                 case "layout":
                     layoutReturn = state == AppState.Paused ? "pause" : "main";
                     hud.ShowScreen("layout"); break;
@@ -449,7 +456,7 @@ namespace TBC.Octagon
                 case "career": OpenCareer(); break;
                 case "fightnight": titleFight = false; modeIdx = 0; EnterFrontEnd("select"); break;
                 case "titlefight": titleFight = true; modeIdx = 0; EnterFrontEnd("select"); break;
-                case "training": titleFight = false; modeIdx = hud.KnowsHolds ? 1 : ClassMode; EnterFrontEnd("select"); break; // Build 009: first the class, for who has never put on a hold
+                case "training": titleFight = false; modeIdx = hud.KnowsHolds ? 1 : SchoolMode; EnterFrontEnd("select"); break; // Build 009: first the class, for who has never put on a hold (Build 018: Ground School, which has the class in it)
                 case "watch": titleFight = false; modeIdx = 4; EnterFrontEnd("select"); break;
                 case "firstnight": StartFirstNight(); break; // Build 016: the tutorial
                 case "settings": settingsOpen = !settingsOpen; chaseOpen = false; settingsRow = 0; RefreshMenu(); break;
@@ -473,7 +480,7 @@ namespace TBC.Octagon
                 case "mode": modeIdx = (modeIdx + 1) % ModeNames.Length; RefreshMenu(); break;
                 case "difficulty": difficulty = (Difficulty)(((int)difficulty + 1) % 3); RefreshMenu(); break;
                 case "rounds":
-                    if (fe == "select" && InCamp) modeIdx = modeIdx == ClassMode ? 1 : modeIdx == 3 ? ClassMode : modeIdx + 1;
+                    if (fe == "select" && InCamp) modeIdx = modeIdx == SchoolMode ? 1 : modeIdx == ClassMode ? SchoolMode : modeIdx == 3 ? ClassMode : modeIdx + 1;
                     else if (!(fe == "select" && titleFight)) roundIdx = (roundIdx + 1) % RoundOptions.Length;
                     RefreshMenu(); break;
                 case "quality":
@@ -732,7 +739,7 @@ namespace TBC.Octagon
             hud.SetPause("QUALITY: " + quality.ToString().ToUpperInvariant(), muted);
         }
 
-        void PauseFight() { state = AppState.Paused; RefreshPause(); hud.ShowScreen("pause"); input.Clear(); }
+        void PauseFight() { state = AppState.Paused; hud.ResetPausePage(); RefreshPause(); hud.ShowScreen("pause"); input.Clear(); }
 
         // ------------------------------------------------------------ loop
         void Update()
@@ -1586,6 +1593,7 @@ namespace TBC.Octagon
         string TrainingTextThrottled(float dt)
         {
             trainingAge += dt;
+            KeepSchool(); // Build 018
             if (trainingAge >= .2f) { trainingAge = 0; trainingCache = firstNight && !firstNightFight ? FirstNightText() : careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText(); }
             return trainingCache;
         }
@@ -1604,9 +1612,45 @@ namespace TBC.Octagon
             return sb.ToString();
         }
 
+        // ---- Build 018: Ground School. How far the player got is kept (the next visit starts at the first lesson not yet passed).
+        const string SchoolKey = "octagon.school";
+        public static int SchoolReached { get => Mathf.Clamp(PlayerPrefs.GetInt(SchoolKey, 0), 0, GroundSchool.Count); set { PlayerPrefs.SetInt(SchoolKey, value); PlayerPrefs.Save(); } }
+        public static bool SchoolDone => SchoolReached >= GroundSchool.Count;
+        int schoolSaved = -1;
+
+        /// <summary>Once a frame in Ground School: a lesson passed is kept.</summary>
+        void KeepSchool()
+        {
+            var sc = Sim?.school;
+            if (sc == null || sc.at == schoolSaved) return;
+            schoolSaved = sc.at;
+            if (sc.at > SchoolReached) SchoolReached = sc.at;
+        }
+
+        /// <summary>The lessons beside the fight: the passed ones in green, the one in hand in gold with what to do and how far it has come.</summary>
+        string SchoolText()
+        {
+            var sc = Sim.school; var sb = new StringBuilder();
+            // short (the LEVEL button of the Strike Wheel stands below it): the lessons as a row of numbers, the one in hand by name with its goal
+            sb.Append("<b>GROUND SCHOOL</b>   ");
+            for (int k = 0; k < GroundSchool.Count; k++)
+                sb.Append(k < sc.at ? "<color=#7fe0a0>" : k == sc.at ? "<color=#ffd27a><b>" : "<color=#8d99ab>").Append(k + 1).Append(k == sc.at ? "</b></color> " : "</color> ");
+            sb.Length--; sb.Append('\n');
+            if (!sc.Done)
+            {
+                sb.Append("<color=#ffd27a><b>» ").Append(GroundSchool.Titles[sc.at]).Append("</b></color>\n").Append(GroundSchool.Goals[sc.at]);
+                if (sc.Needed > 1) sb.Append("\n<color=#ffd27a>").Append(Mathf.Min(sc.count, sc.Needed)).Append(" of ").Append(sc.Needed).Append("</color>");
+                if (sc.at == 3) sb.Append("   ").Append(Mathf.Min(10, (int)sc.timer)).Append(" s · ").Append(sc.strikes).Append(" shots");
+            }
+            else sb.Append("\nAll eight lessons. You can take a man down, pass, hold him there and make him tap.");
+            if (hud.Device == PromptDevice.Keyboard) sb.Append("\n\nR = start again · P = pause");
+            return sb.ToString();
+        }
+
         string TrainingText()
         {
             if (!Sim.config.training) return "";
+            if (Sim.school != null) return SchoolText(); // Build 018
             if (Sim.lesson != null) return LessonText();
             var s = Sim.f[0].stats;
             var sb = new StringBuilder();
@@ -1710,6 +1754,7 @@ namespace TBC.Octagon
             for (int i = 0; i < 2; i++) { prev[i].CopyFrom(Sim.f[i]); }
             acc = 0;
             if (StageOn) RenderStage(dt); else RenderWorld(dt, menuShot ? FightCamera.Shot.Menu : FightCamera.Shot.Broadcast, 0);
+            KeepSchool(); // Build 018
             if (state == AppState.Fight) hud.UpdateFight(Sim, dt, Sim.config.training, firstNight && !firstNightFight ? FirstNightText() : careerDrill ? (lessonIdx >= 0 ? LessonTrainingText() : CareerTrainingText()) : TrainingText());
             if (state == AppState.Menu) { feTimer += dt; hud.UpdateFrontEnd(dt); }
             if (state != AppState.Fight) hud.UpdateBroadcastOnly(dt);

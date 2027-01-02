@@ -33,6 +33,8 @@ namespace TBC.Octagon
         // Build 010: the level change before a shot (the CPU's tell, which a knee can answer). A player's LEVEL doesn't dip: on a phone it
         // is latched on for body shots
         public bool dip;
+        // Build 018: a swipe (1 up, 2 right, 3 down, 4 left; one tick, like an edge) for the TRACE grip battle
+        public int flick;
 
         public bool AnyStrike => jab || cross || hook || uppercut || kick || lowKick;
 
@@ -44,12 +46,13 @@ namespace TBC.Octagon
             grapple |= o.grapple; slip |= o.slip; switchStance |= o.switchStance;
             if (o.slip) slipSide = o.slipSide;
             if (o.slipSteer != 0) slipSteer = o.slipSteer;
+            if (o.flick != 0) flick = o.flick;
         }
 
         public void ClearEdges()
         {
             jab = cross = hook = uppercut = kick = lowKick = grapple = slip = switchStance = false;
-            slipSteer = 0;
+            slipSteer = 0; flick = 0;
         }
     }
 

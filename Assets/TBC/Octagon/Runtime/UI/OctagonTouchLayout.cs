@@ -94,6 +94,13 @@ namespace TBC.Octagon
         public TouchLayoutData Layout => layout;
         public string SchemeLabel => layout == null ? "STRIKE WHEEL" : SchemeName(layout.scheme);
         public string SchemeId => layout != null ? layout.scheme : "wheel";
+        // Build 018: the grip battle: -1 = AUTO (the one that goes with the layout), else a SubStyle
+        const string SubStyleKey = "octagon.substyle";
+        // (the tests in batch mode play the needle, as they always have, unless one of them picks a battle)
+        public int SubStylePick => Mathf.Clamp(PlayerPrefs.GetInt(SubStyleKey, Application.isBatchMode ? 0 : -1), -1, 3);
+        public SubStyle PlayerSubStyle => SubStylePick >= 0 ? (SubStyle)SubStylePick : FightSim.DefaultSubStyle(SchemeId);
+        public string SubStyleLabel => "SUBMIT: " + (SubStylePick < 0 ? "AUTO · " : "") + FightSim.SubStyleName(PlayerSubStyle);
+        public void NextSubStyle() { PlayerPrefs.SetInt(SubStyleKey, SubStylePick >= 3 ? -1 : SubStylePick + 1); PlayerPrefs.Save(); }
         RectTransform wheelPad;
         readonly Btn[] lPreset = new Btn[4];
         Btn lGrid, lHaptics;
@@ -602,6 +609,8 @@ namespace TBC.Octagon
                 case Gesture.Left: case Gesture.Right: t.hook = true; SwipeFeedback("HOOK", screenPos); break;
                 case Gesture.Down: t.uppercut = true; SwipeFeedback("UPPER", screenPos); break;
             }
+            // Build 018: the direction too, for the TRACE grip battle
+            if (g == Gesture.Up) t.flick = 1; else if (g == Gesture.Right) t.flick = 2; else if (g == Gesture.Down) t.flick = 3; else if (g == Gesture.Left) t.flick = 4;
         }
 
         void UpdateSwipe(ref TouchState t)
