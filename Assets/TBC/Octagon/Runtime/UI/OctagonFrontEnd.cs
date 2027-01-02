@@ -34,16 +34,22 @@ namespace TBC.Octagon
             "New here? The coach walks you through every move, then one real round",
             "A submission class, sparring, defence drill, pads",
             "Two CPUs fight while you watch",
-            "Difficulty, rounds, quality, sound, controls, haptics, frame rate"
+            "Difficulty, rounds, controls, haptics · volumes, screen shake, text size"
         };
         Text mainHint, featRed, featBlue, featInfo, buildLabel;
         Image featA, featB;
         GameObject settingsPanel;
         Btn sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules, sSubs;
-        Btn[] settingsRows;
+        Btn[] settingsRows, comfortRows;
+        Btn sMore;
         int settingsFocus = -1;
         /// <summary>Settings rows in navigation order (keyboard / gamepad focus index → action id).</summary>
-        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps", "rules", "substyle" }; // Build 018: the grip battle
+        public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps", "rules", "substyle", "settings-more" }; // Build 018: the grip battle; Build 019: the second page
+        /// <summary>Build 019: the second page, SOUND &amp; COMFORT.</summary>
+        public static readonly string[] ComfortIds = { "vol-music", "vol-hits", "vol-crowd", "vol-voice", "shake", "flashes", "textsize", "tips", "settings-more" };
+        /// <summary>Build 019: 0 = the game settings, 1 = SOUND &amp; COMFORT.</summary>
+        public int SettingsPage { get; set; }
+        public string[] CurrentSettingsIds => SettingsPage == 0 ? SettingsIds : ComfortIds;
 
         // select
         readonly List<Btn> tiles = new List<Btn>();
@@ -218,10 +224,10 @@ namespace TBC.Octagon
             mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
             Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
 
-            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -425), new Vector2(420, 590)).gameObject; // Build 018: eleven rows
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -425), new Vector2(420, 610)).gameObject; // Build 019: twelve rows
             var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
             var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
-            Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -84 - i * 46), new Vector2(360, 41), 21, action); // Build 010: ten rows
+            Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -84 - i * 43), new Vector2(360, 39), 20, action); // Build 019: twelve rows
             sDiff = Row("CPU", 0, "difficulty");
             sRounds = Row("ROUNDS", 1, "rounds");
             sQuality = Row("QUALITY", 2, "quality");
@@ -233,7 +239,18 @@ namespace TBC.Octagon
             sFps = Row("FRAME RATE", 8, "fps");
             sRules = Row("RULES", 9, "rules");
             sSubs = Row("SUBMISSIONS", 10, "substyle");
-            settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules, sSubs };
+            sMore = Row("SOUND & COMFORT  >>", 11, "settings-more");
+            sMore.idle = new Color(.32f, .05f, .08f, .92f); sMore.bg.color = sMore.idle;
+            settingsRows = new[] { sDiff, sRounds, sQuality, sSound, sBlood, sControls, sLayout, sHaptics, sFps, sRules, sSubs, sMore };
+            // Build 019: SOUND & COMFORT, the second page in the same panel
+            comfortRows = new Btn[ComfortIds.Length];
+            for (int i = 0; i < ComfortIds.Length; i++)
+            {
+                bool last = i == ComfortIds.Length - 1;
+                comfortRows[i] = Row(last ? "<<  BACK TO SETTINGS" : "", last ? 11 : i, ComfortIds[i]);
+                if (last) { comfortRows[i].idle = new Color(.32f, .05f, .08f, .92f); comfortRows[i].bg.color = comfortRows[i].idle; }
+                comfortRows[i].rt.gameObject.SetActive(false);
+            }
 
             // the next fight as a strip in the dark top corner: the two fighters in the cage stay in full view below it
             feat = Anchored(mainRoot.transform, "Featured fight", new Vector2(1, 1), new Vector2(-250, -99), new Vector2(440, 170));
@@ -379,7 +396,7 @@ namespace TBC.Octagon
                     if (mainItems[i].pointer == int.MinValue) mainItems[i].bg.color = i == mainFocus ? new Color(.62f, .08f, .12f, .95f) : mainItems[i].idle;
             if (screen == "main" && settingsPanel.activeSelf)
             {
-                var rows = settingsRows; // built once (no per-frame array)
+                var rows = SettingsPage == 0 ? settingsRows : comfortRows; // built once (no per-frame array)
                 for (int i = 0; i < rows.Length; i++)
                     if (rows[i].pointer == int.MinValue) rows[i].bg.color = i == settingsFocus ? new Color(.62f, .08f, .12f, .95f) : rows[i].idle;
             }
@@ -424,6 +441,17 @@ namespace TBC.Octagon
             string rules = "RULES: STANDARD", string subs = "SUBMISSIONS: AUTO")
         {
             sSubs.label.text = subs;
+            // Build 019: one page of the panel at a time
+            for (int i = 0; i < settingsRows.Length; i++) settingsRows[i].rt.gameObject.SetActive(SettingsPage == 0);
+            for (int i = 0; i < comfortRows.Length; i++) comfortRows[i].rt.gameObject.SetActive(SettingsPage == 1);
+            comfortRows[0].label.text = SoundMix.Label(SoundMix.Bus.Music);
+            comfortRows[1].label.text = SoundMix.Label(SoundMix.Bus.Hits);
+            comfortRows[2].label.text = SoundMix.Label(SoundMix.Bus.Crowd);
+            comfortRows[3].label.text = SoundMix.Label(SoundMix.Bus.Voice);
+            comfortRows[4].label.text = Comfort.ShakeLabel;
+            comfortRows[5].label.text = Comfort.FlashLabel;
+            comfortRows[6].label.text = Comfort.TextLabel;
+            comfortRows[7].label.text = Comfort.TipsLabel;
             sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps; sRules.label.text = rules;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;

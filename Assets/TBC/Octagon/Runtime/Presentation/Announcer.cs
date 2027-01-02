@@ -107,7 +107,7 @@ namespace TBC.Octagon
             if (clip == null || muted) return clip != null;
             queue.Clear();
             source.Stop();
-            source.clip = clip; source.volume = Volume; source.Play();
+            source.clip = clip; source.volume = Volume * SoundMix.Voice; source.Play();
             foreach (var n in then) { var c = Pick(n); if (c != null) queue.Enqueue(c); }
             return true;
         }
@@ -120,7 +120,7 @@ namespace TBC.Octagon
             var clip = Pick(id);
             if (clip == null || muted) return clip != null;
             if (Speaking) queue.Enqueue(clip);
-            else { source.clip = clip; source.volume = Volume; source.Play(); }
+            else { source.clip = clip; source.volume = Volume * SoundMix.Voice; source.Play(); }
             return true;
         }
 
@@ -133,7 +133,7 @@ namespace TBC.Octagon
         public void Update()
         {
             if (source == null || muted || source.isPlaying || queue.Count == 0) return;
-            source.clip = queue.Dequeue(); source.volume = Volume; source.Play();
+            source.clip = queue.Dequeue(); source.volume = Volume * SoundMix.Voice; source.Play();
         }
 
         /// <summary>A fighter's name (NAME_CLEPTO ...).</summary>

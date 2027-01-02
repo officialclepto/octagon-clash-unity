@@ -714,6 +714,8 @@ namespace TBC.Octagon
         {
             UpdateSwipeVisuals(dt);
             UpdateFightFeel(sim, dt);
+            UpdateDangerEdge(dt); // Build 019
+            UpdateCoachCard(dt); // Build 019: the corner coach
             for (int i = 0; i < 2; i++)
             {
                 var s = sim.f[i];
@@ -809,11 +811,11 @@ namespace TBC.Octagon
             if (prompt.Length == 0) return;
             // Build 009: as large as there is room for between the stick and the buttons (it was 1.3 mm high on the owner's phone); the lines for a keyboard are long
             bool classLine = sim.lesson != null && !sim.lesson.Done;
-            for (int size = Device != PromptDevice.Touch ? 21 : classLine ? 31 : 27; ; size -= 2)
+            for (int size = (Device != PromptDevice.Touch ? 21 : classLine ? 31 : 27) + (Comfort.LargeText ? 6 : 0); ; size -= 2) // Build 019: TEXT: LARGE
             {
                 promptT.fontSize = size;
                 promptBack.rectTransform.sizeDelta = new Vector2(Mathf.Min(1040f, promptT.preferredWidth + size * 2.1f), Mathf.Round(size * 1.8f));
-                if (PlaceHelpLine() || size <= 21) break;
+                if (PlaceHelpLine() || size <= (Comfort.LargeText ? 25 : 21)) break;
             }
         }
 

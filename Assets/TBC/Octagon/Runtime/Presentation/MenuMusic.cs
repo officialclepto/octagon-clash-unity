@@ -38,7 +38,7 @@ namespace TBC.Octagon
         public void Update(bool menu, float dt)
         {
             if (src.clip == null) return;
-            float target = menu && !Muted ? MenuVolume : 0f;
+            float target = menu && !Muted ? MenuVolume * SoundMix.Music : 0f; // Build 019: the MUSIC slider
             src.volume = Mathf.MoveTowards(src.volume, target, dt * (target > src.volume ? FadeIn : FadeOut));
             if (target > 0 && !Active)
             {

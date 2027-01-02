@@ -229,7 +229,7 @@ namespace TBC.Octagon
         /// <summary>Clean hit: chromatic and lens punch scaled by damage (0..1).</summary>
         public void Hit(float strength) { hit = Mathf.Max(hit, Mathf.Clamp01(strength)); }
         /// <summary>Knockdown / KO flash (exposure spike).</summary>
-        public void Flash(float amount) { flash = Mathf.Max(flash, amount); }
+        public void Flash(float amount) { flash = Mathf.Max(flash, amount * Comfort.FlashGain); } // Build 019: FLASHES: REDUCED
         /// <summary>Finish treatment: desaturate, heavier vignette, shallow focus (0 = off, 1 = full).</summary>
         public void SetFinish(float amount) { finishTarget = Mathf.Clamp01(amount); }
         /// <summary>Hard camera cut: no motion blur for two frames (the motion history spans the cut).</summary>
@@ -263,6 +263,7 @@ namespace TBC.Octagon
 
         /// <summary>Tests: how rocked the picture is now.</summary>
         public float RockedNow => rocked;
+        public float RockedTarget => rockedTarget; // Build 019: the warm-up lab
 
         /// <summary>Per frame. cinematic: intro, replay, menu and finish shots get shallow depth of field.</summary>
         /// <summary>aperture: the f-stop of the close-up shots (a low number melts everything but the face; the create-a-fighter

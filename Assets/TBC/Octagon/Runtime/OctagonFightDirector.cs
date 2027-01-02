@@ -113,6 +113,7 @@ namespace TBC.Octagon
                 PlayerPrefs.GetInt(QualityKey, -1), PlayerPrefs.GetInt("octagon.quality", -1));
             if (Application.isMobilePlatform) PhoneProfile(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset);
             muted = PlayerPrefs.GetInt("octagon.muted", 0) == 1;
+            SoundMix.Load(); Comfort.Load(); // Build 019: the player's sound mix and comfort settings
             Haptics.Level = Mathf.Clamp(PlayerPrefs.GetInt("octagon.haptics", 2), 0, 2);
             fpsMode = Mathf.Clamp(PlayerPrefs.GetInt("octagon.fps", 0), 0, 3);
             rulesIdx = Mathf.Clamp(PlayerPrefs.GetInt("octagon.rules", 0), 0, RulesLabels.Length - 1);
@@ -145,6 +146,7 @@ namespace TBC.Octagon
             hud = new OctagonHud(transform) { ShowTouchControls = Application.isMobilePlatform };
             if (Application.isMobilePlatform) input.SetDevice(hud.Device = PromptDevice.Touch);
             hud.OnAction = OnHudAction;
+            hud.ApplyTextSize(); // Build 019
             debug = PlayerPrefs.GetInt("octagon.tester", 0) == 1; // Build 008: the tester overlay stays on until it is turned off
             hud.ShowTester(debug);
             ApplyQuality();
@@ -288,6 +290,7 @@ namespace TBC.Octagon
             state = AppState.Fight;
             hud.ShowScreen("fight");
             hud.ClearCallouts();
+            coach.Reset(); hud.CoachHide(); // Build 019
             fcam.Snap();
             string a = Sim.f[0].def.name, b = Sim.f[1].def.name;
             if (careerDrill) { hud.Announce((lessonIdx >= 0 ? "MOVE LESSON · " + MoveBook.All[lessonIdx].name : "CAREER CAMP · " + CareerData.Session(drillSession).name) + " · " + (int)DrillSeconds + " SECONDS"); return; }
@@ -459,7 +462,17 @@ namespace TBC.Octagon
                 case "training": titleFight = false; modeIdx = hud.KnowsHolds ? 1 : SchoolMode; EnterFrontEnd("select"); break; // Build 009: first the class, for who has never put on a hold (Build 018: Ground School, which has the class in it)
                 case "watch": titleFight = false; modeIdx = 4; EnterFrontEnd("select"); break;
                 case "firstnight": StartFirstNight(); break; // Build 016: the tutorial
-                case "settings": settingsOpen = !settingsOpen; chaseOpen = false; settingsRow = 0; RefreshMenu(); break;
+                case "settings": settingsOpen = !settingsOpen; chaseOpen = false; settingsRow = 0; hud.SettingsPage = 0; RefreshMenu(); break;
+                // Build 019: SOUND & COMFORT
+                case "settings-more": hud.SettingsPage = 1 - hud.SettingsPage; settingsRow = hud.SettingsPage == 1 ? 0 : OctagonHud.SettingsIds.Length - 1; RefreshMenu(); break;
+                case "vol-music": SoundMix.Next(SoundMix.Bus.Music); RefreshMenu(); break;
+                case "vol-hits": SoundMix.Next(SoundMix.Bus.Hits); sfx.Tap(0f); RefreshMenu(); break; // a sample at the new level
+                case "vol-crowd": SoundMix.Next(SoundMix.Bus.Crowd); RefreshMenu(); break;
+                case "vol-voice": SoundMix.Next(SoundMix.Bus.Voice); RefreshMenu(); break;
+                case "shake": Comfort.NextShake(); fcam.Shake(.08f); RefreshMenu(); break; // shows what it does
+                case "flashes": Comfort.ToggleFlashes(); RefreshMenu(); break;
+                case "textsize": Comfort.ToggleLargeText(); hud.ApplyTextSize(); RefreshMenu(); RefreshPause(); break;
+                case "tips": Comfort.ToggleTips(); if (Comfort.Tips) CornerCoach.ForgetAll(); RefreshMenu(); break; // Build 019: turned back on, the coach starts over
                 case "tester": // Build 008: five taps on the build line, at most a second apart
                     testerTaps = Time.unscaledTime - testerTapAt < 1f ? testerTaps + 1 : 1;
                     testerTapAt = Time.unscaledTime;
@@ -525,10 +538,11 @@ namespace TBC.Octagon
         /// <summary>Settings panel with keyboard / gamepad: up/down picks a row, confirm changes it, back closes the panel.</summary>
         void SettingsNav(int dy, bool confirm, bool back)
         {
-            int n = OctagonHud.SettingsIds.Length;
+            var ids = hud.CurrentSettingsIds; // Build 019: the page that shows
+            int n = ids.Length;
             if (dy != 0) { settingsRow = (settingsRow - (int)Mathf.Sign(dy) + n) % n; RefreshMenu(); }
-            if (confirm) OnHudAction(OctagonHud.SettingsIds[settingsRow]);
-            if (back) { settingsOpen = false; RefreshMenu(); }
+            if (confirm) OnHudAction(ids[settingsRow]);
+            if (back) { if (hud.SettingsPage == 1) { hud.SettingsPage = 0; settingsRow = 0; } else settingsOpen = false; RefreshMenu(); }
         }
 
         void FrontEndInput()
@@ -817,9 +831,11 @@ namespace TBC.Octagon
                     break;
             }
             FirstPicture();
+            WarmUpEffects(); // Build 019
             if (state == AppState.Menu || state == AppState.Results || state == AppState.Paused) hud.UpdateBroadcastOnly(dt); // letterbox / flash settle
             music.Update(state == AppState.Menu, dt);
             voice.Update();
+            SoundMix.UpdateDuck(voice.Speaking, dt); // Build 019: the room dips under the announcer
             UpdateCrowd(dt);
             fx.Update(dt, cam.transform);
             fightFx.Update(dt * (state == AppState.Replay ? replaySpeed : fxScale), cam);
@@ -930,6 +946,7 @@ namespace TBC.Octagon
             bool intro = Sim.phase == FightPhase.Intro, docShot = DoctorShotOn();
             RenderWorld(dt, intro ? FightCamera.Shot.Intro : docShot ? FightCamera.Shot.Doctor : FightCamera.Shot.Broadcast, intro ? 1.8f - Sim.phaseTimer : docShot ? DoctorShotTime() : 0);
             hud.UpdateFight(Sim, dt, Sim.config.training, Sim.config.training ? TrainingTextThrottled(dt) : "");
+            UpdateCoach(dt); // Build 019
             UpdateCardGirl(dt);
         }
 
@@ -1002,6 +1019,7 @@ namespace TBC.Octagon
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
             // Build 010: a player who is rocked sees it (a human in the red corner, in a fight that is on)
             look.Rocked(brainA == null && state == AppState.Fight && Sim.phase == FightPhase.Fighting && Sim.f[0].Alive ? Mathf.InverseLerp(55f, 100f, Sim.f[0].daze) : 0f);
+            UpdateDanger(dt); // Build 019: the heartbeat when close to being finished
             look.Update(dt, fcam.Focus, shot != FightCamera.Shot.Broadcast, shot == FightCamera.Shot.Finish ? 5.6f : 2.8f); // two people to keep sharp in a finish
             if (shot == FightCamera.Shot.Finish) WinnersLight(shotTime);
             UpdateSweat();
@@ -1014,6 +1032,20 @@ namespace TBC.Octagon
             views[1 - last].Render(view[1 - last], view[last], g, dt);
             views[last].Render(view[last], view[1 - last], g, dt);
             TapSlaps();
+            Footfalls(); // Build 019
+        }
+
+        readonly int[] stepsHeard = new int[2];
+        /// <summary>Build 019: each foot the footwork sets down is heard, soft, on the canvas (a step, not a stamp).</summary>
+        void Footfalls()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var rig = views[i]?.rig;
+                int n = rig != null ? rig.StepsTaken : 0;
+                if (n > stepsHeard[i] && n - stepsHeard[i] < 3 && sfx != null) sfx.Step(FightAudio.Pan(cam, view[i].pos));
+                stepsHeard[i] = n;
+            }
         }
 
         readonly int[] slapsHeard = new int[2];
@@ -1191,7 +1223,7 @@ namespace TBC.Octagon
             {
                 if (!attract) { sfx.OnEvent(e, FightAudio.Pan(cam, e.point)); crowd.OnEvent(e); NoteMoment(e); VoiceEvent(e); } // Build 014: the announcer
                 if (feel) Haptics.Play(Haptics.ForEvent(e.type, e.attacker, e.defender, e.damage, e.counter, 0, e.move));
-                if (!attract) { FirstNightEvent(e); CountChaseEvent(e); FenceEvent(e); } // Build 016: the tutorial ticks its steps off; calf kicks for a trophy; Build 017: the fence
+                if (!attract) { FirstNightEvent(e); CountChaseEvent(e); FenceEvent(e); if (CoachOn) coach.OnEvent(e); } // Build 016: the tutorial ticks its steps off; calf kicks for a trophy; Build 017: the fence
                 bool player = e.attacker == 0;
                 switch (e.type)
                 {
@@ -1896,6 +1928,7 @@ namespace TBC.Octagon
                     break;
             }
             voice.Update();
+            SoundMix.UpdateDuck(voice.Speaking, dt); // Build 019: the room dips under the announcer
             if (state == AppState.Results) hud.UpdateBroadcastOnly(dt);
             fx.Update(dt, cam.transform); fightFx.Update(dt * (state == AppState.Replay ? replaySpeed : fxScale), cam);
             arena.crowd.Render(dt, Sim != null ? (float)Sim.time : 0f);

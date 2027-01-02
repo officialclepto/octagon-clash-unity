@@ -1172,16 +1172,20 @@ namespace TBC.Octagon
         {
             try
             {
-                string path = SavePath, tmp = path + ".tmp";
+                string path = SavePath, tmp = path + ".tmp", bak = path + ".bak";
                 File.WriteAllText(tmp, JsonUtility.ToJson(S));
-                if (File.Exists(path)) File.Delete(path);
+                // Build 019: the last good save stays as a backup, so a file damaged later (the phone died while writing, a full disk)
+                // costs one fight at most instead of the career
+                if (File.Exists(path)) { if (Read(path) != null) File.Copy(path, bak, true); File.Delete(path); }
                 File.Move(tmp, path);
                 return true;
             }
             catch (Exception e) { Debug.LogWarning("Octagon career: save failed: " + e.Message); return false; }
         }
 
-        public static bool HasSave => File.Exists(SavePath);
+        public static bool HasSave => File.Exists(SavePath) || File.Exists(SavePath + ".tmp") || File.Exists(SavePath + ".bak");
+        /// <summary>Build 019: the last load came from the backup (or the half-written save) because the save itself was damaged.</summary>
+        public static bool LoadedFromBackup { get; private set; }
 
         /// <summary>Build 007: new hair or shorts for the fighter of a running career.</summary>
         public void SetLook(CareerCreateSpec s)
@@ -1198,15 +1202,29 @@ namespace TBC.Octagon
             try { if (File.Exists(PortraitPath)) File.Delete(PortraitPath); } catch (Exception) { }
         }
 
+        /// <summary>One save file read and checked, or null when it is missing, cut short or not a career.</summary>
+        static CareerSave Read(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var s = JsonUtility.FromJson<CareerSave>(File.ReadAllText(path));
+                return s == null || s.me == null || s.me.a == null || s.me.a.Length < 11 ? null : s;
+            }
+            catch (Exception) { return null; }
+        }
+
         public static CareerEngine Load()
         {
             try
             {
-                // Build 016: the game ended between the two steps of Save (the old save deleted, the new one not yet renamed)
-                string path = File.Exists(SavePath) ? SavePath : SavePath + ".tmp";
-                if (!File.Exists(path)) return null;
-                var s = JsonUtility.FromJson<CareerSave>(File.ReadAllText(path));
-                if (s == null || s.me == null || s.me.a == null || s.me.a.Length < 11) return null;
+                // Build 016: the game ended between the two steps of Save (the old save deleted, the new one not yet renamed).
+                // Build 019: a damaged save falls back to the half-written one, then to the backup of the last good save; the career is never
+                // treated as gone while one of them reads.
+                LoadedFromBackup = false;
+                var s = Read(SavePath);
+                if (s == null) { s = Read(SavePath + ".tmp") ?? Read(SavePath + ".bak"); LoadedFromBackup = s != null && File.Exists(SavePath); }
+                if (s == null) return null;
                 s.world ??= new List<CareerFighter>(); s.ranking ??= new List<string>(); s.house ??= new List<string>();
                 Migrate(s);
                 s.offers ??= new List<CareerOffer>(); s.seen ??= new List<string>(); s.news ??= new List<string>(); s.report ??= new List<string>();
@@ -1250,7 +1268,7 @@ namespace TBC.Octagon
 
         public static void DeleteSave()
         {
-            try { if (File.Exists(SavePath)) File.Delete(SavePath); if (File.Exists(SavePath + ".tmp")) File.Delete(SavePath + ".tmp"); } catch (Exception) { }
+            try { foreach (var f in new[] { SavePath, SavePath + ".tmp", SavePath + ".bak" }) if (File.Exists(f)) File.Delete(f); } catch (Exception) { } // Build 019: the backup too
             DeletePortrait();
         }
     }

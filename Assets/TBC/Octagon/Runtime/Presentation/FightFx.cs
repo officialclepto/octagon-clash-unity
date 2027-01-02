@@ -273,7 +273,7 @@ namespace TBC.Octagon
             excite = Mathf.MoveTowards(excite, 0, dt * .25f);
             // camera flashes: a trickle always, a storm on knockdowns
             float rate = (quality == QualityPreset.Performance ? 1.5f : 3f) + excite * excite * (quality == QualityPreset.Performance ? 25f : 60f);
-            flashAcc += rate * (1f + showK) * dt;
+            flashAcc += rate * (Comfort.ReduceFlashes ? .2f : 1f + showK) * dt; // Build 019: no camera-flash storm with FLASHES: REDUCED
             var ep = new ParticleSystem.EmitParams();
             while (flashAcc >= 1f)
             {

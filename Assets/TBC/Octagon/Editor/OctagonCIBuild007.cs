@@ -95,6 +95,7 @@ namespace TBC.Octagon.Editor
                     Labs016(dir, cam, rt, Want); // Build 016: the KO fall, FIRST NIGHT, fight IQ, the new moves, skin tones, challenges, photo mode, sound
                     Labs017(dir, cam, rt, Want); // Build 017: footwork, the cage
                     Labs018(dir, cam, rt, Want); // Build 018: finishing a downed fighter, Ground School
+                    Labs019(dir, cam, rt, Want); // Build 019: the overhaul
                     if (Want("crowd")) { CrowdCheck(dir); Lap("crowd"); } // Build 008
                     if (Want("tester")) { TesterCheck(dir, cam, rt); hudRef = null; Lap("tester"); } // Build 008
                     if (Want("grip")) { GripHud(dir, cam, rt); hudRef = null; Lap("grip hud"); } // Build 008 (the robot)

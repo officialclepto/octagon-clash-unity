@@ -292,7 +292,7 @@ namespace TBC.Octagon
         public void Letterbox(bool on, bool snap = false) { letterTarget = on ? 1f : 0f; if (snap) letterK = letterTarget; }
         /// <summary>The root canvas (editor captures switch it between overlay and camera space).</summary>
         public Canvas RootCanvas => canvas;
-        public void Flash(float amount) { flashA = Mathf.Max(flashA, Mathf.Clamp01(amount)); }
+        public void Flash(float amount) { flashA = Mathf.Max(flashA, Mathf.Clamp01(amount * Comfort.FlashGain)); } // Build 019: FLASHES: REDUCED
 
         public void RoundBanner(string text, string sub)
         {

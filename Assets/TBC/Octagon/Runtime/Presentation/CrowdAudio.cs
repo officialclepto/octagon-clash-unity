@@ -59,8 +59,8 @@ namespace TBC.Octagon
             heat = Mathf.MoveTowards(heat * Mathf.Exp(-dt / 7f), 0f, dt * .004f); // a big moment fades over several seconds, the way a room calms
             wait -= dt;
             bool on = live && !Muted;
-            float bedTo = on ? (paused ? .35f : 1f) * (Calm ? .6f : 1f) * (.42f + .40f * heat) * Level : 0f;
-            float chantTo = on && !paused && (hold || walkout) ? (hold ? .62f : .48f) * Level : 0f;
+            float bedTo = on ? (paused ? .35f : 1f) * (Calm ? .6f : 1f) * (.42f + .40f * heat) * Level * SoundMix.Crowd : 0f; // Build 019: the CROWD slider, under the announcer
+            float chantTo = on && !paused && (hold || walkout) ? (hold ? .62f : .48f) * Level * SoundMix.Crowd : 0f;
             Fade(bed, bedTo, dt * Level * .9f);
             Fade(chant, chantTo, dt * Level * (chantTo > chant.volume ? .55f : 1.1f));
             if (!on) foreach (var s in shots) if (s.isPlaying) { s.volume = Mathf.MoveTowards(s.volume, 0f, dt * Level * 2f); if (s.volume <= 0f) s.Stop(); }
@@ -116,7 +116,7 @@ namespace TBC.Octagon
         {
             if (Muted || c == null || (wait > 0f && !force)) return;
             var s = shots[nextShot]; nextShot = (nextShot + 1) % shots.Length;
-            s.Stop(); s.clip = c; s.volume = vol * (Calm ? .55f : 1f) * Level; s.pitch = .97f + Random.value * .06f; s.Play();
+            s.Stop(); s.clip = c; s.volume = vol * (Calm ? .55f : 1f) * Level * SoundMix.Crowd; s.pitch = .97f + Random.value * .06f; s.Play();
             wait = force ? 2.5f : 1.6f; // one reaction at a time: a flurry is one cheer, not five
         }
 

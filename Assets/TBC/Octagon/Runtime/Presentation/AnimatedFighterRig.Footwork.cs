@@ -71,7 +71,9 @@ namespace TBC.Octagon
             float speed = v.magnitude;
             Vector3 dir = speed > .05f ? v / speed : Vector3.zero;
             // short quick steps (a fighter's shuffle): the faster he goes, the quicker they come
-            float dur = Mathf.Clamp(.15f - speed * .025f, .095f, .15f);
+            // Build 019: from a standstill the first step is quick too: the body is already moving, and a slow first step left the planted leg at full
+            // stretch, dragging its foot 4 cm over the canvas (feet019)
+            float dur = speed > .05f ? Mathf.Clamp(.12f - speed * .02f, .095f, .12f) : .15f;
             Vector3 ahead = v * (dur * .6f); // where the stance will be when a step started now lands
             Vector3[] home = { StanceHome(0, ahead), StanceHome(1, ahead) };
             if (!planted)
@@ -89,7 +91,7 @@ namespace TBC.Octagon
 
             DbgClip = foot[0].position; DbgHome = home[0];
             float[] far = { CombatGeometry.Flat(plant[0] - home[0]).magnitude, CombatGeometry.Flat(plant[1] - home[1]).magnitude };
-            float go = (speed > .15f ? .05f : .10f) * sc;
+            float go = (speed > .05f ? .05f : .10f) * sc; // Build 019: a fighter who sets off steps at once (it waited for 10 cm below .15 m/s)
             settle = speed < .1f && !moving[0] && !moving[1] && Mathf.Max(far[0], far[1]) > .035f * sc ? settle + dt : 0f;
             // the foot on the side he moves to leads; the other one may follow once the first is most of the way there
             Vector3 mid = (home[0] + home[1]) * .5f;

@@ -47,7 +47,14 @@ namespace TBC.Octagon
         /// <summary>Where the shot is looking (depth-of-field focus).</summary>
         public Vector3 Focus => lastShot == Shot.Finish ? finishFocus : look;
 
-        public void Shake(float amount) { shake = Mathf.Max(shake, amount); }
+        /// <summary>Build 019: shake as trauma. A blow adds trauma by its strength (the old amounts .012 .. .12 m map to 0 .. 1); the camera moves
+        /// by trauma squared and the trauma drains at a steady rate, so a knockout rocks the picture and eases off while a parried jab barely
+        /// stirs it. SCREEN SHAKE in Settings scales it, to nothing when OFF.</summary>
+        public void Shake(float amount) { trauma = Mathf.Min(1f, Mathf.Max(trauma, amount / ShakeFull)); }
+        public const float ShakeFull = .12f, ShakeMax = .15f, TraumaDrain = 1.6f;
+        float trauma;
+        /// <summary>Tests: how far the camera is thrown now (m), before the comfort setting.</summary>
+        public float ShakeNow => trauma * trauma * ShakeMax;
         /// <summary>Build 017: the director says when a man is pinned on the fence; the low cage-side angle eases in and out.</summary>
         public bool CagePinned;
         float cageLow;
@@ -358,7 +365,8 @@ namespace TBC.Octagon
                 // opens at once as far as it takes for what the camera sees from where it really is; after that it closes slowly again
                 fovS = Mathf.Max(fovS, Mathf.Min(LensFor(pos, look, n), MaxFov + 8f));
             }
-            shake = Mathf.MoveTowards(shake, 0, dt * .5f);
+            trauma = Mathf.MoveTowards(trauma, 0, dt * TraumaDrain);
+            shake = ShakeNow * Comfort.ShakeGain;
             fovKick = Mathf.MoveTowards(fovKick, 0, dt * 18f);
             Vector3 jitter = shake > 0 ? new Vector3(Mathf.PerlinNoise(Time.time * 37f, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 41f) - .5f, 0) * shake : Vector3.zero;
             // operator sway: a hand-held broadcast camera is never perfectly still (tiny, slow, never in the menus)
@@ -368,7 +376,7 @@ namespace TBC.Octagon
             Vector3 aimDrift = new Vector3(Mathf.PerlinNoise(sway * .5f, 11f) - .5f, Mathf.PerlinNoise(13f, sway * .45f) - .5f, 0) * .03f * op;
             cam.transform.rotation = Quaternion.LookRotation(look + cam.transform.rotation * aimDrift - pos);
             cam.transform.position = pos + cam.transform.rotation * (jitter + drift);
-            cam.fieldOfView = fovS - fovKick;
+            cam.fieldOfView = fovS - fovKick * Comfort.ShakeGain; // Build 019: the lens punch is motion too
         }
 
         /// <summary>The main menu: the camera swings slowly to and fro on the front side of the cage, where the fighters stand in the light and the logo on
@@ -643,6 +651,10 @@ namespace TBC.Octagon
             recPunch = Takes(rec, "impactPunch_medium"); recHeavy = Takes(rec, "impactPunch_heavy"); recBody = Takes(rec, "impactSoft_heavy");
             recBlock = Takes(rec, "impactSoft_medium"); recSlap = Takes(rec, "impactGeneric_light");
             rattle = MakeRattle(); // Build 017
+            step = Make("step", .09f, (t, n) => Mathf.Exp(-t * 48f) * (.55f * n(rnd) * Mathf.Exp(-t * 20f) + .6f * Mathf.Sin(2 * Mathf.PI * 105f * t))); // Build 019
+            heart = Make("heart", .42f, (t, n) => // Build 019: made with the others, never in the middle of a fight
+                Mathf.Exp(-t * 30f) * Mathf.Sin(2 * Mathf.PI * 46f * t) +
+                (t > .17f ? .7f * Mathf.Exp(-(t - .17f) * 34f) * Mathf.Sin(2 * Mathf.PI * 40f * (t - .17f)) : 0f));
             bell = Make("bell", 1.8f, (t, n) => Mathf.Exp(-t * 2.2f) * (.55f * Mathf.Sin(2 * Mathf.PI * 880f * t) + .30f * Mathf.Sin(2 * Mathf.PI * 2420f * t) * Mathf.Exp(-t * 3f) + .18f * Mathf.Sin(2 * Mathf.PI * 4750f * t) * Mathf.Exp(-t * 6f)));
         }
 
@@ -672,6 +684,15 @@ namespace TBC.Octagon
                 }
             }
             return Store("rattle", data);
+        }
+
+        AudioClip heart, step;
+        /// <summary>Build 019: a bare foot set down on the canvas: a soft brush and a low touch, well under the hits.</summary>
+        public void Step(float pan) => Play(step, .16f, .9f + Random.value * .2f, pan);
+        /// <summary>Build 019: one heartbeat, lub-dub, low and soft: the danger warning when the player is close to being finished.</summary>
+        public void Heartbeat(float vol)
+        {
+            Play(heart, Mathf.Clamp01(vol), 1f);
         }
 
         /// <summary>Build 017: a body into the fence (vol by how hard).</summary>
@@ -704,7 +725,7 @@ namespace TBC.Octagon
         {
             if (Muted || c == null) return;
             var s = pool[next]; next = (next + 1) % pool.Length;
-            s.pitch = pitch * (.94f + Random.value * .12f); s.volume = vol * Master; s.clip = c; s.panStereo = Mathf.Clamp(pan, -.7f, .7f); s.Play();
+            s.pitch = pitch * (.94f + Random.value * .12f); s.volume = vol * Master * SoundMix.Hits; s.clip = c; s.panStereo = Mathf.Clamp(pan, -.7f, .7f); s.Play();
         }
 
         /// <summary>Build 007: a body lands on the canvas.</summary>
