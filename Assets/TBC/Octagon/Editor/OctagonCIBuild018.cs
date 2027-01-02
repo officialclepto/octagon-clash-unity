@@ -9,6 +9,14 @@ namespace TBC.Octagon.Editor
     {
         // ------------------------------------------------------------------ Build 018: finish him, Ground School
 
+        /// <summary>Batch: build the fighters and the animation library (the living idle from Art/Animations/Local in it), then the labs.</summary>
+        public static void BuildArtAndLabs018()
+        {
+            Debug.Log("Octagon art: " + OctagonArtPipeline.Build());
+            OctagonAnimLibrary.ClearCache();
+            RunLabs007();
+        }
+
         static void Labs018(OctagonFightDirector dir, Camera cam, RenderTexture rt, Func<string, bool> want)
         {
             if (want("finish018")) { Finish018(dir.Data); Lap("finish018"); }
@@ -16,6 +24,7 @@ namespace TBC.Octagon.Editor
             if (want("griphud018")) { GripHud018(dir, cam, rt); Lap("griphud018"); }
             if (want("school018")) { School018(dir.Data); Lap("school018"); }
             if (want("schoolhud018")) { SchoolHud018(dir, cam, rt); Lap("schoolhud018"); }
+            if (want("idle018")) { Idle018(dir, cam, rt); Lap("idle018"); }
         }
 
         /// <summary>A fight with the CPU (corner 1) just knocked down, the player standing <paramref name="dist"/> metres away.</summary>
@@ -365,6 +374,64 @@ namespace TBC.Octagon.Editor
                 hudRef = null; hud.ShowTouchControls = shown; hud.Device = device;
                 if (kept != int.MinValue) PlayerPrefs.SetInt(key, kept); else PlayerPrefs.DeleteKey(key);
                 dir.DebugFrontEnd("main", 0, 1);
+            }
+        }
+        // ---- the living idle, and the feet (the owner's Build 016 finding: "when I move character forward his legs just slide")
+
+        /// <summary>"-labMoves idle018": the stance loops on the living idle where the game has it (pictures of both stances), and a planted foot
+        /// stays put: walking forward and back, how far a foot on the mat moves while it carries weight, on Clepto and TP.</summary>
+        static void Idle018(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            int clepto = Array.FindIndex(dir.Data.fighters, f => f.id == "clepto"), tp = Array.FindIndex(dir.Data.fighters, f => f.id == "tp");
+            var lib = OctagonAnimLibrary.Load();
+            bool have = lib != null && lib.Clip(AnimatedFighterRig.LiveIdle) != null;
+            Info($"idle018: the game has the living idle: {have}");
+            foreach (bool live in new[] { true, false })
+            {
+                if (live && !have) continue;
+                AnimatedFighterRig.DebugNoLiveIdle = !live;
+                try
+                {
+                    dir.DebugStartFight(0, Mathf.Max(0, clepto), Mathf.Max(1, tp));
+                    foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
+                    Settle(dir, 2.2f);
+                    var v0 = dir.DebugView(0); var v1 = dir.DebugView(1);
+                    Info($"idle018: {(live ? "living idle" : "Build 017 stance")}: Clepto loops on {v0.rig?.StanceClipName}, TP on {v1.rig?.StanceClipName}");
+                    if (live) Check(v0.rig != null && v0.rig.StanceClipName == AnimatedFighterRig.LiveIdle, $"idle018: the stance loops on the living idle ({v0.rig?.StanceClipName})");
+                    for (int k = 0; k < 3; k++) { Drive(dir, 25, t => default, t => default); Shot(cam, rt, $"idle018_{(live ? "live" : "old")}_{k}"); }
+                    // the soles on the mat in the stance (as the Build 007 feet lab)
+                    float lowest = 9f, highest = -9f;
+                    for (int k = 0; k < 6; k++) { Drive(dir, 10, t => default, t => default); var (l, r) = Soles(v0); lowest = Mathf.Min(lowest, Mathf.Min(l, r)); highest = Mathf.Max(highest, Mathf.Max(l, r)); }
+                    Info($"idle018: {(live ? "living idle" : "Build 017 stance")}: soles {lowest * 100:0.0} to {highest * 100:0.0} cm over the mat");
+                    if (live) Check(lowest > -.025f && highest < .04f, $"idle018: in the living idle both feet stay on the mat ({lowest * 100:0.0} to {highest * 100:0.0} cm)");
+                    // walking: a foot that carries weight (the lower one, near the mat) does not slide
+                    foreach (var (name, go) in new[] { ("forward", new Vector2(0, PlayerInput.KeyWalk)), ("back", new Vector2(0, -PlayerInput.KeyWalk)) })
+                    {
+                        Settle(dir, 2.6f);
+                        Transform[] feet = { v0.Bone(HumanBodyBones.LeftFoot), v0.Bone(HumanBodyBones.RightFoot) };
+                        var was = new Vector3[2]; var planted = new bool[2]; var slide = new float[2]; float worst = 0f; int plants = 0;
+                        for (int t = 0; t < 150; t++)
+                        {
+                            Drive(dir, 1, _ => new FighterCommand { move = go }, _ => default);
+                            float floorY = Mathf.Min(feet[0].position.y, feet[1].position.y);
+                            for (int s = 0; s < 2; s++)
+                            {
+                                var p = feet[s].position;
+                                // a foot the footwork (Build 017) has planted: it is not in a step and stands on the mat
+                                bool down = v0.rig != null && !v0.rig.Stepping(s) && p.y < floorY + .03f;
+                                if (down && planted[s]) slide[s] += Vector2.Distance(new Vector2(p.x, p.z), new Vector2(was[s].x, was[s].z));
+                                if (!down && planted[s]) { worst = Mathf.Max(worst, slide[s]); plants++; slide[s] = 0f; }
+                                if (down && !planted[s]) slide[s] = 0f;
+                                planted[s] = down; was[s] = p;
+                            }
+                        }
+                        worst = Mathf.Max(worst, Mathf.Max(slide[0], slide[1]));
+                        float moved = Vector3.Distance(dir.Sim.f[0].pos, new Vector3(-1.3f, 0, .3f));
+                        Info($"idle018: {(live ? "living idle" : "Build 017 stance")}: walking {name} {moved:0.00} m in 2.5 s: the planted foot slides at most {worst * 100:0.0} cm ({plants} steps)");
+                        if (live || !have) Check(worst < .08f, $"idle018: walking {name}, a planted foot slides at most {worst * 100:0.0} cm (under 8)");
+                    }
+                }
+                finally { AnimatedFighterRig.DebugNoLiveIdle = false; }
             }
         }
     }

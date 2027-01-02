@@ -193,6 +193,18 @@ MonoBehaviour:
     reach: 0
     leftLead: 1
     groundPace: -0.000004420829
+  - name: Fight_Idle_Live
+    clip: {fileID: -7861511711975268448, guid: 4f01f31db962d1d4f91da7bf727f32eb, type: 3}
+    mirror: {fileID: -6827676362844278512, guid: 4f01f31db962d1d4f91da7bf727f32eb, type: 3}
+    length: 2.0333335
+    loop: 1
+    effector: 3
+    start: 0.083333336
+    impact: 0.46666667
+    end: 0.95
+    reach: 0.49736547
+    leftLead: 1
+    groundPace: -2.420833e-10
   - name: Flying_Knee
     clip: {fileID: -623603649343465320, guid: b048768976186b743bae80a53ccec6fb, type: 3}
     mirror: {fileID: -1609281748187839663, guid: b048768976186b743bae80a53ccec6fb, type: 3}
@@ -792,4 +804,4 @@ MonoBehaviour:
     prefab: {fileID: 1067277492474384484, guid: 34ef87e9f5acb874bb3850b462c4e3e2, type: 3}
     height: 1.7999732
   belt: {fileID: 7914147974551736783, guid: ab551fb6aea639c4287b5e2e01cb2a6b, type: 3}
-  buildNote: "Built 2026-12-22 22:27 \xB7 15 fighters \xB7 61 clips"
+  buildNote: "Built 2027-01-01 19:53 \xB7 15 fighters \xB7 62 clips"

@@ -233,6 +233,12 @@ namespace TBC.Octagon
         Sole soleL, soleR;
         /// <summary>How far the soles of this body are under the mat in the stance clip (the clips were made on another skeleton).</summary>
         public float StanceSink { get; private set; }
+        /// <summary>Build 018: the upper chest and the collarbones as the Build 017 stance holds them. The code poses (clinch, mat) don't set those
+        /// bones, so the living idle's shrug stayed under them (a man on his back in the guard lay 3.7 cm off the mat on his shoulder blades),
+        /// standing, the living idle keeps its own (taking half of it out left a blocked head kick 5.4 cm off the arm).</summary>
+        Transform[] shrugBones = System.Array.Empty<Transform>();
+        Quaternion[] oldShrug = System.Array.Empty<Quaternion>(), oldShrugM = System.Array.Empty<Quaternion>();
+        public const float ShrugKeep = 1f;
         /// <summary>Build 015: the same for the clips that play on their own with straight legs: the walk, the stand and the owner's idles. Lifted
         /// as far as the bent-legged stance, their legs couldn't reach back down, and the feet floated over the mat (the idles 2 to 5 cm on the
         /// rebuilt Clepto and TP, the new walk up to 4.9 cm on four bodies, on which it stands a little high by itself and comes down).</summary>
@@ -279,6 +285,25 @@ namespace TBC.Octagon
                 under.Sort();
                 clipSink[info.name] = Mathf.Clamp(under[under.Count / 2], -.05f, .07f);
             }
+            // Build 018: the collarbones of the Build 017 stance, both ways round (see shrugBones)
+            var old = locoInfo[0] != null && locoInfo[0].name == LiveIdle ? lib.Clip("Mma_Idle") : null;
+            if (old != null && actIndex.TryGetValue((old.name, false), out int ko))
+            {
+                for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, i == ko ? 1f : 0f);
+                actP[ko].SetTime(0); graph.Evaluate(0);
+                var sb = new List<Transform>();
+                foreach (var hb in new[] { HumanBodyBones.UpperChest, HumanBodyBones.LeftShoulder, HumanBodyBones.RightShoulder })
+                { var bt = animator.GetBoneTransform(hb); if (bt != null) sb.Add(bt); }
+                shrugBones = sb.ToArray(); oldShrug = new Quaternion[shrugBones.Length];
+                for (int i = 0; i < shrugBones.Length; i++) oldShrug[i] = shrugBones[i].localRotation;
+                oldShrugM = (Quaternion[])oldShrug.Clone();
+                if (actIndex.TryGetValue((old.name, true), out int km))
+                {
+                    for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, i == km ? 1f : 0f);
+                    actP[km].SetTime(0); graph.Evaluate(0);
+                    for (int i = 0; i < shrugBones.Length; i++) oldShrugM[i] = shrugBones[i].localRotation;
+                }
+            }
             for (int i = 0; i < act.GetInputCount(); i++) act.SetInputWeight(i, 0f);
             top.SetInputWeight(0, 1); top.SetInputWeight(1, 0);
             for (int i = 0; i < bones.Length; i++) { bones[i].localPosition = at[i]; bones[i].localRotation = turn[i]; }
@@ -323,6 +348,11 @@ namespace TBC.Octagon
         // ------------------------------------------------------------------ graph
         // Mma_Idle keeps both hands near the chin; Fight_Idle (fallback) holds a long, extended lead hand
         static readonly string[] LocoNames = { "Mma_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right" };
+        public const string LiveIdle = "Fight_Idle_Live";
+        /// <summary>Tests: leave the living idle out (the Build 017 stance), to compare.</summary>
+        public static bool DebugNoLiveIdle;
+        /// <summary>Tests: the clip the stance loops on.</summary>
+        public string StanceClipName => locoInfo[0] != null ? locoInfo[0].name : "";
         static readonly HashSet<string> NotActions = new HashSet<string> { "Step_Forward", "Step_Backward", "Step_Left", "Step_Right", "Walking", "Walking_Backwards" };
 
         bool BuildGraph()
@@ -334,7 +364,8 @@ namespace TBC.Octagon
             loco = AnimationMixerPlayable.Create(graph, 10);
             for (int i = 0; i < 5; i++)
             {
-                locoInfo[i] = lib.Clip(LocoNames[i]) ?? lib.Clip("Fight_Idle");
+                // Build 018: the living fight idle (the owner's Cascadeur take: breathing, the weight moving, the feet alive) where the game has it
+                locoInfo[i] = (i == 0 && !DebugNoLiveIdle ? lib.Clip(LiveIdle) : null) ?? lib.Clip(LocoNames[i]) ?? lib.Clip("Fight_Idle");
                 if (locoInfo[i] == null) { Note = "animation library has no Fight_Idle"; return false; }
                 for (int m = 0; m < 2; m++)
                 {
@@ -785,6 +816,11 @@ namespace TBC.Octagon
 
             // ---- procedural blend (clinch, ground, sprawl)
             procW = Mathf.MoveTowards(procW, wantProc, dt / .18f);
+            if (shrugBones.Length > 0)
+            {
+                float back = Mathf.Lerp(1f - ShrugKeep, 1f, procW);
+                for (int i = 0; i < shrugBones.Length; i++) shrugBones[i].localRotation = Quaternion.Slerp(shrugBones[i].localRotation, Quaternion.Slerp(oldShrug[i], oldShrugM[i], mirrorBlend), back);
+            }
             if (procW > .001f && proc != null)
             {
                 for (int i = 0; i < blendBones.Length; i++) savedRot[i] = blendBones[i].localRotation;

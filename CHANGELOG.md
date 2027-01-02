@@ -1,4 +1,37 @@
 # Changes
+## Build 018 — Finish Him 0.18.0 (preview branch `build-018/finish-and-ground-school`, from Build 017 `48e63bd`)
+The owner's Build 017 finding (nothing to do when the other man drops to a knee), a real tutorial for the ground, a different submission battle for each control style, the HD icons from the owner's Gemini pack and the living fight idle from Cascadeur. The plan is in `Builds/Plans/Build-018-plan.md`, the design in `Builds/Plans/Ground-School-and-Submissions.md`. No new packages.
+
+### Finish a fighter who is down (`Combat/FightSim.Finish.cs`)
+- A knockdown calls **HE'S DOWN! PUNCH OR GRAB TO FINISH HIM!** and the punch and GRAB buttons glow gold while he is in reach.
+- A **punch** at a downed fighter in reach now jumps on him, as GRAB does.
+- **Referee stoppage:** for 8 s after the pounce, 6 unanswered shots on the mat and the referee stops it (TKO). Covering up stops the count.
+
+### Submissions: a battle for each control style (`Combat/FightSim.SubStyles.cs`, `UI/OctagonHudHold.cs`)
+- **ROLL & LOCK** (Strike Wheel): roll the stick and keep the marker in the gold arc, which drifts and turns.
+- **TIMING NEEDLE** (Pro Arc): as before, tap when the needle crosses the gold.
+- **TRACE THE GRIP** (Swipe Pad): swipe the arrows in order; each path done is one arrow longer; a wrong swipe costs grip.
+- **GRIP PRESSURE** (Diamond): hold BLOCK to keep the pressure in the green band and hit the button that lights up; too hard drains stamina.
+- Escapes use the same battle from the bottom. **Settings › SUBMISSIONS** picks AUTO (the layout's own) or any of the four. The CPU plays the needle.
+
+### Ground School (`Combat/FightSim.School.cs`, Training Camp)
+- Eight lessons: getting there, the map, passing, staying on top, taking the back, submissions, bottom game, graduation. A partner who goes along with each lesson (bridges in the mount, puts easy holds on you in the bottom lesson), a short lesson panel, a line for each step, and progress kept. Opening Training before you know the holds starts here.
+- **The position map** on the right of the screen while on the mat: BACK, MOUNT, SIDE, HALF GUARD, GUARD, with where you are lit (gold on top, red underneath) and the next rung with its button.
+- **MOVES pages** in the pause menu: on top, underneath, submissions, getting there.
+
+### Looks
+- **HD icons:** the 15 button icons cut from the owner's Gemini HD pack (`Builds/UI-Pack-Gemini-HD`, owner-supplied art) into `Resources/Octagon/UI/Icons/HD` (256 px, in LFS). The old icons stay as the fallback.
+- **The living fight idle:** the stance now loops on the owner's Cascadeur take `Fight_Idle_Live` (breathing, the weight moving), mirrored for southpaws. It is owner art, kept out of git in `Art/Animations/Local/` (copied from `Builds/Cascadeur/2-Exports/clips`); without it the game uses the Build 017 stance.
+
+### Fixes
+- **The knockout thud** (failing since Build 016): a knocked-out body that came to rest on an arm or against the fence lay above the 24 cm the landing waited for, and the mat sounded late or never. It also lands now when the fall stops near the mat (`Presentation/KoRagdoll.cs`).
+- **Feet:** measured in the new `idle018` lab; with the Build 017 footwork a planted foot moves at most 3.9 cm a step walking forward and 0.2 cm walking back.
+- **The glove in TP's shoulder** (failing since Build 015) and **the head kick in it:** the body model the fists and shins stop on had no trapezius above the shoulder joints, and the living idle raises the shoulders more. It has one now (`Presentation/AnimatedFighterRig.Kicks.cs`): the cross goes at most 4.7 cm in (it was 6.8), and the kicks stop on it.
+- **The living idle under the ground poses:** the clinch and mat poses don't set the collarbones, so the idle's shrug stayed under them and a man on his back in the guard lay 3.7 cm up on his shoulder blades. They take the Build 017 stance's collarbones now.
+
+### Labs
+`finish018`, `grip018`, `griphud018`, `school018`, `schoolhud018`, `idle018`.
+
 ## Build 017 — Cage Wars 0.17.0 (preview branch `build-017/cage-wars`, from Build 016 `e6e4445`)
 The fight up against the cage, and the feet the owner saw sliding. The plan, and what was looked at for assets and animation (the Fab grab-and-throw pack and its licence, Cascadeur), is in `Docs/Plan-Build017.md`. No new packages, no new art.
 

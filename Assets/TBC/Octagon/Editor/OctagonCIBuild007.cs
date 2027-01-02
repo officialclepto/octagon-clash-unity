@@ -109,6 +109,7 @@ namespace TBC.Octagon.Editor
                     if (filter != null && filter.Contains("sim")) SimBuild007(); // the Build 007 sim checks without the full capture
                     if (Want("finish")) { FinishLab(dir, cam, rt); hudRef = null; Lap("finish"); }
                     if (filter != null && filter.Contains("mat")) { MatBuild007(dir, true); Lap("mat"); }
+                    if (filter != null && filter.Contains("mat_nolive")) { AnimatedFighterRig.DebugNoLiveIdle = true; try { Info("mat: again, without the living idle"); MatBuild007(dir, true); } finally { AnimatedFighterRig.DebugNoLiveIdle = false; } Lap("mat without the living idle"); } // Build 018
                     if (filter != null && filter.Contains("feet")) { FeetBuild007(dir, true); Lap("feet"); }
                     if (filter != null && filter.Contains("effects")) EffectsBuild007();
                     if (filter != null && filter.Contains("phone")) { PhoneBuild007(dir, cam, rt, true); hudRef = null; Lap("phone"); }

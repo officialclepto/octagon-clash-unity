@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **017 — Cage Wars** (current) | `build-017/cage-wars` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 017)** |
+| **018 — Finish Him** (current) | `build-018/finish-and-ground-school` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 018)** |
+| 017 — Cage Wars | `build-017/cage-wars` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 017) |
 | 016 — Main Event | `build-016/main-event` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 016) |
 | 015 — New Models | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 015) |
 | 014 — Fight Night Broadcast | `build-014/fight-night` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 014) |
@@ -21,6 +22,32 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 018 — Finish Him
+Finishing a man who is down, a real tutorial for the ground, a submission battle for each control style, the HD icons and the living idle. The full list is in `CHANGELOG.md`, the plan in `Builds/Plans/Build-018-plan.md`.
+- **He's down:** when you drop him, the screen says **HE'S DOWN! PUNCH OR GRAB TO FINISH HIM!** and those buttons glow gold. A punch or GRAB jumps on him; 6 unanswered shots on the mat and the referee stops it. Covering up (BLOCK) stops the count.
+- **Submissions feel different on each layout:** ROLL & LOCK (Strike Wheel), TIMING NEEDLE (Pro Arc), TRACE THE GRIP (Swipe Pad), GRIP PRESSURE (Diamond). Escaping is the same battle from underneath. **Settings › SUBMISSIONS** lets you pick any of them.
+- **Ground School** in the Training Camp: eight short lessons from the takedown to a real round, with a partner who goes along and your progress kept.
+- **The position map** on the right while on the mat: where you are (BACK, MOUNT, SIDE, HALF GUARD, GUARD) and the button for the next spot. The pause menu has **MOVES** pages for every position.
+- **HD icons** on the buttons, from your Gemini pack (the old icons stay as the fallback).
+- **The living idle:** the fighters breathe and shift their weight in stance (your Cascadeur take). It stays out of git as your art, in `Assets/TBC/Octagon/Art/Animations/Local/`; without that file the game uses the Build 017 stance.
+- **Fixed:** the knockout thud now comes when the body hits the mat, and gloves and shins no longer sink into a raised shoulder.
+- **Version 0.18.0 (18).**
+
+### First run (Build 018)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-018/finish-and-ground-school`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 018)**, then Play.
+4. Knock a fighter down and punch him while he is down. Then **Training Camp › Ground School**, and try each layout's submission in **Settings › SUBMISSIONS**.
+5. Nothing needs setting up in the Inspector: everything is made by code at runtime.
+
+Verified for this build, on Unity 6000.7.0f1 in batch mode in two project copies:
+- a clean import and compile: no script errors;
+- the whole CI suite, all passing: part 1 367 of 367, part 2 191 of 191 (the two fails carried since Builds 015 and 016, the knockout thud and the glove in TP's shoulder, are fixed);
+- the Build 018 labs, all passing (361 checks): `finish018`, `grip018` (each battle won by good play, never by idling or bad play), `griphud018`, `school018` (every lesson passed, none by standing still), `schoolhud018` (the map, the lesson panel and the MOVES pages on a phone screen), `idle018` (the living idle on the mat, a planted foot moving at most 3.9 cm a step);
+- the robot playing the finished game by touch: 268 of 268, no errors, no T-poses, no jumps.
+
+Not verified: interactive Play on your machine, and any phone build (none was made for this build yet).
 
 ## Build 017 — Cage Wars
 The fight against the cage, and the sliding feet you saw. The full list is in `CHANGELOG.md`, and the plan (with the asset and Cascadeur notes) in `Docs/Plan-Build017.md`.

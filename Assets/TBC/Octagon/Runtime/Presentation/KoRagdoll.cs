@@ -37,6 +37,7 @@ namespace TBC.Octagon
         public bool Settled => settled;
         /// <summary>The hips have reached the canvas (the thud, the dust and the shake go with it).</summary>
         public bool Landed { get; private set; }
+        bool fellFast;
         public float Time => time;
 
         // ------------------------------------------------------------ the static world: the canvas and the fence
@@ -218,7 +219,11 @@ namespace TBC.Octagon
                     }
                 Physics.Simulate(h);
                 HoldNear();
-                if (!Landed && parts[0].body.position.y < .24f) Landed = true;
+                // Build 018: the hips under 24 cm, or the fall stopped near the mat: a body that comes to rest on an arm or against the fence
+                // lay higher, and the thud came half a second late or not at all (the landing (knockout) test since Build 016)
+                var hipsBody = parts[0].body;
+                if (hipsBody.linearVelocity.y < -1f) fellFast = true;
+                if (!Landed && (hipsBody.position.y < .24f || fellFast && hipsBody.position.y < .55f && hipsBody.linearVelocity.y > -.25f)) Landed = true;
             }
             float fastest = 0f;
             foreach (var p in parts) fastest = Mathf.Max(fastest, p.body.linearVelocity.magnitude);

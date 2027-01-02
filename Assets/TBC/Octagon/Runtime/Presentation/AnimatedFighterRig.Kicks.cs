@@ -61,7 +61,7 @@ namespace TBC.Octagon
         /// <summary>A piece of a body between two bones: half width, front and back at both ends, as square across as a chest is (an oval leaves out the
         /// corners, and the leg cut through them). Arms, legs and the neck are round.</summary>
         struct Tube { public Vector3 a, b, acrossA, acrossB, sizeA, sizeB; public bool round; }
-        readonly Tube[] tubes = new Tube[20];
+        readonly Tube[] tubes = new Tube[24];
         int tubeCount, headTube; // the trunk and the legs come first, then the head, then the arms
 
         void Round(Vector3 a, Vector3 b, float ra, float rb)
@@ -92,6 +92,16 @@ namespace TBC.Octagon
             }
             Trunk(0, out var seat, out _, out _, out _); // the shorts between the legs
             Round(seat, (uLegL.position + uLegR.position) * .30f + (lLegL.position + lLegR.position) * .20f, 10f, 8f);
+            // Build 018: the trapezius, from over each shoulder to the side of the neck. The trunk stopped at the shoulder joints, and the living
+            // idle raises the shoulders over them: TP's took a head kick 6.7 cm in (the kicks lab). A punch to the head counts only the head and
+            // the guard, so this is for the legs (and the hook's way in beside the neck).
+            if (neck != null)
+                for (int i = 0; i < 2; i++)
+                {
+                    Vector3 sh = (i == 0 ? uArmL : uArmR).position, nk = neck.position;
+                    float big = Mathf.Max(5f, shape[13] * .5f);
+                    Round(Vector3.Lerp(sh, nk, .2f), Vector3.Lerp(sh, nk, .85f), big, big * 1.1f);
+                }
             headTube = tubeCount;
             Round(neck != null ? neck.position : head.position, Skull, 6f, shape[18]);
             if (!arms) return;

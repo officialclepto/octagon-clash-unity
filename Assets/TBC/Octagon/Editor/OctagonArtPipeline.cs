@@ -27,7 +27,8 @@ namespace TBC.Octagon.Editor
 
         static readonly HashSet<string> Loops = new HashSet<string>
         {
-            "Fight_Idle", "Mma_Idle", "Boxing", "Breathing_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right",
+            "Fight_Idle", "Mma_Idle", "Fight_Idle_Live", "Boxing", // Build 018: the living idle (Cascadeur)
+            "Breathing_Idle", "Step_Forward", "Step_Backward", "Step_Left", "Step_Right",
             "Walking", "Walking_Backwards", "Walk_Forward", "Stunned", "Dizzy_Idle", "Elbow_Punching", "Cheering", "Standing", "Waving",
             // Build 015: the owner's new takes (Tools/meshy_rig_to_fbx.py) that end where they begin
             "Walk_Stride", "Idle_Gesture", "Idle_Casual", "Ready_Stance"
