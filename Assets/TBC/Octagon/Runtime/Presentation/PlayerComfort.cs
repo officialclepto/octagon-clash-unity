@@ -64,10 +64,13 @@ namespace TBC.Octagon
         public static bool ReduceFlashes;
         public static bool LargeText;
         public static bool Tips = true;
+        public static int CameraLevel = 1;   // 0 close, 1 normal, 2 wide (Build 019: on a phone the fighters are small in the normal shot)
 
         public static float ShakeGain => ShakeLevel == 0 ? 1f : ShakeLevel == 1 ? .4f : 0f;
         /// <summary>Full-screen flashes and exposure spikes: reduced to a third, and no crowd camera-flash storm.</summary>
         public static float FlashGain => ReduceFlashes ? .3f : 1f;
+        /// <summary>How far the fight camera stands, against the normal shot. It still keeps heads and feet in the picture (the lens opens).</summary>
+        public static float CameraScale => CameraLevel == 0 ? .80f : CameraLevel == 2 ? 1.14f : 1f;
 
         public static void Load()
         {
@@ -75,16 +78,19 @@ namespace TBC.Octagon
             ReduceFlashes = PlayerPrefs.GetInt("octagon.flashes", 0) == 1;
             LargeText = PlayerPrefs.GetInt("octagon.largetext", 0) == 1;
             Tips = PlayerPrefs.GetInt("octagon.tips", 1) == 1;
+            CameraLevel = Mathf.Clamp(PlayerPrefs.GetInt("octagon.camera", 1), 0, 2);
         }
 
         public static void NextShake() { ShakeLevel = (ShakeLevel + 1) % 3; PlayerPrefs.SetInt("octagon.shake", ShakeLevel); }
         public static void ToggleFlashes() { ReduceFlashes = !ReduceFlashes; PlayerPrefs.SetInt("octagon.flashes", ReduceFlashes ? 1 : 0); }
         public static void ToggleLargeText() { LargeText = !LargeText; PlayerPrefs.SetInt("octagon.largetext", LargeText ? 1 : 0); }
+        public static void NextCamera() { CameraLevel = (CameraLevel + 2) % 3; PlayerPrefs.SetInt("octagon.camera", CameraLevel); } // normal, close, wide
         public static void ToggleTips() { Tips = !Tips; PlayerPrefs.SetInt("octagon.tips", Tips ? 1 : 0); }
 
         public static string ShakeLabel => "SCREEN SHAKE: " + (ShakeLevel == 0 ? "FULL" : ShakeLevel == 1 ? "LOW" : "OFF");
         public static string FlashLabel => "FLASHES: " + (ReduceFlashes ? "REDUCED" : "ON");
         public static string TextLabel => "TEXT: " + (LargeText ? "LARGE" : "NORMAL");
         public static string TipsLabel => "COACH TIPS: " + (Tips ? "ON" : "OFF");
+        public static string CameraLabel => "CAMERA: " + (CameraLevel == 0 ? "CLOSE" : CameraLevel == 2 ? "WIDE" : "NORMAL");
     }
 }

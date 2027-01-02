@@ -150,9 +150,10 @@ namespace TBC.Octagon
             string hookKey = device == PromptDevice.Touch ? "HOOK" : device == PromptDevice.Gamepad ? "B" : "U";
             string upperKey = device == PromptDevice.Touch ? "UPPER" : device == PromptDevice.Gamepad ? "RB" : "I";
             string levelKey = device == PromptDevice.Touch ? "LEVEL" : device == PromptDevice.Gamepad ? "LB" : "SHIFT";
+            string backKey = device == PromptDevice.Touch ? "Stick back" : device == PromptDevice.Gamepad ? "Left stick back" : "S";
             P("BIG SHOTS", "Rush in (" + rush + "), then " + kickKey + ": FLYING KNEE, or " + crossKey + ": SUPERMAN PUNCH. " +
               kickKey + " as he shoots, or dips to: KNEE. " + hookKey + " right after a miss: SPINNING BACK FIST, " + kickKey + ": SPINNING BACK KICK. " +
-              levelKey + " + LOW KICK: CALF KICK."); // Build 016
+              levelKey + " + LOW KICK: CALF KICK. " + backKey + " + " + kickKey + ": TEEP, a push kick that stops a rush, a leap or a shot. Feint, then " + kickKey + ": QUESTION MARK KICK (starts low, lands high)."); // Build 016; Build 019 the teep and the question mark kick
             P("CLINCH", kickKey + ": knee. With " + levelKey + ": knee to the head. " + upperKey + ": uppercut. " + hookKey + ": elbow. Jab, cross: short punches.");
             P("KNOCKOUTS", "A counter right as he starts, a loaded punch, a leap or spin that lands, or a knee into his shot can end it at once." +
               (string.IsNullOrEmpty(combo) ? "" : " Your combo: " + combo + "."));

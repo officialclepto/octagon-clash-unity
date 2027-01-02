@@ -289,7 +289,7 @@ namespace TBC.Octagon.Editor
         /// thigh, the back taken on the way up the fence, the fence behind a head on the mat; and the CPU using all of it.</summary>
         static void Rules017(CombatData data)
         {
-            Check(CombatData.CurrentVersion == 8 && data.version == 8 && data.Move("clinch_thigh_knee") != null,
+            Check(CombatData.CurrentVersion >= 8 && data.version == CombatData.CurrentVersion && data.Move("clinch_thigh_knee") != null, // (Build 019: version 10)
                 $"rules017: the data is version {data.version} (code {CombatData.CurrentVersion}) and has the knee to the thigh");
 
             // the fence: a clinch walked to it is pinned, one in the middle is not

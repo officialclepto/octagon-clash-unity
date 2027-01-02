@@ -828,7 +828,7 @@ namespace TBC.Octagon
             if (sim.lesson != null && !sim.lesson.Done && me.mode != FighterMode.Submission) return CueLine(sim, sim.Cue(LevelOn)); // Build 009: the submission class
             if (sim.school != null && sim.lesson == null && me.mode != FighterMode.Submission) { string l = SchoolLine(sim); if (l.Length > 0) return l; } // Build 018
             bool mount = sim.ground != null && sim.ground.position == GroundPosition.Mount, top = me.role == GrappleRole.Top, control = me.role == GrappleRole.Dominant;
-            bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting;
+            bool shot = sim.f[1].mode == FighterMode.Shoot, down = sim.f[1].mode == FighterMode.Knockdown && sim.phase == FightPhase.Fighting && !sim.config.standAndBang;
             // Build 008: holds
             bool back = sim.ground != null && sim.ground.position == GroundPosition.Back, turned = sim.ground != null && sim.ground.turnAway >= 0f;
             bool neck = sim.ground == null && sim.clinch == null && sim.SubFor(me, false, true) == SubHold.Guillotine;

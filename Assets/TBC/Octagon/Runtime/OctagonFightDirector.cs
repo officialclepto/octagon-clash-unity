@@ -21,8 +21,8 @@ namespace TBC.Octagon
         bool InCamp => modeIdx >= 1 && modeIdx <= 3 || modeIdx == ClassMode || modeIdx == SchoolMode;
         static readonly int[] RoundOptions = { 1, 3, 5 };
         /// <summary>The build shown on the title screen, the fight HUD and in Settings (checked against the Editor's version by the CI).</summary>
-        public const string BuildNumber = "018";
-        const string BuildLabel = "Build " + BuildNumber + " · 0.18.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
+        public const string BuildNumber = "019";
+        const string BuildLabel = "Build " + BuildNumber + " · 0.19.0"; // Build 010: it still said 0.8.0 in Build 009 (now checked by the CI)
         /// <summary>Build 008: the crowd recordings are CC BY 4.0, so their author is named where players see it (and in CREDITS.txt).</summary>
         public const string CrowdCredit = "Crowd sound: Gregor Quendel, CC BY 4.0";
         const float WalkoutSplit = 2.3f; // seconds per fighter on the tale of the tape
@@ -275,8 +275,8 @@ namespace TBC.Octagon
             if (walkT >= WalkoutSplit && walkT - dt < WalkoutSplit) VoiceIntro(1); // Build 014: the blue corner's turn
             bool skip = walkT > .35f && (input.ConfirmPressed || input.Any || input.PausePressed || hud.Touch.active && walkT > .6f);
             float end = WalkoutSplit * 2f + .9f;
-            views[0].Override(walkT < WalkoutSplit ? "Taunt" : null, walkT);
-            views[1].Override(walkT >= WalkoutSplit && walkT < WalkoutSplit * 2f ? "Taunt_2" : null, walkT - WalkoutSplit);
+            views[0].Override(walkT < WalkoutSplit ? AnimatedFighterRig.TauntOf(Sim.f[0].def.id) : null, walkT); // Build 019: his own taunt
+            views[1].Override(walkT >= WalkoutSplit && walkT < WalkoutSplit * 2f ? AnimatedFighterRig.TauntOf(Sim.f[1].def.id) : null, walkT - WalkoutSplit);
             hud.UpdateTale(walkT, WalkoutSplit);
             hud.UpdateBroadcastOnly(dt);
             var shot = walkT < WalkoutSplit ? FightCamera.Shot.WalkoutA : walkT < WalkoutSplit * 2f ? FightCamera.Shot.WalkoutB : FightCamera.Shot.Intro;
@@ -470,6 +470,7 @@ namespace TBC.Octagon
                 case "vol-crowd": SoundMix.Next(SoundMix.Bus.Crowd); RefreshMenu(); break;
                 case "vol-voice": SoundMix.Next(SoundMix.Bus.Voice); RefreshMenu(); break;
                 case "shake": Comfort.NextShake(); fcam.Shake(.08f); RefreshMenu(); break; // shows what it does
+                case "camera": Comfort.NextCamera(); RefreshMenu(); break; // Build 019
                 case "flashes": Comfort.ToggleFlashes(); RefreshMenu(); break;
                 case "textsize": Comfort.ToggleLargeText(); hud.ApplyTextSize(); RefreshMenu(); RefreshPause(); break;
                 case "tips": Comfort.ToggleTips(); if (Comfort.Tips) CornerCoach.ForgetAll(); RefreshMenu(); break; // Build 019: turned back on, the coach starts over
@@ -587,6 +588,7 @@ namespace TBC.Octagon
         {
             var lib = OctagonAnimLibrary.Load();
             belt = ChampionBelt.Wear(lib != null ? lib.belt : null, views[i], Sim.f[i], out beltMesh);
+            if (belt != null && views[i].rig != null) views[i].rig.BeltOn = true; // Build 019: the belt is fitted to the first win pose
             return belt != null;
         }
 
@@ -594,6 +596,7 @@ namespace TBC.Octagon
         {
             OctagonUtil.Kill(belt); OctagonUtil.Kill(beltMesh);
             belt = null; beltMesh = null;
+            if (views != null) foreach (var v in views) if (v?.rig != null) v.rig.BeltOn = false;
         }
 
         /// <summary>How a title winner is called: the champion of the division who won keeps the belt.</summary>
@@ -1018,6 +1021,7 @@ namespace TBC.Octagon
             UpdateOfficials(dt * pace, shot); // Build 014: the referee and the doctor, now that the camera is where it is
             arena.UpdateFenceFade(cam.transform.position, (view[0].pos + view[1].pos) * .5f);
             // Build 010: a player who is rocked sees it (a human in the red corner, in a fight that is on)
+            look.FinalRound(state == AppState.Fight && !Sim.config.training && Sim.config.rounds > 1 && Sim.round == Sim.config.rounds && Sim.phase != FightPhase.Over); // Build 019
             look.Rocked(brainA == null && state == AppState.Fight && Sim.phase == FightPhase.Fighting && Sim.f[0].Alive ? Mathf.InverseLerp(55f, 100f, Sim.f[0].daze) : 0f);
             UpdateDanger(dt); // Build 019: the heartbeat when close to being finished
             look.Update(dt, fcam.Focus, shot != FightCamera.Shot.Broadcast, shot == FightCamera.Shot.Finish ? 5.6f : 2.8f); // two people to keep sharp in a finish
@@ -1609,10 +1613,12 @@ namespace TBC.Octagon
         /// <summary>Build 010: one word from the corner between rounds, from what the round showed.</summary>
         static string CornerTip(FighterState me, FighterState op)
         {
-            if (op.stats.takedowns > 0 && !me.def.trainingPartner) return "He dips before he shoots. Knee him as he comes in!";
+            if (op.stats.takedowns > 0 && !me.def.trainingPartner) return "He dips before he shoots. Knee him as he comes in, or teep him: stick back + KICK!";
+            if (op.stats.specials > 0 && me.stats.teepStops == 0) return "He leaps in. Meet him with the teep: stick back + KICK.";
             if (op.daze > 30f || op.hp < 45f) return "He's hurt! Rush in and finish it: flying knee, superman punch.";
             if (me.stats.thrown > 12 && me.stats.Accuracy < .35f) return "Too many misses. Jab to find the range first.";
             if (op.stats.headLanded > me.stats.headLanded + 6) return "Hands up! Block, then make him pay.";
+            if (op.stats.blocked >= 8 && me.stats.feints == 0) return "He's blocking it all. Feint, then KICK: the question mark kick starts low and lands high.";
             if (me.stamina < 40f) return "Breathe. Pick your shots.";
             var sig = FightSim.Signature(me);
             if (sig.name != null && me.stats.signatures == 0) return "Land your combo: " + sig.name + ".";

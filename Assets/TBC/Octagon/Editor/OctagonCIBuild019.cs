@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using System.Collections.Generic;
 using System.IO;
+using UnityEditor;
 using UnityEngine;
 
 namespace TBC.Octagon.Editor
@@ -19,9 +20,377 @@ namespace TBC.Octagon.Editor
             if (want("danger019")) { Danger019(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("danger019"); }
             if (want("warm019")) { Warm019(dir); Lap("warm019"); }
             if (want("coach019")) { Coach019(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("coach019"); }
+            if (want("teep019")) { Teep019(dir, cam, rt); Lap("teep019"); }
+            if (want("qmark019")) { QuestionMark019(dir, cam, rt); Lap("qmark019"); }
+            if (want("final019")) { Final019(dir, cam, rt); Lap("final019"); }
+            if (want("camera019")) { Camera019(dir, cam, rt); hudRef = null; cam.targetTexture = rt; Lap("camera019"); }
         }
 
-        static readonly string[] ComfortKeys = { "octagon.vol.music", "octagon.vol.hits", "octagon.vol.crowd", "octagon.vol.voice", "octagon.shake", "octagon.flashes", "octagon.largetext", "octagon.tips" };
+        /// <summary>"-labMoves camera019": CAMERA close, normal, wide. The fighters get bigger in the picture as the camera comes in, and in every
+        /// setting and at every distance apart the heads stay under the health bars and the feet in the picture (the tallest pair, TP and Justus).</summary>
+        static void Camera019(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            var kept = KeepComfort();
+            try
+            {
+                var data = dir.Data;
+                int tp = Array.FindIndex(data.fighters, f => f.id == "tp"), justus = Array.FindIndex(data.fighters, f => f.id == "justus");
+                var tall = new float[3]; bool inside = true; string how = "";
+                foreach (int level in new[] { 0, 1, 2 })
+                {
+                    PlayerPrefs.SetInt("octagon.camera", level); Comfort.Load();
+                    foreach (float apart in new[] { 1.1f, 2.0f, 3.2f })
+                    {
+                        dir.DebugStartFight(0, tp, justus);
+                        foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
+                        dir.DebugAttachHud(); hudRef = dir.DebugHud;
+                        Settle(dir, apart);
+                        for (int k = 0; k < 75; k++) { Drive(dir, 1, _ => default, _ => default); dir.DebugRender(1f / 30); }
+                        float top = 0f, bottom = 1f, height = 0f;
+                        for (int i = 0; i < 2; i++)
+                        {
+                            var v = dir.DebugView(i);
+                            var head = cam.WorldToViewportPoint(v.Bone(HumanBodyBones.Head).position + Vector3.up * .14f);
+                            float feet = Mathf.Min(cam.WorldToViewportPoint(v.Bone(HumanBodyBones.LeftToes).position).y, cam.WorldToViewportPoint(v.Bone(HumanBodyBones.RightToes).position).y);
+                            top = Mathf.Max(top, head.y); bottom = Mathf.Min(bottom, feet); height = Mathf.Max(height, head.y - feet);
+                        }
+                        bool ok = top < .86f && bottom > .0f;
+                        inside &= ok;
+                        if (apart == 2.0f) tall[level] = height;
+                        how += $" [{Comfort.CameraLabel.Replace("CAMERA: ", "")} {apart:0.0} m: {height * 100:0}% tall, head at {top * 100:0}%, feet at {bottom * 100:0}%{(ok ? "" : " OUT")}]";
+                        if (apart == 2.0f) Shot(cam, rt, "camera019_" + Comfort.CameraLabel.Replace("CAMERA: ", "").ToLowerInvariant());
+                    }
+                }
+                Info("camera019:" + how);
+                Check(tall[0] > tall[1] * 1.06f && tall[1] > tall[2] * 1.06f, $"camera019: CLOSE makes the fighters bigger and WIDE smaller (up close all three fill the frame to the health bars) (2 m apart: {tall[0] * 100:0}%, {tall[1] * 100:0}%, {tall[2] * 100:0}% of the picture's height)");
+                Check(inside, "camera019: in every setting the heads stay under the health bars and the feet in the picture");
+            }
+            finally { RestoreComfort(kept); }
+        }
+
+        /// <summary>"-labMoves final019": the final round's grade: off in round 1, full two seconds into the last round, off in training.</summary>
+        static void Final019(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            dir.DebugStartFight(0, 0, 1);
+            var sim = dir.Sim;
+            Settle(dir, 2f);
+            for (int k = 0; k < 90; k++) dir.DebugRender(1f / 30);
+            float one = dir.DebugLook.FinalRoundNow;
+            Shot(cam, rt, "final019_round1");
+            sim.round = sim.config.rounds;
+            for (int k = 0; k < 90; k++) dir.DebugRender(1f / 30);
+            float last = dir.DebugLook.FinalRoundNow;
+            Shot(cam, rt, "final019_final");
+            Info($"final019: the grade in round 1 {one:0.00}, three seconds into round {sim.config.rounds} of {sim.config.rounds} {last:0.00}");
+            Check(one < .01f && last > .99f, $"final019: the arena tightens up in the last round only ({one:0.00} then {last:0.00})");
+            sim.round = 1;
+            for (int k = 0; k < 150; k++) dir.DebugRender(1f / 30);
+            Check(dir.DebugLook.FinalRoundNow < .01f, $"final019: and lets go in a new fight ({dir.DebugLook.FinalRoundNow:0.00})");
+
+            // each fighter's own taunt and win pose
+            var ids = dir.Data.fighters.Where(f => !f.trainingPartner).Select(f => f.id).ToArray();
+            var taunts = ids.Select(AnimatedFighterRig.TauntOf).Distinct().Count();
+            var wins = ids.Select(AnimatedFighterRig.WinOf).Distinct().Count();
+            Info("final019: taunts and wins: " + string.Join(", ", ids.Select(i => i + " " + AnimatedFighterRig.TauntOf(i) + "/" + AnimatedFighterRig.WinOf(i))));
+            Check(taunts == AnimatedFighterRig.Taunts.Length && wins == AnimatedFighterRig.Wins.Length, $"final019: the roster uses every taunt ({taunts}) and every win pose ({wins})");
+            int who = Array.FindIndex(dir.Data.fighters, f => !f.trainingPartner && AnimatedFighterRig.WinOf(f.id) == "Victory__2");
+            dir.DebugStartFight(0, who, who == 0 ? 1 : 0);
+            foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
+            Settle(dir, 2f);
+            dir.Sim.f[0].mode = FighterMode.Victory; dir.Sim.f[0].modeTime = 0f;
+            float lowest = 9f;
+            var v = dir.DebugView(0);
+            for (int k = 0; k < 60; k++)
+            {
+                dir.Sim.f[0].modeTime += 1f / 30; dir.DebugRender(1f / 30);
+                lowest = Mathf.Min(lowest, v.Bone(HumanBodyBones.Hips).position.y);
+                if (k == 40) Shot(cam, rt, "final019_win_" + dir.Data.fighters[who].id);
+            }
+            Check(lowest > .55f, $"final019: {dir.Data.fighters[who].id}'s win pose (Victory__2) plays standing, hips at least {lowest:0.00} m up (no collapsed pose)");
+        }
+
+        /// <summary>"-labMoves qmark019": the question mark kick. A feint and then KICK throws it (KICK alone or too late doesn't); for the first
+        /// 60% of its windup it looks like the body kick to the CPU and to the eye; against CPU defenders it lands more often than the plain head
+        /// kick; the CPU throws it after its own feints; and the shin stops on the head of every fighter.</summary>
+        static void QuestionMark019(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            string Thrown(Rig r, int who) => r.sim.f[who].move != null ? r.sim.f[who].move.id : "nothing";
+            // feint a cross: CROSS, then BLOCK two ticks in (the feint), then KICK
+            void Feint(Rig r) { r.Step(new FighterCommand { cross = true }, default); r.Step(default, default); r.Step(new FighterCommand { block = true }, default); r.Step(default, default); }
+            {
+                var r = new Rig(dist: 1.35f);
+                Feint(r);
+                Check(r.sim.f[0].mode == FighterMode.Neutral && r.sim.f[0].feintWindow > 0f, $"qmark019: the feint cancels the cross and opens the window ({r.sim.f[0].mode}, {r.sim.f[0].feintWindow:0.00} s)");
+                r.Step(new FighterCommand { kick = true }, default);
+                Check(Thrown(r, 0) == "question_mark_kick", $"qmark019: feint, then KICK: the question mark kick ({Thrown(r, 0)})");
+                bool early = false, late = false; float su = r.sim.f[0].Startup;
+                for (int t = 0; t < 30 && r.sim.f[0].move != null; t++)
+                {
+                    if (r.sim.f[0].moveTime < su * .5f) early |= FightSim.Disguised(r.sim.f[0]);
+                    if (r.sim.f[0].moveTime > su * .7f && r.sim.f[0].moveTime < su) late |= FightSim.Disguised(r.sim.f[0]);
+                    r.Step(default, default);
+                }
+                Check(early && !late, $"qmark019: it looks like the body kick in the first half of the windup and like a head kick at the end (early {early}, late {late})");
+                var plain = new Rig(dist: 1.35f);
+                plain.Step(new FighterCommand { kick = true }, default);
+                Check(Thrown(plain, 0) == "body_kick", $"qmark019: KICK without a feint is still the body kick ({Thrown(plain, 0)})");
+                var slow = new Rig(dist: 1.35f);
+                Feint(slow); slow.Run(40);
+                slow.Step(new FighterCommand { kick = true }, default);
+                Check(Thrown(slow, 0) == "body_kick", $"qmark019: KICK two thirds of a second after the feint is the body kick again ({Thrown(slow, 0)})");
+                Violations(r, "qmark019");
+            }
+            // against CPU defenders: the same fighters and seeds, the question mark kick against the plain head kick
+            {
+                int qmLand = 0, hkLand = 0, qmLow = 0, n = 0;
+                foreach (var diff in new[] { Difficulty.Normal, Difficulty.Hard })
+                    for (int seed = 1; seed <= 40; seed++)
+                    {
+                        n++;
+                        for (int kind = 0; kind < 2; kind++)
+                        {
+                            var r = new Rig(dist: 1.35f, seed: seed, diff: diff);
+                            var b = new CpuBrain(1, diff, seed * 7 + 3);
+                            FighterCommand B() { var c = b.Finalize(b.Think(r.sim)); return c; }
+                            bool low = false;
+                            if (kind == 0) { r.Step(new FighterCommand { cross = true }, B()); b.PostTick(r.sim); r.Step(default, B()); b.PostTick(r.sim); r.Step(new FighterCommand { block = true }, B()); b.PostTick(r.sim); r.Step(default, B()); b.PostTick(r.sim); r.Step(new FighterCommand { kick = true }, B()); }
+                            else r.Step(new FighterCommand { kick = true, level = true }, B());
+                            b.PostTick(r.sim);
+                            for (int t = 0; t < 40; t++) { r.Step(default, B()); b.PostTick(r.sim); low |= r.sim.f[1].guard == GuardLevel.Low; }
+                            bool hit = r.log.Any(e => (e.type == FightEventType.Hit || e.type == FightEventType.Counter) && e.attacker == 0 && e.move != null && (e.move.id == "question_mark_kick" || e.move.id == "head_kick"));
+                            if (kind == 0) { if (hit) qmLand++; if (low) qmLow++; } else if (hit) hkLand++;
+                        }
+                    }
+                Info($"qmark019: against Normal and Hard CPUs ({n} tries each): question mark kick lands {qmLand}, head kick {hkLand}; the CPU guarded low against the question mark kick {qmLow} times");
+                Check(qmLand > hkLand && qmLow > 0, $"qmark019: the disguise works: it lands more often than the plain head kick ({qmLand} to {hkLand} of {n})");
+                Check(qmLand < n * .9f, $"qmark019: and it is still defended now and then ({qmLand} of {n})");
+            }
+            // the CPU throws it
+            {
+                var data = CombatData.Load();
+                int thrown = 0, fights = 0;
+                foreach (var pair in new[] { ("shane", "ben"), ("clepto", "joseph"), ("blake", "shane") })
+                    for (int seed = 1; seed <= 3; seed++)
+                    {
+                        var sim = new FightSim(data, new FightConfig { fighterA = pair.Item1, fighterB = pair.Item2, rounds = 3, roundSeconds = data.rules.roundSeconds, seed = seed, difficulty = Difficulty.Hard });
+                        sim.phase = FightPhase.Fighting;
+                        var a = new CpuBrain(0, Difficulty.Hard, seed * 31 + 1); var b = new CpuBrain(1, Difficulty.Hard, seed * 31 + 2);
+                        var seen = new int[] { -1, -1 };
+                        for (int tick = 0; tick < 60 * 60 * 16 && sim.phase != FightPhase.Over; tick++)
+                        {
+                            sim.Tick(a.Finalize(a.Think(sim)), b.Finalize(b.Think(sim)));
+                            a.PostTick(sim); b.PostTick(sim);
+                            for (int i = 0; i < 2; i++)
+                                if (sim.f[i].move != null && sim.f[i].move.id == "question_mark_kick" && sim.f[i].moveInstance != seen[i]) { seen[i] = sim.f[i].moveInstance; thrown++; }
+                            sim.events.Clear();
+                        }
+                        fights++;
+                    }
+                Info($"qmark019: Hard CPU against Hard CPU, {fights} fights: {thrown} question mark kicks");
+                Check(thrown >= 2 && thrown <= fights * 15, $"qmark019: the CPU throws it after its feints now and then ({thrown} in {fights} fights)");
+            }
+            // on the body: the shin lands on the head of every fighter, and the chamber is at body height
+            {
+                var data = dir.Data;
+                float worst = 0f; string worstWho = "", all = "";
+                int opp = Array.FindIndex(data.fighters, f => f.id == "tp");
+                for (int who = 0; who < data.fighters.Length; who++)
+                {
+                    if (data.fighters[who].trainingPartner) continue;
+                    int other = who == opp ? Array.FindIndex(data.fighters, f => f.id == "clepto") : opp;
+                    dir.DebugStartFight(0, other, who);
+                    foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
+                    var v0 = dir.DebugView(0); var v1 = dir.DebugView(1);
+                    if (v0.rig == null || v1.rig == null) { Info($"qmark019: {data.fighters[who].id} has no animated body"); continue; }
+                    Settle(dir, 1.15f);
+                    Drive(dir, 20, _ => default, _ => default);
+                    Drive(dir, 1, _ => new FighterCommand { cross = true }, _ => default);
+                    Drive(dir, 1, _ => default, _ => default);
+                    Drive(dir, 1, _ => new FighterCommand { block = true }, _ => default);
+                    Drive(dir, 1, _ => default, _ => default);
+                    Drive(dir, 1, _ => new FighterCommand { kick = true }, _ => default);
+                    float least = 9f, apartAt = 0f; bool chamber = false, contact = false, landed = false;
+                    for (int t = 0; t < 40; t++)
+                    {
+                        Drive(dir, 1, _ => default, _ => default);
+                        var s0 = dir.Sim.f[0];
+                        if (s0.move == null || s0.move.id != "question_mark_kick") continue;
+                        bool left = CombatGeometry.LimbSide(s0, s0.move.Limb) < 0;
+                        var knee = v0.Bone(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg).position;
+                        var ankle = v0.Bone(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot).position;
+                        if (s0.InActive)
+                        {
+                            // the skin of the shin and the instep (the bones run through the middle: about 4.5 cm of shin and 3.5 of foot round them)
+                            var toes = v0.Bone(left ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes).position;
+                            float sc = dir.Sim.f[0].Scale;
+                            for (int k = 0; k <= 8; k++) least = Mathf.Min(least, v1.rig.SticksOut(Vector3.Lerp(knee, ankle, k / 8f)) - .045f * sc);
+                            for (int k = 1; k <= 4; k++) least = Mathf.Min(least, v1.rig.SticksOut(Vector3.Lerp(ankle, toes, k / 4f)) - .035f * sc);
+                            if (!landed && s0.moveContact) apartAt = dir.Sim.Distance;
+                            landed |= s0.moveContact;
+                            if (!contact && who % 3 == 0) { Shot(cam, rt, "qmark019_hit_" + data.fighters[who].id); contact = true; }
+                        }
+                        else if (!chamber && who % 3 == 0 && s0.moveTime > s0.Startup * .35f && FightSim.Disguised(s0)) { Shot(cam, rt, "qmark019_chamber_" + data.fighters[who].id); chamber = true; }
+                    }
+                    all += $" {data.fighters[who].id} {least * 100:0.0}{(landed ? $" at {apartAt:0.00} m" : " (missed)")}";
+                    float bad = landed ? Mathf.Abs(least) : 0f;
+                    if (least > 8f) bad = 9f;
+                    if (bad > worst) { worst = bad; worstWho = data.fighters[who].id; }
+                }
+                Info("qmark019: the nearest point of the shin's or the instep's skin to his while it lands (cm, below 0 inside):" + all);
+                Check(worst < .05f, $"qmark019: on every body the shin lands on the skin, within 5 cm (worst {worst * 100:0.0} cm, {worstWho})");
+            }
+        }
+
+        /// <summary>"-labMoves teep019": the teep. Stick back + KICK throws it (KICK alone doesn't); it pushes a man who stands there back to
+        /// kicking range; it stops a shot, a rush and a flying knee ("TEEP STOPS HIM!") and never knocks anyone out; the CPU uses it; and on
+        /// every fighter's body the sole lands on the belly, not in it and not short of it.</summary>
+        static void Teep019(OctagonFightDirector dir, Camera cam, RenderTexture rt)
+        {
+            var back = new Vector2(0, -1);
+            string Thrown(Rig r, int who) => r.sim.f[who].move != null ? r.sim.f[who].move.id : "nothing";
+            bool Stopped(Rig r) => r.log.Any(e => e.text == "TEEP STOPS HIM!");
+            // the button
+            {
+                var r = new Rig(dist: 1.3f);
+                r.Step(new FighterCommand { move = back, kick = true }, default);
+                Check(Thrown(r, 0) == "teep", $"teep019: stick back + KICK throws the teep ({Thrown(r, 0)})");
+                var plain = new Rig(dist: 1.3f);
+                plain.Step(new FighterCommand { kick = true }, default);
+                Check(Thrown(plain, 0) != "teep", $"teep019: KICK alone is still the kick ({Thrown(plain, 0)})");
+                var rushing = new Rig(dist: 2.8f);
+                rushing.Run(20, _ => new FighterCommand { move = new Vector2(0, 1) });
+                rushing.Step(new FighterCommand { move = new Vector2(0, 1), kick = true }, default);
+                Check(Thrown(rushing, 0) == "flying_knee", $"teep019: the flying knee is still the rush + KICK ({Thrown(rushing, 0)})");
+            }
+            // a man who stands there: it lands, and he ends up at kicking range
+            {
+                var r = new Rig(dist: 1.2f);
+                float d0 = r.sim.Distance;
+                r.Step(new FighterCommand { move = back, kick = true }, default);
+                r.Run(40);
+                Info($"teep019: on a man who stands there: landed {r.Landed(0)}, {d0:0.00} m to {r.sim.Distance:0.00} m");
+                Check(r.Landed(0) == 1 && r.sim.Distance > d0 + .35f, $"teep019: it lands and pushes him back to kicking range ({d0:0.00} m to {r.sim.Distance:0.00} m, landed {r.Landed(0)})");
+                Check(!Stopped(r), "teep019: and it isn't called a stop when he wasn't coming");
+                Violations(r, "teep019 standing");
+            }
+            // the shot: he shoots from a step and a half away, the teep goes with it
+            {
+                int stopped = 0; string how = "";
+                foreach (int wait in new[] { 0, 3, 6, 9 })
+                {
+                    var r = new Rig(dist: 1.5f);
+                    r.Step(default, new FighterCommand { grapple = true });
+                    if (r.sim.f[1].mode != FighterMode.Shoot) { how += $" [wait {wait}: no shot, {r.sim.f[1].mode}]"; continue; }
+                    r.Run(wait);
+                    r.Step(new FighterCommand { move = back, kick = true }, default);
+                    bool teep = Thrown(r, 0) == "teep";
+                    r.Run(60);
+                    bool ok = teep && r.Landed(0) > 0 && r.sim.ground == null && Stopped(r);
+                    if (ok) stopped++;
+                    how += $" [wait {wait}: {(teep ? "teep" : "no teep")}, landed {r.Landed(0)}, ground {(r.sim.ground != null ? "yes" : "no")}, {r.sim.Distance:0.00} m]";
+                    Violations(r, "teep019 shot " + wait);
+                }
+                Info("teep019: into a shot:" + how);
+                Check(stopped >= 2, $"teep019: thrown as he shoots, the teep stops the takedown ({stopped} of 4 timings)");
+            }
+            // the rush, and the flying knee at the end of it
+            {
+                var r = new Rig(dist: 3.2f);
+                int t = 0;
+                while (t++ < 60 && r.sim.Distance > 1.7f) r.Step(default, new FighterCommand { move = new Vector2(0, 1) });
+                float rush = r.sim.f[1].rush;
+                r.Step(new FighterCommand { move = back, kick = true }, new FighterCommand { move = new Vector2(0, 1) });
+                r.Run(40, null, _ => new FighterCommand { move = new Vector2(0, 1) });
+                Info($"teep019: into a rush (rush {rush:0.00} at {1.7f} m): landed {r.Landed(0)}, rush after {r.sim.f[1].rush:0.00}, {r.sim.Distance:0.00} m");
+                Check(r.Landed(0) > 0 && Stopped(r) && r.sim.Distance > 1.0f, $"teep019: it stops a rush dead ({r.sim.Distance:0.00} m apart after, called {Stopped(r)})");
+                Violations(r, "teep019 rush");
+
+                var k = new Rig(dist: 3.2f);
+                t = 0;
+                while (t++ < 60 && k.sim.Distance > 2.1f) k.Step(default, new FighterCommand { move = new Vector2(0, 1) });
+                k.Step(new FighterCommand { move = back, kick = true }, new FighterCommand { move = new Vector2(0, 1), kick = true });
+                string leap = Thrown(k, 1);
+                k.Run(50);
+                Info($"teep019: into a flying knee ({leap}): teep landed {k.Landed(0)}, knee landed {k.Landed(1)}");
+                Check(leap == "flying_knee" && k.Landed(0) > 0 && k.Landed(1) == 0 && Stopped(k), $"teep019: thrown with his leap, the teep stops the flying knee (teep {k.Landed(0)}, knee {k.Landed(1)})");
+                Violations(k, "teep019 flying knee");
+            }
+            // it never switches the lights off: a dozen on a hurt, dazed man
+            {
+                int downs = 0;
+                for (int i = 0; i < 12; i++)
+                {
+                    var r = new Rig(dist: 1.2f, seed: 100 + i);
+                    r.sim.f[1].hp = 8f; r.sim.f[1].daze = 100f; r.sim.f[1].stamina = 5f;
+                    r.Step(new FighterCommand { move = back, kick = true }, default);
+                    r.Run(40);
+                    if (r.sim.f[1].mode == FighterMode.KO || r.sim.f[1].mode == FighterMode.Knockdown || r.Any(FightEventType.Knockdown, 0)) downs++;
+                }
+                Check(downs == 0, $"teep019: twelve teeps on a hurt, dazed man knock him down {downs} times (a push, not a finisher)");
+            }
+            // the CPU uses it
+            {
+                var data = CombatData.Load();
+                int thrown = 0, stops = 0, fights = 0;
+                foreach (var pair in new[] { ("shane", "ben"), ("tp", "hayden"), ("clepto", "joseph"), ("james", "blake") })
+                    for (int seed = 1; seed <= 3; seed++)
+                    {
+                        var sim = new FightSim(data, new FightConfig { fighterA = pair.Item1, fighterB = pair.Item2, rounds = 3, roundSeconds = data.rules.roundSeconds, seed = seed, difficulty = Difficulty.Normal });
+                        sim.phase = FightPhase.Fighting;
+                        var a = new CpuBrain(0, Difficulty.Normal, seed * 31 + 1); var b = new CpuBrain(1, Difficulty.Normal, seed * 31 + 2);
+                        var seen = new int[] { -1, -1 };
+                        for (int tick = 0; tick < 60 * 60 * 16 && sim.phase != FightPhase.Over; tick++)
+                        {
+                            sim.Tick(a.Finalize(a.Think(sim)), b.Finalize(b.Think(sim)));
+                            a.PostTick(sim); b.PostTick(sim);
+                            for (int i = 0; i < 2; i++)
+                                if (sim.f[i].move != null && sim.f[i].move.id == "teep" && sim.f[i].moveInstance != seen[i]) { seen[i] = sim.f[i].moveInstance; thrown++; }
+                            sim.events.Clear();
+                        }
+                        stops += sim.f[0].stats.teepStops + sim.f[1].stats.teepStops; fights++;
+                    }
+                Info($"teep019: CPU against CPU, {fights} fights: {thrown} teeps thrown, {stops} of them stopped a rush, a leap or a shot");
+                Check(thrown >= fights && thrown <= fights * 40, $"teep019: the CPU teeps now and then ({(float)thrown / fights:0.0} a fight; goal 1 to 40)");
+            }
+            // on the body: the sole lands on the belly of every fighter
+            {
+                var data = dir.Data;
+                float worst = 0f; string worstWho = "", all = "";
+                int opp = Array.FindIndex(data.fighters, f => f.id == "tp");
+                for (int who = 0; who < data.fighters.Length; who++)
+                {
+                    if (data.fighters[who].trainingPartner) continue;
+                    int other = who == opp ? Array.FindIndex(data.fighters, f => f.id == "clepto") : opp;
+                    dir.DebugStartFight(0, other, who); // the kicked one is the fighter measured (it is his skin the sole stops on)
+                    foreach (var smr in UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>()) smr.forceMatrixRecalculationPerRender = true;
+                    var v0 = dir.DebugView(0);
+                    if (v0.rig == null) { Info($"teep019: {data.fighters[who].id} has no animated body"); continue; }
+                    Settle(dir, 1.15f);
+                    Drive(dir, 20, _ => default, _ => default);
+                    float least = 9f, most = -9f; bool shot = false;
+                    Drive(dir, 1, _ => new FighterCommand { move = back, kick = true }, _ => default);
+                    for (int t = 0; t < 40; t++)
+                    {
+                        Drive(dir, 1, _ => default, _ => default);
+                        var s0 = dir.Sim.f[0];
+                        if (s0.move != null && s0.move.id == "teep" && s0.InActive)
+                        {
+                            float g = v0.rig.DebugTeepGap;
+                            least = Mathf.Min(least, g); most = Mathf.Max(most, g);
+                            if (!shot && (who % 3 == 0)) { Shot(cam, rt, "teep019_" + data.fighters[who].id); shot = true; }
+                        }
+                    }
+                    all += $" {data.fighters[who].id} {least * 100:0.0}..{most * 100:0.0}";
+                    float bad = Mathf.Max(Mathf.Abs(Mathf.Min(0f, least)), Mathf.Max(0f, most));
+                    if (least > 8f) bad = 9f;
+                    if (bad > worst) { worst = bad; worstWho = data.fighters[who].id; }
+                }
+                Info("teep019: the sole's gap to the belly while it lands (cm, below 0 inside):" + all);
+                Check(worst < .05f, $"teep019: on every body the sole lands within 5 cm of the skin (worst {worst * 100:0.0} cm, {worstWho})");
+            }
+        }
+
+        static readonly string[] ComfortKeys = { "octagon.vol.music", "octagon.vol.hits", "octagon.vol.crowd", "octagon.vol.voice", "octagon.shake", "octagon.flashes", "octagon.largetext", "octagon.tips", "octagon.camera" };
 
         /// <summary>The player's own sound and comfort settings, put back after a lab that changes them.</summary>
         static Dictionary<string, int> KeepComfort() => ComfortKeys.Where(PlayerPrefs.HasKey).ToDictionary(k => k, k => PlayerPrefs.GetInt(k));
@@ -323,6 +692,82 @@ namespace TBC.Octagon.Editor
                 }
             }
             Check(worstAll < .02f, $"feet019: on every fighter, walking forward and back, a planted foot slides at most {worstAll * 100:0.0} cm (goal under 2; Build 018: 3.9; worst {worstWho})");
+        }
+            // ------------------------------------------------------------------ Build 019: the fairness audit
+        /// <summary>Batch: CPU against CPU on the shipped FightSim and CpuBrain, nothing drawn, logged for the combat-balance-audit tool
+        /// (Docs/Balance/intent-019.json). "-balanceSeeds N" fights per ordered pairing, "-balanceLineups par,weak,hard", "-balanceOut FILE".
+        /// par: every roster fighter against every other from both corners, Normal CPUs. weak: a copy of each fighter with power, speed, chin
+        /// and cardio at 70% against the rest (he should lose). hard: the same fighters, a Hard CPU against an Easy one.</summary>
+        public static void RunBalance019()
+        {
+            var data = CombatData.Load();
+            string outPath = Arg("-balanceOut"); if (string.IsNullOrEmpty(outPath)) outPath = Path.Combine(OutDir, "balance019.jsonl");
+            int seeds = int.TryParse(Arg("-balanceSeeds"), out var n) ? n : 4;
+            string lineups = Arg("-balanceLineups"); if (string.IsNullOrEmpty(lineups)) lineups = "par";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath)));
+            var roster = data.fighters.Where(f => !f.trainingPartner).ToArray();
+            var lap = System.Diagnostics.Stopwatch.StartNew(); int battles = 0; long ticks = 0;
+            using (var w = new StreamWriter(outPath, false, new UTF8Encoding(false)))
+            {
+                void Fight(string lineup, FighterDef fa, FighterDef fb, Difficulty da, Difficulty db, int seed, string weakSeat)
+                {
+                    int id = ++battles;
+                    var sim = new FightSim(data, new FightConfig { fighterA = fa.id, fighterB = fb.id, rounds = 3, roundSeconds = data.rules.roundSeconds, seed = seed, difficulty = Difficulty.Normal });
+                    sim.phase = FightPhase.Fighting;
+                    var a = new CpuBrain(0, da, seed * 31 + 1); var b = new CpuBrain(1, db, seed * 31 + 2);
+                    string sa = data.Fighter(fa.id).style, sb = data.Fighter(fb.id).style;
+                    w.WriteLine($"{{\"type\":\"start\",\"battle\":{id},\"lineup\":\"{lineup}\",\"seed\":{seed},\"source\":\"game\",\"build\":\"019\",\"a\":\"{Base(fa.id)}\",\"b\":\"{Base(fb.id)}\",\"a_style\":\"{sa}\",\"b_style\":\"{sb}\",\"a_cpu\":\"{da}\",\"b_cpu\":\"{db}\",\"weak_seat\":\"{weakSeat}\"}}");
+                    w.WriteLine($"{{\"type\":\"spawn\",\"battle\":{id},\"unit\":\"A\",\"side\":\"a\",\"max_hp\":100,\"role\":\"{sa}\",\"name\":\"{fa.id}\"}}");
+                    w.WriteLine($"{{\"type\":\"spawn\",\"battle\":{id},\"unit\":\"B\",\"side\":\"b\",\"max_hp\":100,\"role\":\"{sb}\",\"name\":\"{fb.id}\"}}");
+                    int t = 0;
+                    for (; sim.phase != FightPhase.Over && t < 60 * 420; t++)
+                    {
+                        sim.Tick(a.Finalize(a.Think(sim)), b.Finalize(b.Think(sim)));
+                        a.PostTick(sim); b.PostTick(sim);
+                        foreach (var e in sim.events)
+                        {
+                            if ((e.type == FightEventType.Hit || e.type == FightEventType.Counter) && e.attacker >= 0 && e.defender >= 0)
+                                w.WriteLine($"{{\"type\":\"hit\",\"battle\":{id},\"t\":{(float)sim.time:0.00},\"src\":\"{(e.attacker == 0 ? "A" : "B")}\",\"dst\":\"{(e.defender == 0 ? "A" : "B")}\",\"damage\":{e.damage:0.00},\"skill\":\"{e.move?.id ?? "?"}\"{(e.counter ? ",\"counter\":1" : "")}}}");
+                        }
+                        sim.events.Clear();
+                    }
+                    ticks += t;
+                    var r = sim.result;
+                    string method = r == null ? "Unfinished" : r.method.ToString(), winner = r == null || r.winner < 0 ? "draw" : r.winner == 0 ? "a" : "b";
+                    float secs = r != null ? ((r.round - 1) * data.rules.roundSeconds + r.time) : t * FightSim.Dt;
+                    if (r != null && r.winner >= 0 && (r.method == FightMethod.KO || r.method == FightMethod.TKO || r.method == FightMethod.Submission))
+                        w.WriteLine($"{{\"type\":\"death\",\"battle\":{id},\"t\":{secs:0.00},\"unit\":\"{(r.winner == 0 ? "B" : "A")}\",\"by\":\"{(r.winner == 0 ? "A" : "B")}\",\"cause\":\"{method}\"}}");
+                    float hpLeft = r != null && r.winner >= 0 ? Mathf.Clamp01(sim.f[r.winner].hp / 100f) : 0f;
+                    w.WriteLine($"{{\"type\":\"end\",\"battle\":{id},\"t\":{secs:0.00},\"winner\":\"{winner}\",\"hp_left\":{hpLeft:0.000},\"method\":\"{method}\",\"round\":{r?.round ?? 0},\"flash\":{(r != null && r.flash ? 1 : 0)},\"finish\":\"{(r?.finish ?? "").Replace("\"", "")}\"}}");
+                }
+                string Base(string id) => id.StartsWith("weak_") ? id.Substring(5) + "(weak)" : id;
+                var lines = lineups.Split(',');
+                if (lines.Contains("par"))
+                    for (int s = 1; s <= seeds; s++)
+                        for (int i = 0; i < roster.Length; i++)
+                            for (int j = 0; j < roster.Length; j++)
+                                if (i != j) Fight("par", roster[i], roster[j], Difficulty.Normal, Difficulty.Normal, s, "");
+                if (lines.Contains("weak"))
+                    for (int i = 0; i < roster.Length; i++)
+                    {
+                        var weak = JsonUtility.FromJson<FighterDef>(JsonUtility.ToJson(roster[i]));
+                        weak.id = "weak_" + roster[i].id; weak.power *= .7f; weak.speed *= .7f; weak.chin *= .7f; weak.cardio *= .7f;
+                        data.SetRuntimeFighter(weak, data.Style(roster[i].style));
+                        for (int s = 1; s <= seeds; s++)
+                            for (int j = 0; j < roster.Length; j++)
+                                if (i != j) { if ((s + j) % 2 == 0) Fight("weak", weak, roster[j], Difficulty.Normal, Difficulty.Normal, s, "a"); else Fight("weak", roster[j], weak, Difficulty.Normal, Difficulty.Normal, s, "b"); }
+                    }
+                if (lines.Contains("hard"))
+                    for (int s = 1; s <= seeds; s++)
+                        for (int i = 0; i < roster.Length; i++)
+                        {
+                            int j = (i + s) % roster.Length; if (j == i) j = (j + 1) % roster.Length;
+                            if (s % 2 == 0) Fight("hard", roster[i], roster[j], Difficulty.Hard, Difficulty.Easy, s, "a"); else Fight("hard", roster[j], roster[i], Difficulty.Easy, Difficulty.Hard, s, "b"); // weak_seat here: the Hard CPU
+                        }
+            }
+            string msg = $"balance019: {battles} fights, {ticks / 60f / 60f:0} minutes of fighting in {lap.Elapsed.TotalSeconds:0} s -> {outPath}";
+            Debug.Log(msg); File.WriteAllText(Path.Combine(OutDir, "balance019.txt"), msg);
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
     }
 }

@@ -1,4 +1,54 @@
 # Changes
+## Build 019 — Overhaul 0.19.0 (preview branch `build-019/overhaul`, from Build 018 `e3b3c1d`)
+A pass over how the game feels, sounds and plays after the owner's new skills: a sound mixer and comfort settings, a corner coach, feet that stay planted, a danger heartbeat, the teep, and a fairness audit of the roster. The plan is in `Builds/Plans/Build-019-overhaul-plan.md`. No new packages.
+
+### Sound & comfort (`Presentation/PlayerComfort.cs`, Settings › SOUND & COMFORT)
+- Four volumes, **MUSIC, HITS, CROWD, ANNOUNCER**, in steps of 100/75/50/25/off (heard as even steps). The music and the crowd duck under the announcer and come back slowly.
+- **SCREEN SHAKE** full/low/off (the shake is now trauma: a big hit is not cut short by a small one after it), **FLASHES** reduced, **TEXT: LARGE** for the help, stats and tips, **TIPS** on/off.
+- The career save keeps a backup of the last good save; a damaged save loads the backup.
+
+### Feel
+- **Danger:** low on health (30) or badly dazed (70) a heartbeat plays, the screen edge pulses red (it fits around the notch and the home bar) and the phone gives a light tap; it lets go only once you recover (36 health, daze 55).
+- **Warm-up:** the title screen plays every fight effect once behind the title picture, so the first punch of the first fight doesn't hitch.
+- **Feet:** the first step comes sooner and quicker. A planted foot now slides at most 1.8 cm on any fighter walking forward (Build 018: 3.9), almost nothing walking back. Soft footfalls on the canvas.
+
+### Corner coach (`UI/CornerCoach.cs`, `UI/OctagonHudCoach.cs`)
+- Watches for six ways a player gets stuck (eating head shots without defending, taken down twice, losing grip battles, stuck underneath, low kicks not checked, a round without a clinch) and gives one short tip, with the buttons of your own layout, once the action calms. Two a fight at most, each tip once per phone. Off in Settings, in training, in the first career fight and when the CPU plays both sides.
+
+### The teep (`Combat/FightSim.cs`, `Presentation/AnimatedFighterRig.Teep.cs`)
+- **Stick back + KICK:** the push kick. The lead knee comes up and the sole drives straight into the belly; it pushes him back to kicking range.
+- Thrown into a **shot, a rush or a flying knee** it stops him dead ("TEEP STOPS HIM!") and stands him up for a moment. It never knocks anyone out.
+- The CPU uses it to keep a pressure fighter off and to meet rushes and shots. It is in the pause menu's BIG SHOTS line.
+- Posed in code (no clip): the weight on the rear foot, the upper body leaning back, the hips driving in when the belly is further than the leg; the sole lands within 1 cm of the skin on every fighter.
+
+### The question mark kick (`Combat/FightSim.cs`, `Combat/MoveBook.cs`)
+- **Feint, then KICK** (within half a second): it chambers like the body kick and turns over to the head. For the first 60% of the windup it reads as a body kick, to the eye and to the CPU, so a low guard doesn't stop it: against Normal and Hard CPUs it landed 47 times in 80, the plain head kick 19.
+- The CPU sets it up with a feinted jab (kickers most); in the career it is learned in camp (Kicking 60). In the pause menu's BIG SHOTS line.
+
+### Look and choices
+- **CAMERA: CLOSE / NORMAL / WIDE** in Settings › SOUND & COMFORT. On a phone the fighters were small in the normal shot: CLOSE makes them about 9% bigger at 2 m apart (heads still under the health bars, feet in the picture); WIDE shows more of the cage.
+- **The final round** is graded like a broadcast's championship rounds: a little more contrast, warmth and vignette, faded in over two seconds.
+- **Each fighter has his own walkout taunt and win pose** (it was one taunt per corner and one win for everybody).
+- **The corner between rounds** now also tells you about the teep (when he shoots or leaps) and the question mark kick (when he blocks everything).
+- A teep that stops a rush freezes a moment longer, so the stop reads.
+
+### Fixed
+- **STAND & BANG went to the ground** (since Build 018): a punch at a man who was down jumped on him there too, and the CPU fights in that mode had takedowns and even a submission. In STAND & BANG he now gets up, and the "FINISH HIM" prompt doesn't show.
+- **The corner coach's card** sat just under the combo counter ("2 HITS" covered its title) and had a small "TIPS: SETTINGS" line that the combo callouts could cover (both found by the robot); the card is 50 px lower and the line is gone.
+- **The title belt** is fitted to the first win pose, so a champion with the belt on celebrates with that one.
+
+### Fairness audit (`Docs/Balance/intent-019.json`, `Tools/balance/summary019.py`, `OctagonCI.RunBalance019`)
+- CPU against CPU on the shipped rules, every roster pairing from both corners, 60 seeds each (4,320 fights per run), measured with the combat-balance-audit skill against targets written before the first run.
+- **Hayden power .92 → 1.00:** he won 15% of his fights, now 22% (measured over 60 seeds of every lineup).
+- **Muay Thai kick power 1.25 → 1.05:** the style won 66% of its fights (target 40–60%). With the teep added it was back at 65% at 1.12; at 1.05 it is 61% and Shane 64% (the tool can't yet say the last few points are settled: about 1,400 more fights would). Still open: Joseph 30%, and fighters of very different weights meet in exhibition (Hayden, a flyweight, against heavyweights).
+- Left for the owner: decisions are rare (8% of fights) and knockouts common; that is a design choice, not changed here.
+
+### Checks
+- `OctagonCI.RunAll`: part 1 367 of 367, part 2 191 of 191, part 2 on a notched phone 191 of 191 (after the settings panel was fitted above the home bar).
+- The Build 019 labs, all passing: `warm019`, `mixer019`, `feel019`, `feet019`, `coach019`, `comfort019`, `save019`, `danger019`, `teep019` (18), `qmark019` (10), `final019`, `camera019`.
+- Every lab (RunLabs007 with no filter): 1,264 of 1,282. The failing ones were run again side by side with Build 018's code: the KO hands of Clepto and TP, the share of decisions, the side-knee pose, the referee's side of the cage and `iq016` fail there too; STAND & BANG is fixed (above); the pose and hold labs that failed in the long run pass when run alone, on both. New: with flash knockouts off, fewer fights go to the judges than with Build 009's rules (4 of 64 against 9), part of the low decision rate left to the owner.
+- The robot (`Tools/robot/robot.py`) played the Windows build: 257 of 262. Two real finds, both fixed: the combo counter over the coach card, and (in an earlier run) the same card's small line under a callout. The other three: the highlights ran 36 s against its 35 s wait while other programs loaded the computer (up to 9.8 s stalls), and the two steps after it.
+
 ## Build 018 — Finish Him 0.18.0 (preview branch `build-018/finish-and-ground-school`, from Build 017 `48e63bd`)
 The owner's Build 017 finding (nothing to do when the other man drops to a knee), a real tutorial for the ground, a different submission battle for each control style, the HD icons from the owner's Gemini pack and the living fight idle from Cascadeur. The plan is in `Builds/Plans/Build-018-plan.md`, the design in `Builds/Plans/Ground-School-and-Submissions.md`. No new packages.
 

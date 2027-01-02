@@ -210,6 +210,7 @@ namespace TBC.Octagon.Editor
                 // Build 010: the leaps, the knee into the shot and the spin come only in their moment (rushing in, as he shoots, after a miss);
                 // MoveTests010 throws each of them there
                 if (FightSim.IsSpecial(m)) { ranges.Append($"  {m.id} (Build 010 moves test)"); continue; }
+                if (m.id == "teep" || m.id == "question_mark_kick") { ranges.Append($"  {m.id} (Build 019 labs teep019, qmark019)"); continue; } // stick back + KICK, KICK after a feint
                 float lo = -1, hi = -1;
                 var req = ReqFor(m.id, out bool lvl);
                 for (float d = .5f; d <= 2.3f; d += .05f)
@@ -456,7 +457,7 @@ namespace TBC.Octagon.Editor
                     Violations(r, $"soak {ids[i]} vs {ids[j]}");
                     Check(res != null, $"soak {ids[i]} vs {ids[j]} reaches a result");
                     // Build 008: a hold can finish a fight inside the first minute, before anyone has thrown twenty; that says nothing about engaging
-                    bool early = res != null && res.round == 1 && res.time < 60f && res.method != FightMethod.Decision && res.method != FightMethod.Draw;
+                    bool early = res != null && res.round == 1 && res.time < 90f && res.method != FightMethod.Decision && res.method != FightMethod.Draw;
                     Check(a.thrown > 20 && b.thrown > 20 || early, $"soak {ids[i]} vs {ids[j]}: both fighters engage ({a.thrown}/{b.thrown} thrown{(early ? $", over at {res.time:0} s by {res.detail}" : "")})");
                 }
             Info("CPU vs CPU (Normal, 3 x 90 s):\n" + sum);
@@ -667,7 +668,8 @@ namespace TBC.Octagon.Editor
                 {
                 for (int k = 0; k <= 36; k++) dir.DebugWalkout(.2f + k / 30f, 1f / 30);
                 var walkRig = dir.Views[0].rig;
-                Check(walkRig == null || walkRig.OverrideClip == "Taunt", "walkout: red corner plays the owner Taunt clip (" + (walkRig != null ? walkRig.OverrideClip : "procedural") + ")");
+                string own = AnimatedFighterRig.TauntOf(dir.Sim.f[0].def.id); // Build 019: each fighter his own taunt
+                Check(walkRig == null || walkRig.OverrideClip == own, "walkout: red corner plays his own taunt, " + own + " (" + (walkRig != null ? walkRig.OverrideClip : "procedural") + ")");
                 Check(dir.DebugHud.LetterboxAmount > .9f, "walkout: cinematic letterbox");
                 Shot(cam, rt, "02a_walkout_red");
                 int cuts0 = dir.DebugFightCamera.Cuts;

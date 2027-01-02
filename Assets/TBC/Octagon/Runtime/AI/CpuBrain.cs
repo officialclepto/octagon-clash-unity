@@ -15,7 +15,7 @@ namespace TBC.Octagon
             public FighterMode mode;
             public MoveDef move;
             public int moveInstance;
-            public float moveTime, startup, activeEnd, modeTime;
+            public float moveTime, startup, activeEnd, modeTime, rush; // Build 019: rush, to meet it with a teep
             public GuardLevel guard;
             public Vector3 pos;
         }
@@ -42,6 +42,8 @@ namespace TBC.Octagon
         readonly List<(ActionRequest req, bool level)> plan = new List<(ActionRequest, bool)>();
         int reactedInstance = -1;
         bool reactedShoot;
+        bool teepedRush; // Build 019: this rush of his has had its teep (or its chance of one)
+        float teepRest;  // Build 019: a teep to keep him off, not one every second
         float decisionTimer = .8f, blockTimer, strafeTimer, strafeDir = 1, strafeSpeed = .6f, tapTimer, drillTimer = 1.5f;
         // Build 007: a loaded punch is held for holdTimer seconds; a charging opponent gets jabbed (a punch in its windup is a counter)
         float holdTimer, holdCharge; ActionRequest holdReq; int holdInstance, chargeSeen = -1;
@@ -72,7 +74,7 @@ namespace TBC.Octagon
             history[head] = new Seen
             {
                 mode = o.mode, move = o.move, moveInstance = o.moveInstance, moveTime = o.moveTime,
-                startup = o.Startup, activeEnd = o.ActiveEnd, modeTime = o.modeTime, guard = o.guard, pos = o.pos
+                startup = o.Startup, activeEnd = o.ActiveEnd, modeTime = o.modeTime, guard = o.guard, pos = o.pos, rush = o.rush
             };
             head = (head + 1) % history.Length;
             filled = Mathf.Min(filled + 1, history.Length);
@@ -165,16 +167,37 @@ namespace TBC.Octagon
             {
                 reactedInstance = threat.moveInstance;
                 if (Rand < t.defense * StaminaFactor(me))
-                    React(threat.move, me, ref cmd);
+                    React(threat.move != null && threat.move.id == "question_mark_kick" && threat.moveTime < threat.startup * FightSim.QuestionMarkTurn ? sim.data.Move("body_kick") : threat.move, me, ref cmd); // Build 019: it looks like the body kick
             }
             if (seen.mode == FighterMode.Shoot && !reactedShoot)
             {
                 reactedShoot = true;
+                // Build 019: from a step away the teep stops the shot before it gets there (the kickers more)
+                if (Teep(me, dist) && Rand < t.defense * (.12f + .30f * me.style.kickBias)) { TeepNow(ref cmd); LastIntent = "teep the shot"; }
                 // Build 010: a striker meets the shot with a knee now and then (more of them the more he kicks)
-                if (!Off(NewMoves.ShotKnee) && FightSim.Knows(me, "shot_knee") && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
+                else if (!Off(NewMoves.ShotKnee) && FightSim.Knows(me, "shot_knee") && dist < 1.6f && Rand < t.defense * (.20f + .35f * me.style.kickBias)) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "knee into the shot"; }
                 else if (Rand < t.defense * Mathf.Clamp(me.style.sprawl, .6f, 1.5f) * SprawlRead) { cmd.grapple = true; LastIntent = "sprawl"; }
             }
             if (seen.mode != FighterMode.Shoot) reactedShoot = false;
+            // Build 019: he rushes in: a teep meets him (once a rush); crowded inside his range by a walk forward, now and then a teep to keep him off
+            teepRest = Mathf.Max(0f, teepRest - dt);
+            if (seen.rush >= FightSim.RushMin * .6f && !teepedRush && me.mode == FighterMode.Neutral && dist < 1.8f) // decided once he is in range
+            {
+                teepedRush = true;
+                if (Teep(me, dist) && Rand < t.defense * (.25f + .45f * me.style.kickBias)) { TeepNow(ref cmd); LastIntent = "teep the rush"; }
+            }
+            if (seen.rush <= 0f) teepedRush = false;
+            if (teepRest <= 0f && me.mode == FighterMode.Neutral && plan.Count == 0 && Teep(me, dist) && dist < me.style.preferredRange - .15f &&
+                Vector3.Dot(op.vel, (me.pos - op.pos).normalized) > .4f && Rand < (.010f + .025f * me.style.kickBias) * StaminaFactor(me))
+            { TeepNow(ref cmd); LastIntent = "teep to keep him off"; }
+            if (teepPressed) { teepPressed = false; return cmd; } // a teep just pressed goes as it is: the stick stays back
+            // Build 019: a kicker follows his feint with the question mark kick
+            if (questionPending && me.mode == FighterMode.Neutral && me.feintWindow > 0f)
+            {
+                questionPending = false;
+                if (!DebugNoTeep && FightSim.Knows(me, "question_mark_kick") && dist < 1.9f && dist > .9f) { Press(ref cmd, ActionRequest.Kick, false); LastIntent = "question mark kick"; return cmd; }
+            }
+            if (me.feintWindow <= 0f && me.mode != FighterMode.Attack) questionPending = false; // (the feint itself comes a tick after the plan)
 
             // Build 007: the opponent is loading a power shot (standing still in a cocked windup): beat it with a jab, or get out
             if (op.Charging && op.moveInstance != chargeSeen && me.mode == FighterMode.Neutral && Perceived(t.guardReaction).moveInstance == op.moveInstance)
@@ -275,6 +298,13 @@ namespace TBC.Octagon
                     return;
             }
         }
+
+        /// <summary>Build 019: the teep is there (learned, in range, fresh enough).</summary>
+        bool Teep(FighterState me, float dist) => !DebugNoTeep && FightSim.Knows(me, "teep") && dist > .65f && dist < 1.9f && me.stamina > 20f && me.mode == FighterMode.Neutral;
+        void TeepNow(ref FighterCommand cmd) { Press(ref cmd, ActionRequest.Kick, false); cmd.move = new Vector2(0f, -1f); teepRest = 2.5f; teepPressed = true; }
+        bool teepPressed, questionPending, questionForced;
+        /// <summary>Tests: a CPU that never teeps (the fairness audit's before).</summary>
+        public static bool DebugNoTeep;
 
         void Press(ref FighterCommand c, ActionRequest r, bool level)
         {
@@ -408,6 +438,13 @@ namespace TBC.Octagon
                     plan.Clear(); feintPending = true;
                     return;
                 }
+                // Build 019: a kicker sets up the question mark kick: he shows the jab, and the kick that follows turns over the top
+                if (o.r == ActionRequest.Kick && !o.lvl && !DebugNoTeep && FightSim.Knows(me, "question_mark_kick") && dist > .9f && dist < 1.8f && Rand < (t.feint * 2f + .10f) * st.kickBias)
+                {
+                    cmd.jab = true; LastIntent = "feint for the question mark kick";
+                    plan.Clear(); feintPending = true; questionForced = true;
+                    return;
+                }
                 // Build 010: a shot is told by a dip of the level first (the knee's moment)
                 if (o.r == ActionRequest.Grapple && o.lvl && !Off(NewMoves.Tell)) { tellTimer = t.tell * (.8f + Rand * .4f); LastIntent = "dips"; plan.Clear(); decisionTimer += 1.1f; return; }
                 Press(ref cmd, o.r, o.lvl);
@@ -483,7 +520,7 @@ namespace TBC.Octagon
         {
             // Cancel a feint jab a few frames in (block edge during early startup).
             var me = sim.f[self];
-            if (feintPending && me.mode == FighterMode.Attack && me.moveTime > .012f) { feintPending = false; feintCancel = true; }
+            if (feintPending && me.mode == FighterMode.Attack && me.moveTime > .012f) { feintPending = false; feintCancel = true; questionPending = questionForced || rng.NextDouble() < .15f + .6f * me.style.kickBias; questionForced = false; } // Build 019
             else if (feintPending && me.mode != FighterMode.Attack) feintPending = false;
         }
 

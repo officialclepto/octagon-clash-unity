@@ -62,6 +62,7 @@ namespace TBC.Octagon
         public int bestCombo, combo, feints, clinchStrikes, groundStrikes, headLanded, bodyLanded, legLanded;
         public int subAttempts, subs, backTakes; // Build 008
         public int specials, specialsLanded, flashDowns, signatures; // Build 010: flying knees, superman punches, spinning back fists, knees to the shot; flash knockdowns scored
+        public int teepStops; // Build 019: teeps that stopped a rush, a leap or a shot
         public int lessonThrown, lessonLanded; // Build 013: the move of a career lesson (FightSim.lessonMove): thrown or put on, landed or tapped
         public int legsGone; // Build 016: times this fighter's kicks took the other's leg away
         public float damage, controlTime;
@@ -155,6 +156,7 @@ namespace TBC.Octagon
         public float rush, air, crouch, spinWindow, lastKneeTime = -10f, repeatMult = 1f, guardWear;
         /// <summary>Build 010: how much longer the rush holds once the stick comes back (a thumb lets go a frame before the other presses).</summary>
         public float rushHold;
+        public float feintWindow; // Build 019: a moment after a feint in which KICK is the question mark kick
         public bool stumbling;
         /// <summary>Build 011: the marks on the face (shared with the recorded ticks of the replay, like the stats), and how far the
         /// current slip moves the head (a slip against a shot from the side of a closing eye can start late).</summary>
@@ -200,7 +202,7 @@ namespace TBC.Octagon
             strikeHand = o.strikeHand; strikeBody = o.strikeBody; upright = o.upright; clinchHooks = o.clinchHooks; cageLean = o.cageLean; cageShot = o.cageShot; pivot = o.pivot; offMat = o.offMat; downed = o.downed; rolling = o.rolling;
             moveButton = o.moveButton; strikeHeldNow = o.strikeHeldNow; chargeHold = o.chargeHold; power = o.power; chargeLag = o.chargeLag;
             hold = o.hold; holdBy = o.holdBy; holdDepth = o.holdDepth; holdPeel = o.holdPeel; holdTap = o.holdTap; holdSide = o.holdSide; subCooldown = o.subCooldown;
-            rush = o.rush; rushHold = o.rushHold; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;
+            rush = o.rush; rushHold = o.rushHold; feintWindow = o.feintWindow; air = o.air; crouch = o.crouch; spinWindow = o.spinWindow; lastKneeTime = o.lastKneeTime; repeatMult = o.repeatMult;
             guardWear = o.guardWear; stumbling = o.stumbling;
             face = o.face; slipReach = o.slipReach; // Build 011
             stats = o.stats; roundDamageDealt = o.roundDamageDealt; roundSigLanded = o.roundSigLanded;

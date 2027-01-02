@@ -237,6 +237,11 @@ namespace TBC.Octagon
         /// <summary>Build 010: the player is rocked (0..1): the picture darkens at the edges, loses its colour and swims with the pulse.</summary>
         public void Rocked(float amount) { rockedTarget = Mathf.Clamp01(amount); }
         float rockedTarget, rocked, rockClock;
+        /// <summary>Build 019: the last round (0..1): the arena tightens up: a little more contrast, warmth and vignette, as a broadcast
+        /// grades the championship rounds.</summary>
+        public void FinalRound(bool on) { finalTarget = on ? 1f : 0f; }
+        float finalTarget, finalRound;
+        public float FinalRoundNow => finalRound;
         Vector3 lastFocusPoint;
         float lastAperture = 2.8f;
 
@@ -276,13 +281,14 @@ namespace TBC.Octagon
             finish = Mathf.MoveTowards(finish, finishTarget, dt * (finishTarget > finish ? 2.5f : .8f));
             cine = Mathf.MoveTowards(cine, cinematic || finish > .2f ? 1f : 0f, dt * 2.2f);
             rocked = Mathf.MoveTowards(rocked, rockedTarget, dt * (rockedTarget > rocked ? 4f : .9f));
+            finalRound = Mathf.MoveTowards(finalRound, finalTarget, dt * .5f); // over two seconds, never a jump
             rockClock += dt;
             float pulse = rocked * (.55f + .45f * Mathf.Sin(rockClock * 7.4f)); // about 70 a minute, two beats in each
 
             color.postExposure.Override(.55f + flash * 1.4f);
-            color.saturation.Override(BaseSaturation - finish * 14f - rocked * 22f); // a little calmer in the finish, still warm (it was nearly black and white)
-            color.contrast.Override(BaseContrast + finish * 6f);
-            vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f + pulse * .20f);
+            color.saturation.Override(BaseSaturation - finish * 14f - rocked * 22f + finalRound * 4f); // a little calmer in the finish, still warm (it was nearly black and white)
+            color.contrast.Override(BaseContrast + finish * 6f + finalRound * 5f);
+            vignette.intensity.Override(baseVignette + hit * .10f + finish * .10f + pulse * .20f + finalRound * .06f);
             vignette.color.Override(Color.Lerp(Color.black, new Color(.32f, .02f, .02f), rocked * .8f));
             if (chroma.active) chroma.intensity.Override(.04f + hit * .55f + finish * .12f + pulse * .35f);
             if (lens.active) lens.intensity.Override(-hit * .16f);

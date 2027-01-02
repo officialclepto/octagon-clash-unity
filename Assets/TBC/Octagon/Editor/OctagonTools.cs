@@ -25,11 +25,11 @@ namespace TBC.Octagon.Editor
         public const string DataPath = ResRoot + "/CombatData.json";
         public const string ControllerPath = "Assets/TBC/Octagon/Animation/OctagonFighter_Template.controller";
         public const string AppId = "com.christopherhoffmanfilms.octagonclash.unitypreview";
-        public const string Version = "0.18.0";
-        public const int BuildNumber = 18;
-        public const string OutDir = "Builds/Build018";
+        public const string Version = "0.19.0";
+        public const int BuildNumber = 19;
+        public const string OutDir = "Builds/Build019";
 
-        [MenuItem("Octagon Clash/Open Octagon Clash (Build 018)", priority = 1)]
+        [MenuItem("Octagon Clash/Open Octagon Clash (Build 019)", priority = 1)]
         public static void OpenNative()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -304,9 +304,9 @@ namespace TBC.Octagon.Editor
         }
 
         // ------------------------------------------------------------ builds
-        [MenuItem("Octagon Clash/Build/Android APK (Build 018)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
+        [MenuItem("Octagon Clash/Build/Android APK (Build 019)", priority = 80)] public static void AndroidRelease() => Build(BuildTarget.Android, false);
         [MenuItem("Octagon Clash/Build/Android APK (Build 016, Development + Profiler)", priority = 81)] public static void AndroidDev() => Build(BuildTarget.Android, true);
-        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 018)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
+        [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 019)", priority = 82)] public static void IOSRelease() => Build(BuildTarget.iOS, false);
         [MenuItem("Octagon Clash/Build/Export iOS Xcode project (Build 016, Development + Profiler)", priority = 83)] public static void IOSDev() => Build(BuildTarget.iOS, true);
 
         public static void Build(BuildTarget target, bool development)

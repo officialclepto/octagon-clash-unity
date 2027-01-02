@@ -1,5 +1,5 @@
 {
-    "version": 8,
+    "version": 10,
     "moves": [
         {
             "id": "jab",
@@ -642,6 +642,54 @@
             "counterMult": 1.5,
             "daze": 0.0,
             "chainsTo": []
+        },
+        {
+            "id": "teep",
+            "name": "TEEP",
+            "limb": "LeadLeg",
+            "level": "Body",
+            "path": "Push",
+            "context": "Stand",
+            "startup": 0.19,
+            "active": 0.07,
+            "recovery": 0.3,
+            "damage": 5.0,
+            "stamina": 7.0,
+            "reach": 1.0,
+            "radius": 0.09,
+            "lunge": 0.04,
+            "hitstun": 0.3,
+            "blockstun": 0.2,
+            "push": 0.5,
+            "counterMult": 1.5,
+            "daze": 0.0,
+            "chainsTo": [
+                "jab",
+                "cross",
+                "low_kick"
+            ]
+        },
+        {
+            "id": "question_mark_kick",
+            "name": "QUESTION MARK KICK",
+            "limb": "RearLeg",
+            "level": "Head",
+            "path": "Roundhouse",
+            "context": "Stand",
+            "startup": 0.28,
+            "active": 0.07,
+            "recovery": 0.45,
+            "damage": 13.0,
+            "stamina": 13.0,
+            "reach": 1.02,
+            "radius": 0.07999999821186066,
+            "lunge": 0.12,
+            "hitstun": 0.55,
+            "blockstun": 0.28,
+            "push": 0.216,
+            "counterMult": 1.5,
+            "daze": 32.0,
+            "chainsTo": []
         }
     ],
     "styles": [
@@ -696,7 +744,7 @@
             "name": "Muay Thai",
             "desc": "Punishing kicks, knees and elbows. Dominant in the clinch.",
             "punchPower": 0.9599999785423279,
-            "kickPower": 1.25,
+            "kickPower": 1.05,
             "punchSpeed": 1.0,
             "kickSpeed": 1.0800000429153442,
             "clinch": 1.350000023841858,
@@ -1107,7 +1155,7 @@
             "stance": "Southpaw",
             "resource": "Octagon/Characters/hayden",
             "height": 1.6299999952316284,
-            "power": 0.9200000166893005,
+            "power": 1.0,
             "speed": 1.1200000047683716,
             "chin": 0.9599999785423279,
             "cardio": 1.100000023841858,

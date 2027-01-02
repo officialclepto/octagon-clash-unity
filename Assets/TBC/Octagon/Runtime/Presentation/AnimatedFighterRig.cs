@@ -100,6 +100,18 @@ namespace TBC.Octagon
         /// <summary>Current size of the additive reaction (radians), for tests.</summary>
         public float ReactionAmount => reactOff.magnitude + Mathf.Abs(twistOff) + Mathf.Abs(foldOff) + Mathf.Abs(chinOff) + bendOff.magnitude + buckleOff.magnitude;
         public float Wetness { get; private set; }
+        /// <summary>Build 019: every fighter has a taunt and a win pose of his own (it was the red corner's taunt, the blue corner's taunt and one
+        /// win for everybody). Picked from the id, so it never changes between fights; a created fighter gets one the same way.</summary>
+        public static readonly string[] Taunts = { "Taunt", "Taunt_2", "Cheering" }, Wins = { "Victory", "Victory__2" };
+        static int Pick(string id, int salt, int n)
+        {
+            unchecked { int h = 17 + salt; foreach (char ch in id ?? "") h = h * 31 + ch; return (int)((uint)h % (uint)n); }
+        }
+        public static string TauntOf(string id) => Taunts[Pick(id, 3, Taunts.Length)];
+        public static string WinOf(string id) => Wins[Pick(id, 11, Wins.Length)];
+        /// <summary>A title belt is round his waist (set by the director).</summary>
+        public bool BeltOn;
+
         /// <summary>Presentation override (walkout taunts, celebrations): plays this clip at OverrideTime instead of the sim's choice.</summary>
         public string OverrideClip;
         public float OverrideTime;
@@ -545,6 +557,7 @@ namespace TBC.Octagon
                     if (s.move == null) return default;
                     if (s.move.Context == MoveContext.Ground) { wantProc = 1; return default; }
                     if (IsProceduralPunch(s.move)) return default; // Build 006: body mechanics + IK over the stance (Strikes.cs)
+                    if (s.move.Path == StrikePath.Push) return default; // Build 019: the teep is posed over the stance (Teep.cs)
                     string n = StrikeClip(s.move);
                     var c = n != null ? lib.Variant(n, DebugStrikeTake >= 0 ? DebugStrikeTake : s.moveInstance) : null;
                     if (c == null && n == FlyingKneeClip) c = lib.Variant("Knee_Kick_Lead", s.moveInstance); // a library from before Build 015
@@ -643,7 +656,7 @@ namespace TBC.Octagon
                 }
                 case FighterMode.Victory:
                 {
-                    var c = lib.Clip("Victory");
+                    var c = (BeltOn ? null : lib.Clip(WinOf(s.def != null ? s.def.id : charKey))) ?? lib.Clip("Victory"); // Build 019: each fighter his own (with a belt on, the pose it fits)
                     if (c == null) return default;
                     float t = s.modeTime < c.length ? s.modeTime : c.length - .01f;
                     var ch = lib.Clip("Cheering");
@@ -845,6 +858,7 @@ namespace TBC.Octagon
                 if (strikeW > 0) ApplyStrike(s, other, strikeW * clipW * SpinBody());
                 StrikeIk(s, other, clipW);
                 KickIk(s, other, clipW, dt);
+                TeepIk(s, other, clipW, dt); // Build 019
                 LiftShin(s, clipW, dt);
                 Condition(s, dt, clipW);
                 Limp(s, dt, clipW); // Build 016

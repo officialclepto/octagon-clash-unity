@@ -236,6 +236,14 @@ namespace TBC.Octagon
                     if (head) kneeHigh.y = Mathf.Clamp(f.aimHeight, hip.y + .10f * s, hip.y + .75f * s);
                     return Vector3.Lerp(foot + up * (.48f * s), kneeHigh, e);
                 }
+                case StrikePath.Push:
+                {
+                    // Build 019: the teep. The lead knee comes up with the foot tucked under it, then the sole drives straight out at the belly
+                    Vector3 hip = Hip(f, side), foot = FootRest(f, lead);
+                    Vector3 chamber = Flat(hip) + F * (.24f * s); chamber.y = hip.y - .14f * s;
+                    Vector3 full = Flat(hip) + F * reach; full.y = f.aimHeight;
+                    return e < .45f ? Vector3.Lerp(foot + up * .05f, chamber, Smooth(e / .45f)) : Vector3.Lerp(chamber, full, Smooth((e - .45f) / .37f)); // full stretch as it starts to land (.82)
+                }
                 case StrikePath.Spin:
                 {
                     // Build 010: the spinning back fist. The arm comes round straight with the turn of the body and whips in from the other

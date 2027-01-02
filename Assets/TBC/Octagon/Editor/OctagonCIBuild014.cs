@@ -266,7 +266,8 @@ namespace TBC.Octagon.Editor
             var v = dir.DebugView(w);
             var head = v.Bone(HumanBodyBones.Head);
             var hands = new[] { v.Bone(HumanBodyBones.LeftHand), v.Bone(HumanBodyBones.RightHand) };
-            var high = hands.Where(h => h != null).OrderByDescending(h => h.position.y).FirstOrDefault();
+            // Build 019: the arm he holds (a win pose may throw the other one up too)
+            var high = dir.DebugRaiseArm >= 0 ? hands[dir.DebugRaiseArm] : hands.Where(h => h != null).OrderByDescending(h => h.position.y).FirstOrDefault();
             var mine = new[] { rf.Bone(HumanBodyBones.LeftHand), rf.Bone(HumanBodyBones.RightHand) }.Where(h => h != null && high != null).OrderBy(h => Vector3.Distance(h.position, high.position)).FirstOrDefault();
             float over = high != null && head != null ? high.position.y - head.position.y : -9f, grip = mine != null ? Vector3.Distance(mine.position, high.position) : 9f;
             Info($"raise014 ({what}): the winner's hand {over * 100:0} cm over the head, the referee's hand {grip * 100:0} cm from it");

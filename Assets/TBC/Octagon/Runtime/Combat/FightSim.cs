@@ -489,6 +489,7 @@ namespace TBC.Octagon
             s.subCooldown = Mathf.Max(0, s.subCooldown - Dt); neckWindow[s.index] = Mathf.Max(0, neckWindow[s.index] - Dt);
             if (s.bufferTime > 0) { s.bufferTime -= Dt; if (s.bufferTime <= 0) s.buffer = ActionRequest.None; }
             if (s.mode != FighterMode.Hitstun) s.daze = Mathf.Max(0, s.daze - 7f * Dt);
+            s.feintWindow = Mathf.Max(0f, s.feintWindow - Dt); // Build 019
             if (s.groundUnansweredTimer > 0) { s.groundUnansweredTimer -= Dt; if (s.groundUnansweredTimer <= 0) s.groundUnanswered = 0; }
             if (s.comboWindow <= 0 && s.stats.combo > 0) { s.stats.combo = 0; comboSeq[s.index] = ""; }
 
@@ -626,6 +627,7 @@ namespace TBC.Octagon
                 s.stats.thrown = Mathf.Max(0, s.stats.thrown - 1);
                 Emit(FightEventType.Feint, i, o.index, s.move);
                 SetMode(s, FighterMode.Neutral);
+                s.feintWindow = FeintWindow; // Build 019: KICK now is the question mark kick
             }
 
             // Build 008: SUB (the kick) on a head that came in low and was stopped: the guillotine
@@ -722,6 +724,10 @@ namespace TBC.Octagon
         MoveDef Special(FighterState s, FighterState o, ActionRequest req, bool level, bool neutral)
         {
             float d = Distance;
+            // Build 019: KICK with the stick held back: the teep (it meets a shot, a rush or a leap before the knee would)
+            if (req == ActionRequest.Kick && !level && neutral && retreatHeld[s.index] > 0f && d > .7f && d < 2.2f && Knows(s, "teep")) return data.Move("teep");
+            // Build 019: KICK straight after a feint: the question mark kick (it looks like the body kick until it turns over)
+            if (req == ActionRequest.Kick && !level && neutral && s.feintWindow > 0f && s.rush < RushMin && Knows(s, "question_mark_kick")) { s.feintWindow = 0f; return data.Move("question_mark_kick"); }
             if (req == ActionRequest.Kick && !level && neutral)
             {
                 bool shot = o.mode == FighterMode.Shoot && o.modeTime < .45f || o.mode == FighterMode.Neutral && o.crouch > .55f;
@@ -777,6 +783,11 @@ namespace TBC.Octagon
         // ---- Build 016: weight in the hits
         /// <summary>Tests: Build 016's rules off (the planted bonus, the leg that goes, the rocked call), to compare with Build 015.</summary>
         public static bool DebugNo016;
+        /// <summary>Build 019: a teep that meets him coming in: how long he is stood up, and the extra shove back (m/s).</summary>
+        /// <summary>Build 019: how long after a feint KICK is the question mark kick, and how far into its windup it still looks like the body kick.</summary>
+        public const float FeintWindow = .45f, QuestionMarkTurn = .6f;
+        public static bool Disguised(FighterState s) => s.move != null && s.move.id == "question_mark_kick" && s.moveTime < s.Startup * QuestionMarkTurn;
+        public const float TeepStopStun = .55f, TeepStopPush = 1.6f, TeepPush = 2.1f;
         public const float RockedAt = 62f, LegGoneAt = 70f;
         readonly float[] rockCalledAt = { -99f, -99f };
         bool legGone;
@@ -1124,6 +1135,10 @@ namespace TBC.Octagon
             if (m == null || s.hitConsumed) return;
             s.hitConsumed = true; s.moveContact = true;   // one hit window per committed strike
             int i = s.index;
+            // Build 019: the teep meets him coming in: rushing, in the windup of a leap, or shooting for the legs
+            bool teep = m.Path == StrikePath.Push;
+            bool caughtComing = teep && (o.rush >= RushMin || o.mode == FighterMode.Shoot ||
+                                         o.mode == FighterMode.Attack && o.move != null && LeapStop(o.move) > 0f && o.InStartup);
             Vector3 toAtt = CombatGeometry.Flat(s.pos - o.pos).normalized;
             float facing = Vector3.Dot(o.Forward, toAtt);
             bool squared = facing > .42f;
@@ -1263,6 +1278,12 @@ namespace TBC.Octagon
             SetMode(o, FighterMode.Hitstun, m.hitstun * (counter ? 1.4f : 1f) * (1f + .5f * pw));
             o.buffer = ActionRequest.None;
             o.vel += -toAtt * m.push * 3f * (1f + .8f * pw);
+            if (teep)
+            {
+                o.rush = 0f; o.rushHold = 0f;
+                o.vel += -toAtt * TeepPush; // the sole shoves him back to kicking range (a hit man slows at 15 m/s²: 3.4 m/s carries about 40 cm)
+                if (caughtComing) { o.modeDuration = Mathf.Max(o.modeDuration, TeepStopStun); o.vel += -toAtt * TeepStopPush; s.stats.teepStops++; hitstopTicks = Mathf.Max(hitstopTicks, 8); } // the stop freezes a moment longer, so it reads
+            }
             if (legGone) // Build 016: the leg gives way: a long stumble, the step taken out of him
             {
                 o.modeDuration = Mathf.Max(o.modeDuration, .8f); o.vel *= .3f; s.stats.legsGone++;
@@ -1276,7 +1297,7 @@ namespace TBC.Octagon
             if (special) s.stats.specialsLanded++;
             if (lessonMove != null && m.id == lessonMove) s.stats.lessonLanded++; // Build 013
             hitstopTicks = Mathf.Max(hitstopTicks, (m.damage >= 9 ? 6 : 4) + (counter ? 2 : 0) + (pw > .5f ? 2 : 0) + (special ? 2 : 0));
-            string said = turned ? "CAUGHT SPINNING!"
+            string said = teep && caughtComing ? "TEEP STOPS HIM!" : turned ? "CAUGHT SPINNING!"
                 : counter ? (wasShooting ? (m.Path == StrikePath.Knee ? "KNEE INTO THE SHOT!" : "COUNTER " + m.name + "!") : perfect ? "PERFECT COUNTER!" : "COUNTER " + m.name + "!")
                 : special ? m.name + "!" : pw >= .6f ? "POWER " + m.name + "!" : null;
             Emit(counter ? FightEventType.Counter : FightEventType.Hit, i, o.index, m, dmg, point, counter, said);
@@ -1288,7 +1309,7 @@ namespace TBC.Octagon
             // odds. Other counters and the third shot of a combo daze more instead (they were most of the rolls, and every other fight
             // ended in a flash knockout).
             bool intoShot = wasShooting || m.id == "shot_knee";
-            float tier = intoShot || perfect || special ? 1f : pw >= .6f ? .5f : 0f;
+            float tier = teep ? 0f : intoShot || perfect || special ? 1f : pw >= .6f ? .5f : 0f; // Build 019: a push never switches the lights off
             if (FlashRoll(s, o, m, tier, intoShot, tier >= 1f ? 0 : 1)) return;
             bool liver = m.Level == StrikeLevel.Body && dmg >= 8 && o.stamina < 8 && o.bodyDamage > 35;
             if (m.Level == StrikeLevel.Head && o.daze >= 100 && o.hp < 22 && !Training) { KnockOut(s, o, FightMethod.KO); return; } // hurt and out on their feet
@@ -1303,7 +1324,8 @@ namespace TBC.Octagon
             "jab" => "1", "cross" => "2", "hook" => "3", "uppercut" => "6", "body_hook" => "B", "rear_body_hook" => "B",
             "body_jab" => "b", "body_cross" => "b", "low_kick" => "L", "body_kick" => "K", "head_kick" => "H",
             "superman_punch" => "S", "spinning_backfist" => "F", "flying_knee" => "N", "shot_knee" => "N", // Build 010
-            "calf_kick" => "L", "spinning_back_kick" => "K", _ => "x" // Build 016
+            "calf_kick" => "L", "spinning_back_kick" => "K", // Build 016
+            "teep" => "T", "question_mark_kick" => "H", _ => "x" // Build 019
         };
 
         /// <summary>The last four strikes of this run with m added (1 jab, 2 cross, 3 hook, 6 uppercut, B body hook, b body punch, L low kick,
@@ -1369,7 +1391,7 @@ namespace TBC.Octagon
             hitstopTicks = Mathf.Max(hitstopTicks, 9);
             Emit(FightEventType.Knockdown, att.index, o.index, att.move, 0, CombatGeometry.HeadCenter(o), text: text);
             if (!Training && o.knockdownsThisRound >= data.rules.knockdownsForTko) KnockOut(att, o, FightMethod.TKO);
-            else if (att.index == 0) Emit(FightEventType.Callout, 0, text: "HE'S DOWN! PUNCH OR GRAB TO FINISH HIM!"); // Build 018
+            else if (att.index == 0 && !config.standAndBang) Emit(FightEventType.Callout, 0, text: "HE'S DOWN! PUNCH OR GRAB TO FINISH HIM!"); // Build 018 (not in STAND & BANG)
         }
 
         // Build 007: the fall clips carry the body a metre and more from where it was hit (1.6 m back for a knockdown, 1.2 m back and .9 m to
@@ -1455,7 +1477,7 @@ namespace TBC.Octagon
         bool StartGrapple(FighterState s, FighterState o, bool level)
         {
             float d = Distance;
-            if (o.mode == FighterMode.Knockdown && d < PounceRange)
+            if (o.mode == FighterMode.Knockdown && d < PounceRange && !config.standAndBang)
             {
                 Pounce(s, o, "POUNCES!"); // Build 018: and the referee watches for the finish
                 return true;

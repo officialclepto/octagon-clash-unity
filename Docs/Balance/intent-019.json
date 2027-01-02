@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "note": "Build 019 fairness targets for Octagon Clash, written before the first measurement (combat-balance-audit). CPU against CPU on the shipped FightSim and CpuBrain, no rendering. Bots are not players: these say the rules and the roster are fair between equal bots, not that a human will find them so. Finish-method shares, the weak lineup and the difficulty ladder are checked by Tools/balance/summary019.py.",
+  "min_n": 30,
+  "checks": [
+    {"id": "roster-fair", "metric": "option_win_rate", "where": {"lineup": "par"}, "target": [0.35, 0.65],
+     "why": "Any roster pick can win a fight. The numbers differ a little on purpose (the champion a touch ahead), never so much that a pick decides it."},
+    {"id": "no-decided-pairings", "metric": "lopsided_pairs", "where": {"lineup": "par"}, "params": {"limit": 0.75}, "target": [null, 0.1],
+     "why": "Pairings won three times in four before the bell."},
+    {"id": "every-pairing", "metric": "pair_win_rate", "where": {"lineup": "par"}, "target": [0.25, 0.75],
+     "why": "Names the pairings behind no-decided-pairings."},
+    {"id": "styles-fair", "metric": "option_win_rate", "where": {"lineup": "par"}, "params": {"options": ["a_style", "b_style"]}, "target": [0.4, 0.6],
+     "why": "Boxer, Muay Thai, wrestler and all-rounder each win about as often."},
+    {"id": "corners-fair", "metric": "seat_win_rate", "where": {"lineup": "par"}, "target": [0.45, 0.55],
+     "why": "Red or blue corner is worth nothing."},
+    {"id": "fight-length", "metric": "battle_seconds", "where": {"lineup": "par"}, "stat": "median", "target": [100, 250],
+     "why": "Three rounds of 90 s: most fights should see a second round, and not every one should go the distance."},
+    {"id": "hits-to-ko", "metric": "hits_to_kill", "where": {"lineup": "par"}, "stat": "median", "target": [12, 45],
+     "why": "A knockout needs a real beating, a few big shots or a long grind, never two jabs."},
+    {"id": "winners-hurt", "metric": "hp_left_on_win", "where": {"lineup": "par"}, "params": {"side": "a"}, "stat": "median", "target": [0.15, 0.65],
+     "why": "The winner usually took damage too. Near full health means the loser never mattered."}
+  ]
+}

@@ -52,6 +52,9 @@ namespace TBC.Octagon
                 how = "When you stop their shot and the head is there, hold LEVEL and press SUB: your arm goes under theirs and round the neck." },
             new Entry { id = "brabo", name = "BRABO CHOKE", needs = CareerAttr.Submissions, needsValue = 65, hold = true, sub = SubHold.Brabo,
                 how = "On top in half guard, hold LEVEL and press SUB: the head and the arm squeezed together." },
+            // Build 019 (at the end: a save's levels are in this order)
+            new Entry { id = "question_mark_kick", name = "QUESTION MARK KICK", needs = CareerAttr.Kicking, needsValue = 60,
+                how = "Feint (tap BLOCK as a strike starts), then KICK at once: it starts like the body kick and turns over to the head. A low guard doesn't stop it." },
         };
 
         public const int MaxLevel = 3;

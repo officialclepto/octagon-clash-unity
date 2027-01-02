@@ -44,6 +44,8 @@ namespace TBC.Octagon
         public static bool DebugNoOfficials;
         /// <summary>Tests: how high the winner's hand is held (0..1).</summary>
         public float DebugRaise => raiseW;
+        /// <summary>Tests: the winner's arm the referee holds up (0 left, 1 right, -1 none yet).</summary>
+        public int DebugRaiseArm => raiseArm;
 
         bool OfficialsOn => Sim != null && !Sim.config.training && !DebugNoOfficials && (state != AppState.Walkout || faceOff) && state != AppState.Menu;
 

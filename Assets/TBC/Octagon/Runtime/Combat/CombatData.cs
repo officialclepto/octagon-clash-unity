@@ -8,7 +8,8 @@ namespace TBC.Octagon
     public enum StrikeLevel { Head, Body, Leg }
     public enum StrikePath { Straight, Hook, Uppercut, Roundhouse, LowKick, Knee, Elbow, ShortPunch, GroundPunch, GroundElbow,
         Spin, // Build 010: the spinning back fist
-        UpKick } // Build 012: off the back at one standing over
+        UpKick, // Build 012: off the back at one standing over
+        Push } // Build 019: the teep, the sole driven straight into the body
     public enum MoveContext { Stand, Clinch, Ground }
     public enum Stance { Orthodox, Southpaw }
 
@@ -124,7 +125,7 @@ namespace TBC.Octagon
     [Serializable]
     public sealed class CombatData
     {
-        public const int CurrentVersion = 8; // 8 = Build 017 knee to the thigh in the clinch; 7 = Build 016 calf kick and spinning back kick; 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
+        public const int CurrentVersion = 10; // 10 = Build 019 the question mark kick; 9 = Build 019 the teep; 8 = Build 017 knee to the thigh in the clinch; 7 = Build 016 calf kick and spinning back kick; 3 = Build 003 Babylon roster, 4 = Build 008 submissions, 5 = Build 010 flying knees and clinch uppercuts, 6 = Build 012 knees in side control and up-kicks
         public int version = CurrentVersion;
         public MoveDef[] moves;
         public StyleDef[] styles;
@@ -276,12 +277,19 @@ namespace TBC.Octagon
                 M("spinning_back_kick", "SPINNING BACK KICK", "RearLeg", "Body", "Roundhouse", .32f, .07f, .42f, 13f, 12, 1.08f, .52f, .26f, .16f, 0),
                 // Build 017: in control of the clinch LOW is a knee into the thigh (the leg, and the stamina to stand on it)
                 M("clinch_thigh_knee", "KNEE TO THE THIGH", "RearLeg", "Leg", "Knee", .16f, .05f, .26f, 4f, 5, .50f, .26f, .14f, 0, 0),
+                // Build 019: KICK with the stick held back is the teep: the lead foot's sole straight into the belly. It pushes him back to
+                // kicking range and stops a rush, a leap or a shot dead
+                M("teep", "TEEP", "LeadLeg", "Body", "Push", .19f, .07f, .30f, 5f, 7, 1.0f, .30f, .20f, .04f, 0,
+                    "jab", "cross", "low_kick"),
+                // Build 019: KICK straight after a feint is the question mark kick: it chambers like the body kick and turns over to the head
+                M("question_mark_kick", "QUESTION MARK KICK", "RearLeg", "Head", "Roundhouse", .28f, .07f, .45f, 13f, 13, 1.02f, .55f, .28f, .12f, 32),
             };
             foreach (var m in moves)
             {
                 if (m.id.StartsWith("clinch_") || m.id == "short_punch") m.context = "Clinch";
                 if (m.path == "GroundPunch" || m.path == "GroundElbow" || m.id == "ground_knee" || m.id == "up_kick") m.context = "Ground"; // Build 012: resolved by the position, not traced
                 if (m.id == "flying_knee" || m.id == "shot_knee") m.radius = .08f; // the kneecap is a big striking surface
+                if (m.id == "teep") { m.radius = .09f; m.push = .50f; } // Build 019: the whole sole, and it is a push
             }
 
             var styles = new[]
@@ -294,7 +302,7 @@ namespace TBC.Octagon
                     preferredRange = 1.12f, aggression = .62f, kickBias = .05f, grappleBias = .02f, counterBias = .65f, feintBias = .20f, bodyBias = .32f,
                     submission = .55f, subBias = .05f },  // almost never
                 new StyleDef { id = "muaythai", name = "Muay Thai", desc = "Punishing kicks, knees and elbows. Dominant in the clinch.",
-                    punchPower = .96f, kickPower = 1.25f, kickSpeed = 1.08f, clinch = 1.35f, takedown = .70f, sprawl = 1.05f, ground = .85f,
+                    punchPower = .96f, kickPower = 1.05f, /* Build 019 fairness audit: 1.25 won 68%, 1.12 with the teep 65% */ kickSpeed = 1.08f, clinch = 1.35f, takedown = .70f, sprawl = 1.05f, ground = .85f,
                     preferredRange = 1.40f, aggression = .58f, kickBias = .55f, grappleBias = .22f, counterBias = .40f, feintBias = .08f, bodyBias = .35f,
                     submission = .80f, subBias = .20f },  // the odd guillotine out of the clinch
                 new StyleDef { id = "wrestler", name = "Wrestler", desc = "Level changes, chain takedowns and heavy top control.",
@@ -322,7 +330,7 @@ namespace TBC.Octagon
                 P("sparring_wr", "GRAPPLER", "TRAINING PARTNER", "Wrestler", "cf_heavy", "wrestler", "Orthodox", "5'10\"", 1.77f, "205 lb", "Training partner", "", 1.03f, .97f, 1.05f, 1.08f, .96f, green, true),
                 P("ben", "BEN KENNY", "BEN KENNY", "Middleweight Champion", "ben", "balanced", "Orthodox", "6'0\"", 1.83f, "185 lb", "Middleweight", "", 1.06f, 1.04f, 1.06f, 1.06f, 1.03f, red),
                 P("shane", "SHANE KENNY", "SHANE KENNY", "Kickboxer", "shane", "muaythai", "Southpaw", "6'0\"", 1.83f, "145 lb", "Featherweight", "1-1-1", 1.02f, 1.06f, 1.0f, 1.05f, 1.04f, blue),
-                P("hayden", "HAYDEN SMITH", "HAYDEN SMITH", "Speed striker", "hayden", "boxer", "Southpaw", "5'4\"", 1.63f, "125 lb", "Flyweight", "1-1", .92f, 1.12f, .96f, 1.10f, .94f, red),
+                P("hayden", "HAYDEN SMITH", "HAYDEN SMITH", "Speed striker", "hayden", "boxer", "Southpaw", "5'4\"", 1.63f, "125 lb", "Flyweight", "1-1", 1.00f /* Build 019 fairness audit: .92 won 17% */, 1.12f, .96f, 1.10f, .94f, red),
                 P("joseph", "JOSEPH HAYDEN", "JOSEPH HAYDEN", "Pressure fighter", "joseph", "balanced", "Orthodox", "5'7\"", 1.70f, "135 lb", "Bantamweight", "1-2", 1.0f, 1.04f, .98f, 1.0f, .97f, blue),
                 P("blake", "BLAKE BENNETT", "BLAKE BENNETT", "Wrestler", "blake", "wrestler", "Orthodox", "5'8\"", 1.73f, "135 lb", "Bantamweight", "3-3", .98f, 1.06f, 1.02f, 1.08f, .98f, green),
                 P("james", "JAMES SARGENT", "JAMES SARGENT", "Power striker", "james", "boxer", "Orthodox", "6'1\"", 1.85f, "185 lb", "Middleweight", "1-1", 1.10f, 1.0f, 1.05f, 1.0f, 1.04f, red),

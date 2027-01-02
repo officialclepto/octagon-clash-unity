@@ -172,11 +172,11 @@ namespace TBC.Octagon
         Vector3 legHip;
         float kickHold;       // 1 while a kick is on; it lets go of the leg over a moment
         float kickTurn;       // how far the leg is held back on its own side (degrees)
-        bool kickLeft;
+        bool kickLeft, kickWasDisguised;
         Vector3 kickOut, kickAim, kickAt; // the side the kick comes from, the way it goes, and the bones it goes for
 
         internal static bool IsStandingStrike(FighterState s) => s.mode == FighterMode.Attack && s.move != null && s.move.Context == MoveContext.Stand;
-        internal static bool IsStandingKick(FighterState s) => IsStandingStrike(s) && s.move.IsKick && s.move.Path != StrikePath.Knee;
+        internal static bool IsStandingKick(FighterState s) => IsStandingStrike(s) && s.move.IsKick && s.move.Path != StrikePath.Knee && s.move.Path != StrikePath.Push; // Build 019: the teep has its own (Teep.cs)
 
         /// <summary>The bones a kick at this height is aimed at, and where the simulation has the same place.</summary>
         void KickTarget(FighterState self, StrikeLevel level, out Vector3 at, out Vector3 sim)
@@ -196,6 +196,9 @@ namespace TBC.Octagon
             kickHold = live ? 1f : Mathf.MoveTowards(kickHold, 0f, dt / .16f);
             if (kickHold <= 0f) { kickTurn = 0f; return; }
             kickTurn = Mathf.Max(0f, kickTurn - 480f * dt); // it comes back round the other body, not through it from one frame to the next
+            bool disguised = live && FightSim.Disguised(s);
+            if (kickWasDisguised && !disguised) kickTurn = 0f; // Build 019: the question mark kick turns over the top: the body it went round is below it now
+            kickWasDisguised = disguised;
             float sc = s.Scale;
             if (live)
             {
@@ -216,7 +219,7 @@ namespace TBC.Octagon
                 Vector3 goal = CombatGeometry.StrikeTip(s, s.moveTime); float near = 0;
                 if (other)
                 {
-                    Opponent.KickTarget(o, s.move.Level, out var at, out var sim); kickAt = at;
+                    Opponent.KickTarget(o, FightSim.Disguised(s) ? StrikeLevel.Body : s.move.Level, out var at, out var sim); kickAt = at; // Build 019: the question mark kick goes for the body first
                     // a kick that will land goes for what you can see, one that falls short stays short
                     near = 1 - CombatGeometry.Smooth((Vector3.Distance(CombatGeometry.StrikeTip(s, Mathf.Max(0, ae - 1e-4f)), sim) - .30f * sc) / (.40f * sc));
                     Vector3 to = at - up.position; float far = to.magnitude, leg = (low.position - up.position).magnitude + (foot.position - low.position).magnitude;

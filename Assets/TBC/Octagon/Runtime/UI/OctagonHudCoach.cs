@@ -14,7 +14,7 @@ namespace TBC.Octagon
         string coachId;
 
         // under the player's own health bar, on the left: over the cage and the crowd, clear of the fighters in the middle
-        const float CoachW = 600f, CoachX = 24f + CoachW * .5f, CoachY = -212f;
+        const float CoachW = 600f, CoachX = 24f + CoachW * .5f, CoachY = -262f; // Build 019: below the combo counter (150-190 down; the robot found "2 HITS" over it)
 
         void BuildCoachCard()
         {
@@ -27,8 +27,7 @@ namespace TBC.Octagon
             Place(bar.rectTransform, new Vector2(0, .5f), new Vector2(4, 0), new Vector2(8, 128));
             var who = Label(coachCard, "YOUR CORNER", 15, TextAnchor.UpperLeft, new Color(1f, .82f, .48f), FontStyle.Bold);
             Stretch(who.rectTransform, 24, 8, 20, 100);
-            var off = Label(coachCard, "TIPS: SETTINGS · SOUND & COMFORT", 13, TextAnchor.UpperRight, new Color(1, 1, 1, .45f), FontStyle.Normal);
-            Stretch(off.rectTransform, 24, 9, 16, 100);
+            // (a small "TIPS: SETTINGS" line sat here: the robot found the combo callouts over it; the setting is in SOUND & COMFORT)
             coachTitle = Label(coachCard, "", 26, TextAnchor.UpperLeft, Color.white, FontStyle.Bold);
             Stretch(coachTitle.rectTransform, 24, 28, 20, 64);
             coachBody = Label(coachCard, "", 19, TextAnchor.UpperLeft, new Color(.92f, .92f, .92f), FontStyle.Normal);

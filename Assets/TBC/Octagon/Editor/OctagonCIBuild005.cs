@@ -396,8 +396,10 @@ namespace TBC.Octagon.Editor
                           $"career: a Build 007 save (eleven skills) loads with SUBMISSIONS {sub} from ground {ground}, the rest kept, the world padded, a boxer a step behind");
                     c.Save();
                 }
+                // Build 019: a damaged save falls back to its backup (save019 tests that); with no backup it is ignored instead of crashing
+                foreach (var f in new[] { CareerEngine.SavePath + ".bak", CareerEngine.SavePath + ".tmp" }) if (File.Exists(f)) File.Delete(f);
                 File.WriteAllText(CareerEngine.SavePath, "{ broken json");
-                Check(CareerEngine.Load() == null, "career: a corrupt save is ignored instead of crashing");
+                Check(CareerEngine.Load() == null, "career: a corrupt save with no backup is ignored instead of crashing");
                 CareerEngine.DeleteSave();
                 Check(!CareerEngine.HasSave, "career: delete save");
             }

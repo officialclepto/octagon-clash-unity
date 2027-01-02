@@ -41,7 +41,7 @@ namespace TBC.Octagon.Editor
         {
             Check(data.version == CombatData.CurrentVersion && CombatData.CurrentVersion >= 7 && data.Move("calf_kick") != null && data.Move("spinning_back_kick") != null,
                 $"rules016: the data is version {data.version} (code {CombatData.CurrentVersion}) and has the calf kick and the spinning back kick");
-            Check(MoveBook.IndexOf(SubHold.Darce) >= 0 && MoveBook.IndexOf(SubHold.Brabo) >= 0 && MoveBook.Count == 14,
+            Check(MoveBook.IndexOf(SubHold.Darce) >= 0 && MoveBook.IndexOf(SubHold.Brabo) >= 0 && MoveBook.Count >= 14, // (Build 019 adds the teep and the question mark kick)
                 $"rules016: the D'Arce and the Brabo are in the move book ({MoveBook.Count} moves)");
             var ben = data.fighters.FirstOrDefault(f => f.id == "ben");
             if (ben != null) Check(ben.weightClass.ToLowerInvariant().Contains("middle"), $"rules016: Ben is a middleweight ({ben.weightClass}, {ben.weightText})");

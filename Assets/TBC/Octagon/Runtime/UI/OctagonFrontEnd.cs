@@ -46,7 +46,7 @@ namespace TBC.Octagon
         /// <summary>Settings rows in navigation order (keyboard / gamepad focus index → action id).</summary>
         public static readonly string[] SettingsIds = { "difficulty", "rounds", "quality", "mute", "blood", "controls", "layout", "haptics", "fps", "rules", "substyle", "settings-more" }; // Build 018: the grip battle; Build 019: the second page
         /// <summary>Build 019: the second page, SOUND &amp; COMFORT.</summary>
-        public static readonly string[] ComfortIds = { "vol-music", "vol-hits", "vol-crowd", "vol-voice", "shake", "flashes", "textsize", "tips", "settings-more" };
+        public static readonly string[] ComfortIds = { "vol-music", "vol-hits", "vol-crowd", "vol-voice", "shake", "flashes", "textsize", "tips", "camera", "settings-more" };
         /// <summary>Build 019: 0 = the game settings, 1 = SOUND &amp; COMFORT.</summary>
         public int SettingsPage { get; set; }
         public string[] CurrentSettingsIds => SettingsPage == 0 ? SettingsIds : ComfortIds;
@@ -224,10 +224,10 @@ namespace TBC.Octagon
             mainHint = Label(mainRoot.transform, "", 18, TextAnchor.UpperCenter, new Color(.85f, .9f, 1f, .85f), FontStyle.Bold);
             Place(mainHint.rectTransform, new Vector2(0, 0), new Vector2(250, 56), new Vector2(420, 50));
 
-            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -425), new Vector2(420, 610)).gameObject; // Build 019: twelve rows
+            settingsPanel = Anchored(mainRoot.transform, "Settings", new Vector2(0, 1), new Vector2(720, -410), new Vector2(420, 590)).gameObject; // Build 019: twelve rows (at 610 high it went under the home bar on a notched iPhone)
             var sp = Img(settingsPanel.transform, "Glass", new Color(.01f, .015f, .03f, .86f), rounded); Stretch(sp.rectTransform, 0, 0, 0, 0);
             var st = Big(settingsPanel.transform, "SETTINGS", 34, TextAnchor.UpperCenter, Color.white); Stretch(st.rectTransform, 0, 12, 0, 0);
-            Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -84 - i * 43), new Vector2(360, 39), 20, action); // Build 019: twelve rows
+            Btn Row(string label, int i, string action) => MenuButton(settingsPanel.transform, label, new Vector2(.5f, 1), new Vector2(0, -84 - i * 41), new Vector2(360, 38), 20, action); // Build 019: twelve rows
             sDiff = Row("CPU", 0, "difficulty");
             sRounds = Row("ROUNDS", 1, "rounds");
             sQuality = Row("QUALITY", 2, "quality");
@@ -452,6 +452,7 @@ namespace TBC.Octagon
             comfortRows[5].label.text = Comfort.FlashLabel;
             comfortRows[6].label.text = Comfort.TextLabel;
             comfortRows[7].label.text = Comfort.TipsLabel;
+            comfortRows[8].label.text = Comfort.CameraLabel; // Build 019
             sControls.label.text = controls; sHaptics.label.text = haptics; sFps.label.text = fps; sRules.label.text = rules;
             mainFocus = focus;
             settingsFocus = settingsOpen ? settingsRow : -1;

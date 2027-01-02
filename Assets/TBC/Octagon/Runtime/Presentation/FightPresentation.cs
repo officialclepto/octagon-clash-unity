@@ -96,6 +96,7 @@ namespace TBC.Octagon
             if (cageLow > 0f) { float k = CombatGeometry.Smooth(cageLow); height = Mathf.Lerp(height, Height - .62f, k); want -= .25f * k; }
             bool held = a.mode == FighterMode.Submission;
             if (held && ground == null) { want = 3.0f; height = Height - .05f; lookY = 1.05f; } // Build 008: the guillotine
+            want *= Comfort.CameraScale; height -= (1f - Comfort.CameraScale) * .35f; // Build 019: CAMERA close / wide (a closer camera also stands a little lower)
             if (grounded)
             {
                 // the kneeling fighter's head stays under the callouts. A takedown is framed standing first and follows the two of them down

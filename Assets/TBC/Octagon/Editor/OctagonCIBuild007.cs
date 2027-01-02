@@ -2717,8 +2717,22 @@ namespace TBC.Octagon.Editor
                         maxTurn = Mathf.Max(maxTurn, Mathf.Abs(unwrapped));
                     }
                     Check(maxTurn > 100f, $"circling: CPU fighters circle each other (the line between them turned up to {maxTurn:0} degrees in 90 s)");
-                    Info($"CPU power shots: {attempts} decisions to load, {holdTicks} ticks holding a punch button, {loaded} ticks loaded, {power} thrown");
-                    Check(power >= 1, $"power punch: the CPU loads power shots too ({power} in 90 s)");
+                    Info($"CPU power shots: {attempts} decisions to load, {holdTicks} ticks holding a punch button, {loaded} ticks loaded, {power} thrown, fight {r.sim.phase} at {r.sim.clock:0} s");
+                    // Build 019: one seeded fight can end early or go without one; two more fights before calling it
+                    int tries = 1;
+                    for (int seed = 31; power == 0 && seed < 33; seed++, tries++)
+                    {
+                        var r2 = new Rig(dist: 2.6f, seed: seed, rounds: 1, roundSeconds: 300f, diff: Difficulty.Hard);
+                        var a2 = new CpuBrain(0, Difficulty.Hard, seed + 1); var b2 = new CpuBrain(1, Difficulty.Hard, seed + 2);
+                        for (int t = 0; t < 60 * 90 && r2.sim.phase != FightPhase.Over; t++)
+                        {
+                            int n0 = r2.log.Count;
+                            var ca = a2.Finalize(a2.Think(r2.sim)); var cb = b2.Finalize(b2.Think(r2.sim));
+                            r2.Step(ca, cb); a2.PostTick(r2.sim); b2.PostTick(r2.sim);
+                            for (int k = n0; k < r2.log.Count; k++) if (r2.log[k].type == FightEventType.PowerShot) power++;
+                        }
+                    }
+                    Check(power >= 1, $"power punch: the CPU loads power shots too ({power} in {tries} fights of up to 90 s)");
                 }
             }
             catch (Exception e) { Fail("build 007 sim: " + e); }

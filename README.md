@@ -4,7 +4,8 @@
 
 | Build | Branch | Scene | Menu |
 |---|---|---|---|
-| **018 — Finish Him** (current) | `build-018/finish-and-ground-school` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 018)** |
+| **019 — Overhaul** (current) | `build-019/overhaul` | `Assets/Scenes/OctagonNative.unity` | **Octagon Clash > Open Octagon Clash (Build 019)** |
+| 018 — Finish Him | `build-018/finish-and-ground-school` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 018) |
 | 017 — Cage Wars | `build-017/cage-wars` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 017) |
 | 016 — Main Event | `build-016/main-event` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 016) |
 | 015 — New Models | `build-015/new-models` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 015) |
@@ -22,6 +23,38 @@
 | 003 — Owner Art & Front End | `build-003/owner-art` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 003) |
 | 002 — Native Combat | `build-002/native-combat` | `Assets/Scenes/OctagonNative.unity` | (same scene; on that branch the menu says Build 002) |
 | 001 — Fight Night (regression baseline, unchanged) | `build-001/foundation` | `Assets/Scenes/Build001.unity` | **Octagon Clash > Open Build 001** or **TBC Tools > Open Build 001** |
+
+## Build 019 — Overhaul
+How the game feels, sounds and plays: a sound mixer and comfort settings, a corner coach, planted feet, a danger heartbeat, the teep and a fairness pass over the roster. The full list is in `CHANGELOG.md`, the plan in `Builds/Plans/Build-019-overhaul-plan.md`.
+- **Settings › SOUND & COMFORT:** music, hits, crowd and announcer volumes (the music ducks under the announcer), screen shake full/low/off, fewer flashes, large text, coach tips on/off.
+- **Your corner:** when you keep eating head shots, get taken down, lose grip battles or get stuck underneath, a short tip with your own buttons shows once things calm down. Two a fight at most, each tip once.
+- **The teep:** hold the stick back and press KICK. A push kick to the belly that shoves him back to kicking range, and stops a shot, a rush or a flying knee dead.
+- **The question mark kick:** feint (tap BLOCK as a strike starts), then KICK at once. It looks like a body kick and lands on the head.
+- **CAMERA: CLOSE / NORMAL / WIDE** in Settings › SOUND & COMFORT: CLOSE makes the fighters bigger on a phone.
+- **Each fighter has his own taunt and win pose**, and the final round gets a championship-round look.
+- **Danger:** nearly out, you hear your heartbeat and the screen edge pulses red until you recover.
+- **Feet:** a planted foot no longer slides forward under the fighter (at most 1.8 cm, was 3.9), and you hear the footsteps.
+- **Fairer roster:** Muay Thai's kicks and Hayden's punches retuned after 4,320 CPU fights per test (Muay Thai 66% → 61% wins, Hayden 15% → 22%).
+- **The career save** keeps a backup; a damaged save comes back from it.
+- **Version 0.19.0 (19).**
+
+### First run (Build 019)
+1. In GitHub Desktop: **Fetch origin**, then **Current branch > `build-019/overhaul`**.
+2. Open the project in Unity 6000.7.0f1 from Unity Hub and let it import.
+3. **Octagon Clash > Open Octagon Clash (Build 019)**, then Play.
+4. Open **Settings › SOUND & COMFORT**. In a fight, hold the stick back and press KICK when he rushes or shoots.
+5. Nothing needs setting up in the Inspector: everything is made by code at runtime.
+
+Verified for this build, on Unity 6000.7.0f1 in batch mode in two project copies:
+- a clean import and compile: no script errors;
+- the whole CI suite: part 1 367 of 367, part 2 191 of 191, part 2 on a notched iPhone shape 191 of 191;
+- the Build 019 labs, all passing: `teep019` (18 checks: the push, the stopped shot, rush and flying knee, the sole on the belly of every body), `qmark019` (it lands 47 times in 80 against CPUs that guard it as a body kick, against 19 for the plain head kick), `camera019`, `final019`, `coach019`, `comfort019`, `save019`, `danger019`, `feet019`, `warm019`;
+- every older lab: 1,264 of 1,282; the failures were rerun beside Build 018's code and fail there too, except STAND & BANG (fixed) and fewer decisions (a question for you, below);
+- the robot playing the Windows build by touch: 257 of 262, the two layout finds fixed; the rest came from other programs loading the computer while it played.
+
+Not verified: interactive Play on your machine, and playing on a phone (the IPA is built from this commit for you to test).
+
+Questions for you: fights go to the judges in about 8% of CPU fights (knockouts are common), and exhibition fights can put a flyweight (Hayden) against a heavyweight. Both are left as they are until you say.
 
 ## Build 018 — Finish Him
 Finishing a man who is down, a real tutorial for the ground, a submission battle for each control style, the HD icons and the living idle. The full list is in `CHANGELOG.md`, the plan in `Builds/Plans/Build-018-plan.md`.

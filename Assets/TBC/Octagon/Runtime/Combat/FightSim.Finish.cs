@@ -20,7 +20,7 @@ namespace TBC.Octagon
         public bool CanFinish(FighterState s)
         {
             var o = Other(s);
-            return phase == FightPhase.Fighting && !Stopped && o.mode == FighterMode.Knockdown && s.mode == FighterMode.Neutral
+            return phase == FightPhase.Fighting && !Stopped && !config.standAndBang && o.mode == FighterMode.Knockdown && s.mode == FighterMode.Neutral // Build 019: STAND & BANG has no ground: he gets up
                    && ground == null && hold == null && Distance < PounceRange;
         }
 
